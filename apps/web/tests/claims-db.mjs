@@ -1,19 +1,35 @@
-import "dotenv/config";
+import { config } from "dotenv";
 import assert from "node:assert/strict";
 import pg from "pg";
 
+config({ path: [".env.local", ".env"], quiet: true });
 const origin = process.env.CLAIMS_TEST_URL ?? "http://127.0.0.1:3000";
 assert.ok(["127.0.0.1", "localhost"].includes(new URL(origin).hostname));
-assert.ok(process.env.CLAIMS_ACCESS_PASSWORD);
-const headers = {
-  Authorization:
-    "Basic " +
-    Buffer.from("developer:" + process.env.CLAIMS_ACCESS_PASSWORD).toString(
-      "base64",
-    ),
-  "Idempotency-Key": crypto.randomUUID(),
+assert.ok(process.env.DEV_HANDLER_PASSWORD, "seed the demonstration accounts first");
+
+// Sign in as the demonstration claim handler through Auth.js (double-submit CSRF token).
+const jar = new Map();
+const remember = (res) => {
+  for (const c of res.headers.getSetCookie()) {
+    const [pair] = c.split(";");
+    const i = pair.indexOf("=");
+    jar.set(pair.slice(0, i), pair.slice(i + 1));
+  }
+  return res;
 };
-const health = await fetch(origin + "/api/ai/health");
+const cookie = () => [...jar].map(([k, v]) => k + "=" + v).join("; ");
+const { csrfToken } = await remember(await fetch(origin + "/api/auth/csrf")).json();
+remember(
+  await fetch(origin + "/api/auth/callback/credentials", {
+    method: "POST",
+    redirect: "manual",
+    headers: { cookie: cookie() },
+    body: new URLSearchParams({ csrfToken, email: "handler@vericlaim.example", password: process.env.DEV_HANDLER_PASSWORD }),
+  }),
+);
+assert.ok([...jar.keys()].some((k) => k.includes("session-token")), "handler sign-in failed");
+const headers = { cookie: cookie(), origin, "Idempotency-Key": crypto.randomUUID() };
+const health = await fetch(origin + "/api/ai/health", { headers });
 assert.equal((await health.json()).mode, "mock");
 const body = new FormData();
 body.append(
@@ -31,7 +47,7 @@ body.append(
 const submit = () =>
   fetch(origin + "/api/claims", { method: "POST", headers, body });
 assert.equal(
-  (await fetch(origin + "/api/claims", { method: "POST", body })).status,
+  (await fetch(origin + "/api/claims", { method: "POST", headers: { origin }, body })).status,
   401,
 );
 const accepted = await submit();

@@ -1,3 +1,4 @@
+import { useCan } from "@/features/auth/user-context";
 import Link from "next/link";
 import { CheckCircle2, ChevronRight, CircleX, Gavel, ScanLine, UsersRound } from "lucide-react";
 import { label, link, type Row } from "../model";
@@ -59,11 +60,12 @@ export function ActivityPanel({
   fixture: boolean;
   suffix: string;
 }) {
+  const allowed = useCan();
   return (
     <Panel
       title="Recent analysis activity"
       className="vc-activity"
-      action={<TextLink href={"/audit" + suffix}>Audit trail</TextLink>}
+      action={allowed("audit:read") ? <TextLink href={"/audit" + suffix}>Audit trail</TextLink> : undefined}
     >
       <ul>
         {events.map((e, i) => {

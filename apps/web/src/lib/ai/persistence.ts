@@ -7,6 +7,7 @@ import { ackSchema, parseJob } from "./validation.ts";
 import type { ClaimInput, Job } from "./types.ts";
 import type { Prisma } from "../../generated/prisma/client";
 import { z } from "zod";
+import { canAnalyseClaim, queueAfterRoute, type Actor } from "../auth/access.ts";
 
 const json = (value: unknown): Prisma.InputJsonValue =>
   JSON.parse(JSON.stringify(value));
@@ -21,7 +22,8 @@ const manifestSchema = z.array(
 export async function submit(
   claim: ClaimInput,
   files: File[],
-  attempt = "default",
+  attempt: string,
+  actor: Actor,
 ) {
   const db = getPrisma(),
     client = getAiClient(),
@@ -37,6 +39,7 @@ export async function submit(
     .update(
       JSON.stringify([
         mode,
+        actor.id,
         attempt,
         claim,
         files.map((f, i) => [f.name, f.type, hashes[i]]),
@@ -46,10 +49,13 @@ export async function submit(
   const runId = randomUUID();
   const run = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${claim.claim_id}, 0))`;
-    const record = await tx.claim.upsert({
-      where: { reference: claim.claim_id },
-      update: {},
-      create: {
+    const existing = await tx.claim.findUnique({ where: { reference: claim.claim_id } });
+    // A claim reference the user cannot access is reported as missing, never appended to.
+    if (existing && !canAnalyseClaim(actor, existing))
+      throw new AiError("claim_not_found", "Claim not found.", false, 404);
+    const record = existing ?? await tx.claim.create({
+      data: {
+        createdById: actor.id,
         reference: claim.claim_id,
         policyReference: claim.policy_id,
         declaredAt: new Date(),
@@ -92,6 +98,7 @@ export async function submit(
     await tx.auditLog.create({
       data: {
         claimId: record.id,
+        actorId: actor.id,
         action: "analysis.submitting",
         metadata: { run_id: runId },
       },
@@ -132,6 +139,7 @@ export async function submit(
       db.auditLog.create({
         data: {
           claimId: run.claimId,
+          actorId: actor.id,
           action: rejected
             ? "analysis.rejected"
             : "analysis.submission_unknown",
@@ -212,6 +220,12 @@ export async function retrieve(id: string): Promise<Job> {
         evidenceStore: job.result ? json(job.result.evidence_store) : undefined,
       },
     });
+    if (job.status === "done" && job.result)
+      // Route the claim into the matching review queue; this drives who may access it.
+      await tx.claim.update({
+        where: { id: run.claimId },
+        data: { queue: queueAfterRoute(job.result.route) },
+      });
     if (job.status === "done" || job.status === "failed") {
       await tx.auditLog.create({
         data: {

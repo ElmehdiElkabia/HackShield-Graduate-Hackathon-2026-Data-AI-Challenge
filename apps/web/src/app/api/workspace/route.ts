@@ -3,11 +3,17 @@ import path from "node:path";
 import cases from "../../../../../../data/synthetic-dataset/claims.json";
 import { mockFixture } from "@/lib/ai/fixtures";
 import { configuredMode } from "@/lib/ai/config";
-import { accessError, routeError } from "@/lib/ai/http";
+import { routeError } from "@/lib/ai/http";
+import { requireApi } from "@/lib/auth/server";
+import { claimWhere } from "@/lib/auth/access";
+import { can } from "@/lib/auth/permissions";
 import { getPrisma } from "@/lib/prisma";
 import { claimSchema, parseJob } from "@/lib/ai/validation";
 import type { Workspace, Row } from "@/features/workspace/model";
 export async function GET(req: Request) {
+  const guard = await requireApi("claims:read", req);
+  if (guard.response) return guard.response;
+  const { user } = guard;
   const mode = configuredMode(process.env);
   const stored =
     mode === "live" ||
@@ -53,11 +59,11 @@ export async function GET(req: Request) {
       );
       data = { rows, source: "fixtures", mode, audit: [] };
     } else {
-      const denied = accessError(req);
-      if (denied) return denied;
       const db = getPrisma();
       const [claims, logs] = await Promise.all([
         db.claim.findMany({
+          // Resource-level policy: only claims this user may see.
+          where: claimWhere(user),
           include: {
             analysisRuns: {
               orderBy: { createdAt: "desc" },
@@ -72,11 +78,13 @@ export async function GET(req: Request) {
           },
           orderBy: { updatedAt: "desc" },
         }),
-        db.auditLog.findMany({
-          include: { claim: true, actor: true },
+        can(user.role, "audit:read")
+          ? db.auditLog.findMany({
+          include: { claim: { select: { reference: true } }, actor: { select: { name: true } } },
           orderBy: { createdAt: "desc" },
           take: 200,
-        }),
+        })
+          : Promise.resolve([]),
       ]);
       const rows: Row[] = claims.map((c) => {
         const run = c.analysisRuns[0],

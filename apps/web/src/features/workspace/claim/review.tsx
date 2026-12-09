@@ -1,5 +1,8 @@
 "use client";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCan } from "@/features/auth/user-context";
+import { reviewPermission } from "@/lib/auth/permissions";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -110,6 +113,13 @@ function Comparisons({ row }: { row: Row }) {
 }
 
 function Case({ mode, row, r, decision }: { mode: Mode; row: Row; r: ClaimResult; decision?: SessionDecision }) {
+  // Database claims are saved through the review API; synthetic fixtures stay session-only.
+  const persisted = !row.originals,
+    allowed = useCan(),
+    qc = useQueryClient(),
+    [saving, setSaving] = useState(false),
+    [saveError, setSaveError] = useState<string | null>(null),
+    available = actions[mode].filter((a) => allowed(reviewPermission(a.key, mode)));
   const suffix = useSuffix(),
     id = row.claim.claim_id;
   const [note, setNote] = useState(""),
@@ -243,7 +253,10 @@ function Case({ mode, row, r, decision }: { mode: Mode; row: Row; r: ClaimResult
 
         <div className="vc-stack">
           <section className="vc-card vc-card-pad vc-decide">
-            <SectionHeader title="Reviewer decision" aside={<span className="vc-badge is-warning">Session only</span>} />
+            <SectionHeader
+              title="Reviewer decision"
+              aside={persisted ? <span className="vc-badge is-success">Saved to database</span> : <span className="vc-badge is-warning">Session only</span>}
+            />
             {row.review && (
               <KeyValues
                 items={[
@@ -264,17 +277,25 @@ function Case({ mode, row, r, decision }: { mode: Mode; row: Row; r: ClaimResult
             <label className="vc-field">
               <span>Reviewer notes</span>
               <textarea rows={4} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you check, and why this decision?" />
-              <small>Kept in this browser tab only.</small>
+              <small>{persisted ? "Saved with your decision as the review rationale (at least 3 characters)." : "Kept in this browser tab only."}</small>
             </label>
             <div className="vc-actiongrid">
-              {actions[mode].map((a) => (
+              {available.map((a) => (
                 <button key={a.key} type="button" className={"vc-btn " + (a.tone === "risk" ? "vc-btn-outline is-risk" : "vc-btn-outline")} onClick={() => setConfirm(a)}>
                   <a.icon size={15} aria-hidden /> {a.label}
                 </button>
               ))}
             </div>
+            {!available.length && <p className="vc-muted vc-small">Your role cannot record decisions in this queue.</p>}
+            {saveError && (
+              <div className="vc-notice is-risk" role="alert">
+                {saveError}
+              </div>
+            )}
             <p className="vc-muted vc-small">
-              Decisions here are a practice record. No review API is connected, so nothing is persisted and the AI recommendation is never changed.
+              {persisted
+                ? "Each decision is saved as a separate review with your name and is audited. The AI recommendation is never changed."
+                : "Synthetic fixture: decisions are a practice record kept for this visit only. The AI recommendation is never changed."}
             </p>
           </section>
 
@@ -330,19 +351,53 @@ function Case({ mode, row, r, decision }: { mode: Mode; row: Row; r: ClaimResult
       <ConfirmDialog
         open={!!confirm}
         title={confirm?.label ?? ""}
-        confirmLabel="Record for this session"
+        confirmLabel={persisted ? (saving ? "Saving…" : "Save decision") : "Record for this session"}
         tone={confirm?.tone}
         onCancel={() => setConfirm(null)}
-        onConfirm={() => {
-          if (confirm) store.set(id, { action: confirm.key, note, at: new Date().toISOString() });
+        onConfirm={async () => {
+          if (!confirm) return;
+          if (!persisted) {
+            store.set(id, { action: confirm.key, note, at: new Date().toISOString() });
+            setConfirm(null);
+            return;
+          }
+          setSaving(true);
+          setSaveError(null);
+          const res = await fetch("/api/claims/" + encodeURIComponent(id) + "/reviews", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ decision: confirm.key, queue: mode, rationale: note }),
+          }).catch(() => null);
+          setSaving(false);
           setConfirm(null);
+          if (res?.ok) {
+            setNote("");
+            void qc.invalidateQueries({ queryKey: ["workspace"] });
+          } else {
+            const code = (await res?.json().catch(() => null))?.error?.code;
+            setSaveError(
+              code === "invalid_input"
+                ? "Add a short rationale in the reviewer notes before saving."
+                : code === "forbidden"
+                  ? "Your role cannot record this decision."
+                  : code === "not_in_queue"
+                    ? "This claim is no longer in this review queue."
+                    : code === "claim_not_found"
+                      ? "This claim is not available to you."
+                      : "The decision could not be saved. Try again.",
+            );
+          }
         }}
       >
         <p>{confirm?.body}</p>
         <p>
           Claim <code>{id}</code>. The AI recommendation ({statusLabel("decision", r.decision)}, {statusLabel("route", r.route).toLowerCase()}) stays unchanged.
         </p>
-        <Notice tone="warning">This is a mock action: it is kept only until you reload and is not saved to the database.</Notice>
+        {persisted ? (
+          <Notice tone="accent">This decision is saved to the claims database with your name and recorded in the audit trail.</Notice>
+        ) : (
+          <Notice tone="warning">This is a mock action on a synthetic fixture: it is kept only until you reload and is not saved to the database.</Notice>
+        )}
       </ConfirmDialog>
       <Drawer open={!!evidence} onClose={() => setInspect(null)} eyebrow="Evidence inspector" title={evidence?.evidence_id}>
         {evidence && <EvidenceDetail evidence={evidence} result={r} row={row} suffix={suffix} onSelect={setInspect} />}
@@ -380,7 +435,9 @@ export function ReviewConsole({ mode }: { mode: Mode }) {
       <PageHeader
         crumbs={[{ label: "Workspace" }, { label: title }]}
         title={title}
-        badges={<span className="vc-badge is-warning">Mock actions · not persisted</span>}
+        badges={
+          q.data.source === "fixtures" ? <span className="vc-badge is-warning">Fixture actions · not persisted</span> : <span className="vc-badge is-success">Decisions are saved</span>
+        }
         sub={
           mode === "fraud"
             ? "Claims the engine routed for a closer look at risk signals and contradictions. A signal is not proof of fraud."

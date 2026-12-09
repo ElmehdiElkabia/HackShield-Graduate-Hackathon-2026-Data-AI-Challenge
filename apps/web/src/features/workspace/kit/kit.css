@@ -1122,3 +1122,39 @@ button.vc-evid:hover {
 /* Settings → Appearance → Compact tables */
 .dense .vc-grid td { height: 40px; }
 .dense .vc-grid th { height: 36px; }
+
+/* Login form (inside the existing two-panel .login layout) */
+.vc-loginform { display: grid; gap: 14px; }
+.vc-loginform h1 { margin: 0; font-size: 28px; color: var(--navy); letter-spacing: -0.01em; }
+.vc-loginform > p { margin: -8px 0 6px; color: var(--muted-foreground); }
+.vc-loginform .vc-field input { width: 100%; height: 42px; }
+.vc-loginform .vc-notice { display: flex; align-items: center; gap: 8px; margin: 0; }
+.vc-password { position: relative; }
+.vc-password input { padding-right: 44px !important; }
+.vc-password button {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.vc-password button:hover { background: var(--background); color: var(--navy); }
+.vc-password button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.vc-loginsubmit { width: 100%; height: 42px; justify-content: center; margin: 4px 0 0 !important; }
+.vc-loginhelp { margin: 0; font-size: 12.5px; color: var(--subtle-foreground); text-align: center; }
+
+/* Access denied */
+.vc-denied { max-width: 620px; margin: 8vh auto 0; padding: 32px; display: grid; justify-items: start; gap: 12px; }
+.vc-denied > i { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--tint-risk); color: var(--risk); }
+.vc-denied h1 { margin: 4px 0 0; font-size: 22px; color: var(--navy); }
+.vc-denied p { margin: 0; color: var(--muted-foreground); line-height: 1.6; }
+.vc-denied .vc-pagehead-actions { margin-top: 8px; }

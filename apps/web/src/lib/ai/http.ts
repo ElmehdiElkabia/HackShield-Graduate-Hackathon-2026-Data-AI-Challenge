@@ -1,35 +1,6 @@
 import "server-only";
-import { createHash, timingSafeEqual } from "node:crypto";
 import { AiError } from "./errors.ts";
 import { claimSchema, validateFiles } from "./validation.ts";
-
-export function accessError(req: Request) {
-  const secret = process.env.CLAIMS_ACCESS_PASSWORD;
-  if (!secret) return Response.json({ status: "unavailable" }, { status: 503 });
-  const expected =
-    "Basic " + Buffer.from("developer:" + secret).toString("base64");
-  const digest = (value: string) => createHash("sha256").update(value).digest();
-  if (
-    !timingSafeEqual(
-      digest(expected),
-      digest(req.headers.get("authorization") ?? ""),
-    )
-  )
-    return new Response(null, {
-      status: 401,
-      headers: { "WWW-Authenticate": 'Basic realm="VeriClaim development"' },
-    });
-  // Next.js can normalize a loopback listener to localhost in req.url.
-  // Match the browser origin against the original HTTP authority and scheme.
-  const target = new URL(req.url);
-  const origin = target.protocol + "//" + (req.headers.get("host") ?? target.host);
-  if (
-    req.method === "POST" &&
-    req.headers.has("origin") &&
-    req.headers.get("origin") !== origin
-  )
-    return new Response(null, { status: 403 });
-}
 
 export async function readSubmission(req: Request) {
   const invalid = () =>

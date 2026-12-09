@@ -24,9 +24,8 @@ Set these variables in `apps/web/.env`. Run `npx prisma migrate deploy` and `npx
 | AI_ENGINE_POLL_INTERVAL_MS | Delay after each completed poll, default 500 |
 | AI_ENGINE_POLL_TIMEOUT_MS | Browser polling deadline, default 20000 |
 | AI_ENGINE_MOCK_SCENARIO | Use normal or processing_failure with the web mock |
-| CLAIMS_ACCESS_PASSWORD | Shared developer HTTP Basic password for username developer. An empty value disables claim routes |
 
-Use loopback for local development, or TLS on a private deployment. The temporary Basic gate grants access to every synthetic claim. Per-user authentication and authorization are pending. The browser can authenticate using the Basic challenge on a job URL. For CLI requests use curl's `-u developer` option and enter the password at the prompt. Keep the password out of browser bundles.
+Use loopback for local development, or TLS on a private deployment. Claim routes require a signed-in user with the matching role (see the web README). `POST /api/claims` needs `claims:create` and a same-origin request. `GET /api/claims/jobs/[jobId]` checks the persisted analysis run and the caller's access to its claim before contacting FastAPI, and answers 404 for anything the caller may not see. FastAPI itself stays private behind Next.js.
 
 The web mock provides four static synthetic fixtures and labels its result `web-mock`. Live mode means HTTP transport to FastAPI. The app retains the service's `produced_by` and additional response fields. Identifying actual inference versus an agents-side mock requires provenance from that service.
 
@@ -36,4 +35,4 @@ Invalid submissions return 422, unknown jobs return 404, and an unavailable engi
 
 The AI team still needs to define engine-side idempotency, evaluation result retrieval, and provenance for service-side mocks. Confirm how an interrupted vision step surfaces skipped or low-quality evidence and routes uncertain cases to review. Citation checks establish referential integrity. Assessing semantic support requires a separate evaluation.
 
-Run `npm test`, `npx tsc --noEmit`, `npm run lint`, `npx prisma validate` and `npm run build` from `apps/web`. For a database-backed check, start PostgreSQL and the migrated web app in mock mode and run `npm run test:claims-db` against it with the same CLAIMS_ACCESS_PASSWORD in the test process environment.
+Run `npm test`, `npx tsc --noEmit`, `npm run lint`, `npx prisma validate` and `npm run build` from `apps/web`. For a database-backed check, start PostgreSQL and the migrated web app in mock mode and seed the demonstration accounts (`npm run seed:dev-users`), then run `npm run test:claims-db` and `npm run test:auth-db` against it.

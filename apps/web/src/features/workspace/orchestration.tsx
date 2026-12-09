@@ -1,4 +1,5 @@
 "use client";
+import { useCan } from "@/features/auth/user-context";
 import {
   ScanLine,
   Layers,
@@ -20,6 +21,7 @@ const stages = [
 ] as const;
 const seconds = (ms: number) => (ms >= 1000 ? (ms / 1000).toFixed(1) + "s" : ms + "ms");
 export default function Orchestration({ rows, suffix = "" }: { rows: Row[]; suffix?: string }) {
+  const allowed = useCan();
   const latest = [...rows].sort((a, b) => b.updated.localeCompare(a.updated));
   const active = latest.find(
     (r) => r.jobId && ["queued", "running"].includes(r.status.toLowerCase()),
@@ -47,9 +49,9 @@ export default function Orchestration({ rows, suffix = "" }: { rows: Row[]; suff
           <TextLink href={link(row) + "/analysis?job=" + encodeURIComponent(row.jobId)}>
             Inspect ten steps
           </TextLink>
-        ) : (
+        ) : allowed("claims:create") ? (
           <TextLink href={"/claims/new" + suffix}>Start analysis</TextLink>
-        )
+        ) : undefined
       }
     >
       <ol>

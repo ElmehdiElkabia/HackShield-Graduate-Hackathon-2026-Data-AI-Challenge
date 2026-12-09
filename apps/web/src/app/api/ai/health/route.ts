@@ -1,9 +1,12 @@
 import { connection } from "next/server";
 import { getAiClient } from "@/lib/ai";
 import { configuredMode } from "@/lib/ai/config";
+import { requireApi } from "@/lib/auth/server";
 
 export async function GET() {
   await connection();
+  const guard = await requireApi();
+  if (guard.response) return guard.response;
   const mode = configuredMode(process.env);
   const headers = { "Cache-Control": "no-store" };
 

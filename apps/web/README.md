@@ -1,6 +1,6 @@
 # VeriClaim web and database setup
 
-Use Node.js 22.18+ (or a newer supported LTS), npm, and Docker with the Compose plugin. From the repository root, create the local configuration files for a fresh checkout. If you already have either file, keep it and add the missing settings from the corresponding example.
+Use Node.js 24.7+ (required for built-in Argon2id password hashing), npm, and Docker with the Compose plugin. From the repository root, create the local configuration files for a fresh checkout. If you already have either file, keep it and add the missing settings from the corresponding example.
 
 ```bash
 cp .env.example .env
@@ -40,6 +40,45 @@ npm run lint
 ```
 
 After editing the Prisma schema, run `npx prisma migrate dev --name describe_the_change` against a development database, then run `npx prisma generate`. Apply committed migrations to an existing environment with `npx prisma migrate deploy`. Use `docker compose stop postgres` from the repository root to stop the local database while keeping its volume.
+
+## Authentication and roles
+
+Sign-in uses Auth.js (`next-auth@5` beta) with email and password. Passwords are hashed with Argon2id (Node's built-in `crypto.argon2`, m=19 MiB, t=2, p=1). Sessions are signed JWTs in an HttpOnly, SameSite=Lax cookie (`Secure` with a `__Secure-` prefix over HTTPS), idle after 8 hours and absolute after 12. Every request re-reads the account, so deactivation, a role change or a sign-out ends all of that user's sessions immediately. There is no public registration: administrators create accounts under **Settings → Users**.
+
+Generate a secret and put it in `apps/web/.env.local` (git-ignored). Never use a `NEXT_PUBLIC_` name for it.
+
+```bash
+echo "AUTH_SECRET=$(openssl rand -base64 32)" >> .env.local
+```
+
+In production behind a proxy or on a custom domain, also set `AUTH_URL` and `AUTH_TRUST_HOST=true`.
+
+For local demonstration accounts, add `VERICLAIM_DEV_SEED=true` and `DEV_ADMIN_PASSWORD`, `DEV_HANDLER_PASSWORD` and `DEV_ANALYST_PASSWORD` (12+ characters each) to `.env.local`, then run the seed. It is idempotent and refuses to run when `NODE_ENV=production`. It creates `admin@vericlaim.example`, `handler@vericlaim.example` and `analyst@vericlaim.example`.
+
+```bash
+npm run seed:dev-users
+```
+
+| Capability | Administrator | Claim handler | Fraud analyst |
+| --- | :-: | :-: | :-: |
+| View authorized claims, analyses, evidence, evaluation | ✓ | ✓ | ✓ |
+| Create claims and launch analyses | ✓ | ✓ | — |
+| Human review decisions | ✓ | ✓ | — |
+| Escalate to fraud review | ✓ | ✓ | — |
+| Fraud review decisions | ✓ | — | ✓ |
+| Audit trail | ✓ | — | — |
+| Manage users and workspace settings | ✓ | — | — |
+
+Claim visibility: administrators see every claim. Handlers see claims they created, claims assigned to them and unassigned claims in the human review queue. Fraud analysts see claims assigned to them and claims in the fraud review queue. The four static synthetic fixtures are visible to every signed-in role. Permissions are checked on the server in every page, API route and action; the sidebar only hides what a role cannot use. `GET /api/db/health` stays public as a liveness probe and returns no data.
+
+Integration checks against a running dev server with the demonstration accounts seeded:
+
+```bash
+npm run test:auth-db
+npm run test:claims-db
+```
+
+`test:auth-db` creates disposable `itest-*@vericlaim.example` accounts and leaves them deactivated. Each run makes about eight failed sign-ins from one client, and the server allows 30 per 15 minutes per client, so wait or restart the dev server after three runs in a row.
 
 For AI integration, set `AI_ENGINE_MODE=mock` in `apps/web/.env` for local development or set `AI_ENGINE_MODE=live` and configure `AI_ENGINE_URL` for FastAPI. Check `GET /api/ai/health` and run the integration contract tests with `npm test`. See the [AI integration guide](../../docs/AI_INTEGRATION.md) for endpoint, fixture, and configuration details.
 

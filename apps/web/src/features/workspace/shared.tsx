@@ -1,4 +1,5 @@
 "use client";
+import { useCan } from "@/features/auth/user-context";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -27,8 +28,9 @@ export function useWorkspace(enabled = true) {
     retry: false,
   });
 }
-export function useHealth() {
+export function useHealth(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ["health"],
     queryFn: async () => {
       const r = await fetch("/api/ai/health");
@@ -56,8 +58,11 @@ export function Heading({
   return <PageHeader title={title} sub={sub} actions={action} />;
 }
 export function NewLink() {
+  const allowed = useCan(),
+    suffix = useSuffix();
+  if (!allowed("claims:create")) return null;
   return (
-    <Link className="vc-btn vc-btn-primary" href={"/claims/new" + useSuffix()}>
+    <Link className="vc-btn vc-btn-primary" href={"/claims/new" + suffix}>
       <Plus size={16} aria-hidden />
       New claim
     </Link>
