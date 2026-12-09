@@ -97,6 +97,14 @@ model ClaimFile {
 }
 
 model AnalysisRun {
+  externalJobId   String? @unique
+  submissionKey   String? @unique
+  originalClaim   Json?
+  fileManifest    Json?
+  engineMode      String?
+  jobSnapshot     Json?
+  acknowledgement Json?
+
   id            String            @id @default(uuid()) @db.Uuid
   claimId       String            @db.Uuid
   claim         Claim             @relation(fields: [claimId], references: [id], onDelete: Restrict)

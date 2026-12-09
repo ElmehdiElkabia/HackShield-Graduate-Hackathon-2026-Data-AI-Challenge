@@ -41,6 +41,8 @@ npm run lint
 
 After editing the Prisma schema, run `npx prisma migrate dev --name describe_the_change` against a development database, then run `npx prisma generate`. Apply committed migrations to an existing environment with `npx prisma migrate deploy`. Use `docker compose stop postgres` from the repository root to stop the local database while keeping its volume.
 
+For AI integration, set `AI_ENGINE_MODE=mock` in `apps/web/.env` for local development or set `AI_ENGINE_MODE=live` and configure `AI_ENGINE_URL` for FastAPI. Check `GET /api/ai/health` and run the integration contract tests with `npm test`. See the [AI integration guide](../../docs/AI_INTEGRATION.md) for endpoint, fixture, and configuration details.
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started

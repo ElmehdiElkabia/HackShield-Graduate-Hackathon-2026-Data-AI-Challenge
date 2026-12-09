@@ -1,0 +1,72 @@
+import "dotenv/config";
+import assert from "node:assert/strict";
+import pg from "pg";
+
+const origin = process.env.CLAIMS_TEST_URL ?? "http://127.0.0.1:3000";
+assert.ok(["127.0.0.1", "localhost"].includes(new URL(origin).hostname));
+assert.ok(process.env.CLAIMS_ACCESS_PASSWORD);
+const headers = {
+  Authorization:
+    "Basic " +
+    Buffer.from("developer:" + process.env.CLAIMS_ACCESS_PASSWORD).toString(
+      "base64",
+    ),
+  "Idempotency-Key": crypto.randomUUID(),
+};
+const health = await fetch(origin + "/api/ai/health");
+assert.equal((await health.json()).mode, "mock");
+const body = new FormData();
+body.append(
+  "claim",
+  JSON.stringify({
+    claim_id: "CLM-SYN-001",
+    policy_id: "POL-SYN-AUTO-001",
+    incident: { date: "2026-11-17", type: "collision" },
+  }),
+);
+body.append(
+  "files",
+  new File(["synthetic"], "quote.txt", { type: "text/plain" }),
+);
+const submit = () =>
+  fetch(origin + "/api/claims", { method: "POST", headers, body });
+assert.equal(
+  (await fetch(origin + "/api/claims", { method: "POST", body })).status,
+  401,
+);
+const accepted = await submit();
+assert.equal(accepted.status, 202, await accepted.clone().text());
+const ack = await accepted.json();
+assert.equal((await (await submit()).json()).job_id, ack.job_id);
+await new Promise((resolve) => setTimeout(resolve, 1200));
+const read = async () => {
+  const response = await fetch(origin + ack.status_url, { headers });
+  assert.equal(response.status, 200, await response.clone().text());
+  return response.json();
+};
+const [first, second] = await Promise.all([read(), read()]);
+assert.equal(first.status, "done");
+assert.deepEqual(first, second);
+assert.deepEqual(first, await read());
+const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+await db.connect();
+try {
+  const {
+    rows: [run],
+  } = await db.query('SELECT * FROM "AnalysisRun" WHERE "externalJobId"=$1', [
+    ack.job_id,
+  ]);
+  assert.deepEqual(run.jobSnapshot, first);
+  assert.deepEqual(run.evidenceStore, first.result.evidence_store);
+  assert.equal(run.fileManifest[0].file_id, "f1");
+  const audit = await db.query(
+    'SELECT id FROM "AuditLog" WHERE action=$1 AND metadata->>$2=$3',
+    ["analysis.done", "run_id", run.id],
+  );
+  assert.equal(audit.rowCount, 1);
+  console.log(
+    "Verified access control, replay, file mapping, saved result and one completion audit event.",
+  );
+} finally {
+  await db.end();
+}

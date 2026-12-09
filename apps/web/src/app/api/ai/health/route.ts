@@ -1,30 +1,19 @@
-
-import { NextResponse } from "next/server";
+import { connection } from "next/server";
+import { getAiClient } from "@/lib/ai";
+import { configuredMode } from "@/lib/ai/config";
 
 export async function GET() {
+  await connection();
+  const mode = configuredMode(process.env);
+  const headers = { "Cache-Control": "no-store" };
+
   try {
-    const response = await fetch(
-      `${process.env.AI_ENGINE_URL}/health`,
-      {
-        cache: "no-store",
-        signal: AbortSignal.timeout(5000),
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error("AI engine unavailable");
-    }
-
-    const data = await response.json();
-
-    return NextResponse.json(data);
+    await getAiClient().healthCheck();
+    return Response.json({ mode, available: true, status: "healthy" }, { headers });
   } catch {
-    return NextResponse.json(
-      {
-        service: "vericlaim-ai-engine",
-        status: "unavailable",
-      },
-      { status: 503 }
+    return Response.json(
+      { mode, available: false, status: mode === "unconfigured" ? "unconfigured" : "unavailable" },
+      { status: 503, headers },
     );
   }
 }
