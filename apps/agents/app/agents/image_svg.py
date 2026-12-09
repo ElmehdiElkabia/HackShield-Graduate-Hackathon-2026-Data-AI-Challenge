@@ -1,4 +1,142 @@
-"""Image agent v1: reads the labels inside the kit SVG photos.
+"""Image agent v1: reads the labels inside the kit SVG drawings.
 
-Task T05. Gives zone and severity. Also the fallback when the vision model is slow or off.
+Task T05. The kit's "photos" are SVG drawings that say what they show in their own text
+(<title>, <desc>, <text>). This agent reads that text with rules and does not look at pixels.
+Real photos need the vision model (task T13); this agent is also the fallback when it is off.
 """
+
+import re
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from app.agents.document import plain
+from app.models import Attachment, ErrorInfo, Evidence
+from app.validation import CheckedClaim
+
+LABEL_TAGS = {"title", "desc", "text"}
+
+# Read on lowercase text without accents. The no-damage phrases are removed before looking
+# for damage words, because "sans dommage" also contains "dommage".
+NO_DAMAGE = re.compile(r"\b(?:aucun|sans|pas de) (?:dommages?|degats?)\b|\bintacte?s?\b|\bno damage\b")
+DAMAGE = re.compile(
+    r"\bdommages?\b|\bdegats?\b|\bzone rouge\b|(?<!pare-)(?<!pare )\bchocs?\b"
+    r"|\brayures?\b|\bbosses?\b|\benfonce\w*|\bcasse\w*|\bdamaged?\b"
+)
+SEVERE = re.compile(r"\bimportante?s?\b|\bgraves?\b|\bmajeure?s?\b|\bsevere\b")
+MINOR = re.compile(r"\blegere?s?\b|\brayures?\b|\bminor\b")
+SIDES = {"gauche": "left", "droite": "right", "avant": "front", "arriere": "rear"}
+
+def read_images(checked: CheckedClaim) -> tuple[list[Evidence], list[ErrorInfo]]:
+    """One fact per photo. A photo that can't be read gives a problem instead of a fact."""
+    facts = []
+    errors = []
+    for attachment in checked.attachments:
+        if attachment.kind != "image":
+            continue
+        if attachment.path.suffix.lower() != ".svg":
+            errors.append(problem(attachment, "extraction_failed", "real photos need the vision model (task T13)"))
+            continue
+
+        try:
+            labels = read_labels(attachment)
+        except (ET.ParseError, OSError):
+            errors.append(problem(attachment, "low_quality", "could not read the drawing"))
+            continue
+        if not labels:
+            errors.append(problem(attachment, "low_quality", "no readable labels in the drawing"))
+            continue
+
+        text = plain(" ".join(labels))
+        state = damage_state(text)
+        if state == "mixed":
+            errors.append(problem(attachment, "low_quality", "the labels say both damage and no damage"))
+            continue
+        if state == "unknown":
+            errors.append(problem(attachment, "low_quality", "the labels say nothing about damage"))
+            continue
+
+        used = {f.evidence_id for f in facts}
+        facts.append(build_fact(attachment, labels, text, state, used))
+    return facts, errors
+
+def read_labels(attachment: Attachment) -> list[str]:
+    labels = []
+    for element in ET.parse(attachment.path).getroot().iter():
+        tag = element.tag.rsplit("}", 1)[-1]  # drop the SVG namespace
+        text = " ".join("".join(element.itertext()).split())
+        if tag in LABEL_TAGS and text:
+            labels.append(text)
+    return labels
+
+def damage_state(text: str) -> str:
+    says_no_damage = NO_DAMAGE.search(text) is not None
+    says_damage = DAMAGE.search(NO_DAMAGE.sub(" ", text)) is not None
+    if says_damage and says_no_damage:
+        return "mixed"
+    if says_damage:
+        return "damage"
+    if says_no_damage:
+        return "clear"
+    return "unknown"
+
+def build_fact(attachment: Attachment, labels: list[str], text: str, state: str, used: set[str]) -> Evidence:
+    damaged = state == "damage"
+    severity = find_severity(NO_DAMAGE.sub(" ", text)) if damaged else "none"
+    zone = find_zone(labels)
+    place = zone or "vehicle"
+    if damaged:
+        statement = f"The photo shows {severity} damage on the {place}."
+    else:
+        statement = f"The photo shows no notable damage on the {place}."
+
+    return Evidence(
+        evidence_id=evidence_id(attachment, state, used),
+        source_type="image",
+        source_ref=f"{attachment.file_id}#{slug(place)}",
+        claim=statement,
+        confidence=0.9,
+        attributes={
+            "zone": zone,
+            "damage": damaged,
+            "severity": severity,
+            "sides": find_sides(zone or text),
+            "method": "svg-labels",
+        },
+    )
+
+def find_zone(labels: list[str]) -> str | None:
+    """Reads lines like "Zone a analyser : portiere avant gauche" or "Pare-chocs avant : aucun dommage"."""
+    for label in labels:
+        if ":" in label:
+            left, right = (plain(part) for part in label.split(":", 1))
+            return (right if left.startswith("zone") else left) or None
+    return None
+
+def find_severity(text: str) -> str:
+    if SEVERE.search(text):
+        return "severe"
+    if MINOR.search(text):
+        return "minor"
+    return "moderate"
+
+def find_sides(text: str) -> list[str]:
+    sides = []
+    for word in re.findall(r"[a-z]+", text):
+        side = SIDES.get(word)
+        if side and side not in sides:
+            sides.append(side)
+    return sides
+
+def evidence_id(attachment: Attachment, state: str, used: set[str]) -> str:
+    """damage-left-side.svg becomes ev-image-left-side-damage, like in the kit."""
+    name = slug(plain(Path(attachment.filename).stem).removeprefix("damage-")) or attachment.file_id
+    result = f"ev-image-{name}-{state}"
+    if result in used:
+        result += f"-{attachment.file_id}"
+    return result
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+def problem(attachment: Attachment, code: str, message: str) -> ErrorInfo:
+    return ErrorInfo(code=code, message=f"{attachment.filename}: {message}", file_id=attachment.file_id)
