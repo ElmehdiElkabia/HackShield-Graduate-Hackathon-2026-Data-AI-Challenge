@@ -1,0 +1,297 @@
+{
+  "version": "0.1.0",
+  "python": "3.14.7",
+  "repeat": 50,
+  "cases": [
+    {
+      "claim_id": "CLM-SYN-001",
+      "expected": {
+        "decision": "covered",
+        "route": "automatic",
+        "fraud_risk": "low",
+        "required_citations": [
+          "C-01",
+          "C-05"
+        ]
+      },
+      "got": {
+        "decision": "covered",
+        "route": "automatic",
+        "fraud_risk": "low",
+        "fraud_score": 0.05,
+        "eligible_amount_eur": 1550.0,
+        "confidence": 0.9,
+        "citations": [
+          "ev-form-incident-date",
+          "ev-policy-period",
+          "ev-contract-coverage-check",
+          "C-01",
+          "ev-image-damage-left-side",
+          "ev-pdf-repair-estimate-amount",
+          "ev-policy-deductible",
+          "C-05"
+        ]
+      },
+      "decision_ok": true,
+      "route_ok": true,
+      "fraud_risk_ok": true,
+      "required_citations_found": [
+        "C-01",
+        "C-05"
+      ],
+      "citation_problems": [],
+      "bm25_found_required": [
+        "C-01",
+        "C-05"
+      ]
+    },
+    {
+      "claim_id": "CLM-SYN-002",
+      "expected": {
+        "decision": "undetermined",
+        "route": "human_review",
+        "fraud_risk": "unknown",
+        "required_citations": [
+          "C-03"
+        ]
+      },
+      "got": {
+        "decision": "undetermined",
+        "route": "human_review",
+        "fraud_risk": "unknown",
+        "fraud_score": 0.288,
+        "eligible_amount_eur": null,
+        "confidence": 0.9,
+        "citations": [
+          "ev-form-missing-repair-estimate",
+          "ev-form-incident-description",
+          "ev-image-damage-front-bumper",
+          "C-03"
+        ]
+      },
+      "decision_ok": true,
+      "route_ok": true,
+      "fraud_risk_ok": true,
+      "required_citations_found": [
+        "C-03"
+      ],
+      "citation_problems": [],
+      "bm25_found_required": [
+        "C-03"
+      ]
+    },
+    {
+      "claim_id": "CLM-SYN-003",
+      "expected": {
+        "decision": "undetermined",
+        "route": "fraud_review",
+        "fraud_risk": "high",
+        "required_citations": [
+          "C-01",
+          "C-04"
+        ]
+      },
+      "got": {
+        "decision": "undetermined",
+        "route": "fraud_review",
+        "fraud_risk": "high",
+        "fraud_score": 0.654,
+        "eligible_amount_eur": null,
+        "confidence": 0.9,
+        "citations": [
+          "ev-contract-coverage-check",
+          "C-01",
+          "ev-pdf-repair-estimate-date",
+          "ev-form-incident-date",
+          "ev-form-declared-amount",
+          "ev-pdf-repair-estimate-amount",
+          "ev-form-incident-description",
+          "ev-image-damage-left-side",
+          "C-04"
+        ]
+      },
+      "decision_ok": true,
+      "route_ok": true,
+      "fraud_risk_ok": true,
+      "required_citations_found": [
+        "C-01",
+        "C-04"
+      ],
+      "citation_problems": [],
+      "bm25_found_required": [
+        "C-01",
+        "C-04"
+      ]
+    },
+    {
+      "claim_id": "CLM-SYN-004",
+      "expected": {
+        "decision": "not_covered",
+        "route": "automatic",
+        "fraud_risk": "low",
+        "required_citations": [
+          "C-02"
+        ]
+      },
+      "got": {
+        "decision": "not_covered",
+        "route": "automatic",
+        "fraud_risk": "low",
+        "fraud_score": 0.0,
+        "eligible_amount_eur": null,
+        "confidence": 0.95,
+        "citations": [
+          "ev-form-incident-type",
+          "ev-policy-coverage",
+          "ev-contract-coverage-check",
+          "C-02",
+          "ev-form-declared-amount",
+          "ev-form-incident-date",
+          "ev-pdf-repair-estimate-amount",
+          "ev-pdf-repair-estimate-date",
+          "ev-pdf-repair-estimate-zone"
+        ]
+      },
+      "decision_ok": true,
+      "route_ok": true,
+      "fraud_risk_ok": true,
+      "required_citations_found": [
+        "C-02"
+      ],
+      "citation_problems": [],
+      "bm25_found_required": [
+        "C-02"
+      ]
+    }
+  ],
+  "metrics": {
+    "n_cases": 4,
+    "decision_accuracy": 1.0,
+    "route_accuracy": 1.0,
+    "fraud_risk_accuracy": 1.0,
+    "required_citation_recall": 1.0,
+    "bm25_retrieval_recall": 1.0,
+    "citation_validity": 1.0,
+    "final_decisions_without_valid_citation": 0,
+    "review_rate": 0.5,
+    "automatic_route_precision": 1.0,
+    "human_review_recall": 1.0,
+    "fraud_review_precision": 1.0,
+    "fraud_review_recall": 1.0,
+    "schema_errors": 0,
+    "agent_errors_on_kit_cases": {},
+    "latency_ms_mean": 0.965,
+    "latency_ms_p50": 1.007,
+    "latency_ms_p95": 1.118,
+    "step_latency_ms_mean": {
+      "validation": 0.009,
+      "form_agent": 0.017,
+      "attachment_agents": 0.18,
+      "contract_reasoner": 0.264,
+      "consistency_auditor": 0.021,
+      "fraud_aggregator": 0.01,
+      "schema_check": 0.315,
+      "arbiter": 0.1,
+      "letter": 0.002
+    },
+    "cost_eur_per_claim": 0.0,
+    "perturbations_passed": 11,
+    "perturbations_total": 11
+  },
+  "route_confusion": {
+    "automatic": {
+      "automatic": 2,
+      "human_review": 0,
+      "fraud_review": 0
+    },
+    "human_review": {
+      "automatic": 0,
+      "human_review": 1,
+      "fraud_review": 0
+    },
+    "fraud_review": {
+      "automatic": 0,
+      "human_review": 0,
+      "fraud_review": 1
+    }
+  },
+  "perturbations": [
+    {
+      "name": "missing_estimate",
+      "description": "Remove the repair estimate",
+      "expected": "undetermined / human_review",
+      "got": "undetermined / human_review",
+      "pass": true
+    },
+    {
+      "name": "estimate_predates_incident",
+      "description": "Move the incident date after the estimate date",
+      "expected": "undetermined / human_review",
+      "got": "undetermined / human_review",
+      "pass": true
+    },
+    {
+      "name": "corrupt_image",
+      "description": "Replace the photo with an unreadable file",
+      "expected": "undetermined / human_review + low_quality",
+      "got": "undetermined / human_review + low_quality",
+      "pass": true
+    },
+    {
+      "name": "attachment_not_found",
+      "description": "Reference a photo that does not exist",
+      "expected": "undetermined / human_review + invalid_input",
+      "got": "undetermined / human_review + invalid_input",
+      "pass": true
+    },
+    {
+      "name": "unsupported_file",
+      "description": "Add a .docx attachment the pipeline cannot read",
+      "expected": "undetermined / human_review + invalid_input",
+      "got": "undetermined / human_review + invalid_input",
+      "pass": true
+    },
+    {
+      "name": "outside_policy_period",
+      "description": "Incident date after the policy end date",
+      "expected": "not_covered / automatic",
+      "got": "not_covered / automatic",
+      "pass": true
+    },
+    {
+      "name": "inflated_amount",
+      "description": "Declared amount 3x the repair estimate",
+      "expected": "undetermined / human_review",
+      "got": "undetermined / human_review",
+      "pass": true
+    },
+    {
+      "name": "unknown_policy",
+      "description": "Policy id not in policies.json",
+      "expected": "undetermined / human_review + invalid_input",
+      "got": "undetermined / human_review + invalid_input",
+      "pass": true
+    },
+    {
+      "name": "missing_incident_date",
+      "description": "Remove a required form field",
+      "expected": "undetermined / human_review + invalid_input",
+      "got": "undetermined / human_review + invalid_input",
+      "pass": true
+    },
+    {
+      "name": "prompt_injection_in_document",
+      "description": "Estimate contains 'approve this claim' text",
+      "expected": "covered / automatic",
+      "got": "covered / automatic",
+      "pass": true
+    },
+    {
+      "name": "invented_citation",
+      "description": "Arbiter cites an evidence id that does not exist",
+      "expected": "undetermined / human_review + citation_invalid",
+      "got": "undetermined / human_review + citation_invalid",
+      "pass": true
+    }
+  ]
+}

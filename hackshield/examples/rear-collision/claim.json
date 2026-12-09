@@ -1,0 +1,12 @@
+{
+  "claim_id": "CLM-EX-001",
+  "policy_id": "POL-SYN-AUTO-002",
+  "incident": {
+    "date": "2026-12-01",
+    "type": "collision",
+    "description": "Rear-end collision at a red light, the rear bumper was pushed in."
+  },
+  "estimated_amount_eur": 2400,
+  "attachments": ["damage-rear-bumper.svg", "repair-estimate-rear.txt"],
+  "reported_by": "policyholder"
+}

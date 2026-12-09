@@ -1,0 +1,271 @@
+{
+  "claim_id": "CLM-SYN-001",
+  "domain": "auto",
+  "evidences": [
+    {
+      "evidence_id": "ev-form-incident-date",
+      "source_type": "form",
+      "source_ref": "claim#/incident/date",
+      "claim": "The declared incident date is 2026-11-17.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "incident_date",
+        "value": "2026-11-17"
+      }
+    },
+    {
+      "evidence_id": "ev-form-incident-type",
+      "source_type": "form",
+      "source_ref": "claim#/incident/type",
+      "claim": "The declared incident type is collision.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "incident_type",
+        "value": "collision",
+        "inferred": false
+      }
+    },
+    {
+      "evidence_id": "ev-form-incident-description",
+      "source_type": "form",
+      "source_ref": "claim#/incident/description",
+      "claim": "The policyholder describes: \"Lateral impact while parking.\"",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "incident_description",
+        "value": "Lateral impact while parking.",
+        "sides": [
+          "left",
+          "right"
+        ],
+        "declared_severity": null
+      }
+    },
+    {
+      "evidence_id": "ev-form-declared-amount",
+      "source_type": "form",
+      "source_ref": "claim#/estimated_amount_eur",
+      "claim": "The declared estimated amount is 1850 EUR.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "declared_amount",
+        "value": 1850.0
+      }
+    },
+    {
+      "evidence_id": "ev-image-damage-left-side",
+      "source_type": "image",
+      "source_ref": "damage-left-side.svg#portiere-avant-gauche",
+      "claim": "The image shows moderate damage on: portiere avant gauche.",
+      "confidence": 0.9,
+      "attributes": {
+        "kind": "image_damage",
+        "zone": "portiere avant gauche",
+        "damage": true,
+        "severity": "moderate",
+        "sides": [
+          "front",
+          "left"
+        ],
+        "backend": "svg-annotations"
+      }
+    },
+    {
+      "evidence_id": "ev-pdf-repair-estimate-amount",
+      "source_type": "pdf",
+      "source_ref": "repair-estimate.txt#amount",
+      "claim": "The repair estimate total is 1850 EUR.",
+      "confidence": 0.99,
+      "attributes": {
+        "kind": "estimate_amount",
+        "value": 1850.0,
+        "reference": "DEV-001"
+      }
+    },
+    {
+      "evidence_id": "ev-pdf-repair-estimate-date",
+      "source_type": "pdf",
+      "source_ref": "repair-estimate.txt#date",
+      "claim": "The repair estimate is dated 2026-11-18.",
+      "confidence": 0.99,
+      "attributes": {
+        "kind": "estimate_date",
+        "value": "2026-11-18"
+      }
+    },
+    {
+      "evidence_id": "ev-pdf-repair-estimate-zone",
+      "source_type": "pdf",
+      "source_ref": "repair-estimate.txt#zone",
+      "claim": "The repair estimate covers: aile avant gauche et portiere avant gauche.",
+      "confidence": 0.95,
+      "attributes": {
+        "kind": "estimate_zone",
+        "value": "aile avant gauche et portiere avant gauche"
+      }
+    },
+    {
+      "evidence_id": "ev-policy-coverage",
+      "source_type": "contract",
+      "source_ref": "policy:POL-SYN-AUTO-001#coverage",
+      "claim": "Policy POL-SYN-AUTO-001 covers: collision_damage, theft, glass.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "policy_coverage",
+        "value": [
+          "collision_damage",
+          "theft",
+          "glass"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev-policy-period",
+      "source_type": "contract",
+      "source_ref": "policy:POL-SYN-AUTO-001#period",
+      "claim": "Policy POL-SYN-AUTO-001 is effective from 2026-01-01 to 2026-12-31.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "policy_period",
+        "from": "2026-01-01",
+        "to": "2026-12-31"
+      }
+    },
+    {
+      "evidence_id": "ev-policy-deductible",
+      "source_type": "contract",
+      "source_ref": "policy:POL-SYN-AUTO-001#deductible",
+      "claim": "The policy deductible is 300 EUR.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "policy_deductible",
+        "value": 300.0
+      }
+    },
+    {
+      "evidence_id": "ev-contract-coverage-check",
+      "source_type": "contract",
+      "source_ref": "policy:POL-SYN-AUTO-001#coverage-check",
+      "claim": "collision_damage is part of the policy and the incident date is within the policy period.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "coverage_check",
+        "covered": true,
+        "reason_code": "covered",
+        "clause_id": "C-01",
+        "required_coverage": "collision_damage",
+        "incident_type": "collision"
+      }
+    },
+    {
+      "evidence_id": "ev-contract-c-01",
+      "source_type": "contract",
+      "source_ref": "auto-policy-synthetic.md#C-01",
+      "claim": "Clause C-01 (Collision damage): Collision damage is covered when the incident occurs between the policy effective dates and the reported damage is consistent with the declared event.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "clause",
+        "clause_id": "C-01",
+        "title": "Collision damage",
+        "found_by": [
+          "bm25",
+          "rule"
+        ],
+        "queries": [
+          "incident"
+        ],
+        "bm25_score": 1.23
+      }
+    },
+    {
+      "evidence_id": "ev-contract-c-02",
+      "source_type": "contract",
+      "source_ref": "auto-policy-synthetic.md#C-02",
+      "claim": "Clause C-02 (Mechanical failure): Mechanical failure without an insured collision is excluded from `collision_damage` coverage.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "clause",
+        "clause_id": "C-02",
+        "title": "Mechanical failure",
+        "found_by": [
+          "bm25"
+        ],
+        "queries": [
+          "incident"
+        ],
+        "bm25_score": 1.373
+      }
+    },
+    {
+      "evidence_id": "ev-contract-c-03",
+      "source_type": "contract",
+      "source_ref": "auto-policy-synthetic.md#C-03",
+      "claim": "Clause C-03 (Evidence requirement): The claimant must provide a description of the incident and reasonable evidence of the damage. Missing evidence does not prove fraud; it requires human review.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "clause",
+        "clause_id": "C-03",
+        "title": "Evidence requirement",
+        "found_by": [
+          "bm25"
+        ],
+        "queries": [
+          "evidence"
+        ],
+        "bm25_score": 9.541
+      }
+    },
+    {
+      "evidence_id": "ev-contract-c-04",
+      "source_type": "contract",
+      "source_ref": "auto-policy-synthetic.md#C-04",
+      "claim": "Clause C-04 (Fraud review): Material contradictions between the declared date, the damage description, the repair estimate and available history require a fraud review. A fraud signal is not, by itself, proof of fraud.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "clause",
+        "clause_id": "C-04",
+        "title": "Fraud review",
+        "found_by": [
+          "bm25"
+        ],
+        "queries": [
+          "fraud"
+        ],
+        "bm25_score": 8.381
+      }
+    },
+    {
+      "evidence_id": "ev-contract-c-05",
+      "source_type": "contract",
+      "source_ref": "auto-policy-synthetic.md#C-05",
+      "claim": "Clause C-05 (Deductible): When a covered claim is accepted, the deductible stated in the policy is subtracted from the eligible repair amount.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "clause",
+        "clause_id": "C-05",
+        "title": "Deductible",
+        "found_by": [
+          "bm25"
+        ],
+        "queries": [
+          "deductible"
+        ],
+        "bm25_score": 7.923
+      }
+    }
+  ],
+  "fraud": {
+    "score": 0.05,
+    "signals": [],
+    "risk": "low",
+    "assessed": "full",
+    "signal_codes": [],
+    "evidence_ids": []
+  },
+  "consistency": {
+    "status": "consistent",
+    "issues": [],
+    "details": []
+  },
+  "errors": []
+}

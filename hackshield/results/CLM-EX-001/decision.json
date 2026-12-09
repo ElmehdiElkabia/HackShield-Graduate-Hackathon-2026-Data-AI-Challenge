@@ -1,0 +1,58 @@
+{
+  "claim_id": "CLM-EX-001",
+  "decision": "covered",
+  "route": "automatic",
+  "fraud_score": 0.05,
+  "fraud_risk": "low",
+  "fraud_signals": [],
+  "eligible_amount_eur": 1900.0,
+  "citations": [
+    "ev-form-incident-date",
+    "ev-policy-period",
+    "ev-contract-coverage-check",
+    "C-01",
+    "ev-image-damage-rear-bumper",
+    "ev-pdf-repair-estimate-rear-amount",
+    "ev-policy-deductible",
+    "C-05"
+  ],
+  "confidence": 0.9,
+  "needs_human_review": false,
+  "explanation": "collision_damage is part of the policy and the incident date is within the policy period. Clause C-01 applies. Damage seen on the images is consistent with the declaration (pare-chocs arriere). The repair estimate total is 2400 EUR. The deductible of 500 EUR is subtracted (clause C-05): 2400 - 500 = 1900 EUR eligible.",
+  "reasons": [
+    {
+      "statement": "collision_damage is part of the policy and the incident date is within the policy period. Clause C-01 applies.",
+      "citations": [
+        "ev-form-incident-date",
+        "ev-policy-period",
+        "ev-contract-coverage-check",
+        "C-01"
+      ]
+    },
+    {
+      "statement": "Damage seen on the images is consistent with the declaration (pare-chocs arriere).",
+      "citations": [
+        "ev-image-damage-rear-bumper"
+      ]
+    },
+    {
+      "statement": "The repair estimate total is 2400 EUR.",
+      "citations": [
+        "ev-pdf-repair-estimate-rear-amount"
+      ]
+    },
+    {
+      "statement": "The deductible of 500 EUR is subtracted (clause C-05): 2400 - 500 = 1900 EUR eligible.",
+      "citations": [
+        "ev-policy-deductible",
+        "C-05"
+      ]
+    }
+  ],
+  "amounts": {
+    "estimate_eur": 2400.0,
+    "deductible_eur": 500.0
+  },
+  "errors": [],
+  "produced_by": "rule-arbiter"
+}

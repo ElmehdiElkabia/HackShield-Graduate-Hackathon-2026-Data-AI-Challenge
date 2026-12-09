@@ -1,0 +1,66 @@
+{
+  "claim_id": "CLM-SYN-003",
+  "decision": "undetermined",
+  "route": "fraud_review",
+  "fraud_score": 0.654,
+  "fraud_risk": "high",
+  "fraud_signals": [
+    "estimate_before_incident (+0.35): The repair estimate is dated 2026-11-18, before the declared incident date 2026-11-25. This is a signal, not proof of fraud.",
+    "amount_mismatch (+0.30): Declared amount 9800 EUR differs from the estimate 1850 EUR (430% gap). This is a signal, not proof of fraud.",
+    "severity_mismatch (+0.20): The declaration describes severe damage, but the worst damage seen on the images is moderate. This is a signal, not proof of fraud."
+  ],
+  "eligible_amount_eur": null,
+  "citations": [
+    "ev-contract-coverage-check",
+    "C-01",
+    "ev-pdf-repair-estimate-date",
+    "ev-form-incident-date",
+    "ev-form-declared-amount",
+    "ev-pdf-repair-estimate-amount",
+    "ev-form-incident-description",
+    "ev-image-damage-left-side",
+    "C-04"
+  ],
+  "confidence": 0.9,
+  "needs_human_review": true,
+  "explanation": "collision_damage is part of the policy and the incident date is within the policy period. Cover may apply, but the decision is suspended. The repair estimate is dated 2026-11-18, before the declared incident date 2026-11-25. Declared amount 9800 EUR differs from the estimate 1850 EUR (430% gap). The declaration describes severe damage, but the worst damage seen on the images is moderate. Fraud risk score 0.65 is at or above 0.50: the file goes to a fraud review. These signals are not proof of fraud.",
+  "reasons": [
+    {
+      "statement": "collision_damage is part of the policy and the incident date is within the policy period. Cover may apply, but the decision is suspended.",
+      "citations": [
+        "ev-contract-coverage-check",
+        "C-01"
+      ]
+    },
+    {
+      "statement": "The repair estimate is dated 2026-11-18, before the declared incident date 2026-11-25.",
+      "citations": [
+        "ev-pdf-repair-estimate-date",
+        "ev-form-incident-date"
+      ]
+    },
+    {
+      "statement": "Declared amount 9800 EUR differs from the estimate 1850 EUR (430% gap).",
+      "citations": [
+        "ev-form-declared-amount",
+        "ev-pdf-repair-estimate-amount"
+      ]
+    },
+    {
+      "statement": "The declaration describes severe damage, but the worst damage seen on the images is moderate.",
+      "citations": [
+        "ev-form-incident-description",
+        "ev-image-damage-left-side"
+      ]
+    },
+    {
+      "statement": "Fraud risk score 0.65 is at or above 0.50: the file goes to a fraud review. These signals are not proof of fraud.",
+      "citations": [
+        "C-04"
+      ]
+    }
+  ],
+  "amounts": {},
+  "errors": [],
+  "produced_by": "rule-arbiter"
+}

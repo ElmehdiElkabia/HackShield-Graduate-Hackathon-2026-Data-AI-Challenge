@@ -49,6 +49,29 @@ curl -X POST http://127.0.0.1:8000/claims \
 
 Then read the job with the `job_id` from the answer: `curl http://127.0.0.1:8000/claims/jobs/<job_id>`
 
+## Vision model
+
+Qwen3-VL-2B reads real photos. It runs on this computer with llama.cpp, so no photo leaves it. The pipeline doesn't use it yet (task T13).
+
+```bash
+brew install llama.cpp
+scripts/get_model.sh                   # once: downloads the model, about 1.6 GB
+scripts/start_model.sh                 # starts it, stop with Ctrl+C
+python -m eval.model_check photo.jpg   # in another terminal: describes a photo and measures it
+```
+
+Measured on a MacBook Air M3 with 8 GB of memory, with other apps open:
+
+| Measure | 768 px | 512 px |
+|---|---|---|
+| One photo, on average | 2.6 s | 1.3 s |
+| Slowest photo | 3.5 s (of 40) | 1.6 s (of 10) |
+| Memory used by the model | 1.9 GB | 1.9 GB |
+
+We use **768 px**: it stays under our target of 4 s per photo. After 40 photos in a row it was not slower. The model is ready about 10 s after it starts.
+
+The test photos come from the [COCO Car Damage dataset](https://www.kaggle.com/datasets/lplenka/coco-car-damage-detection-dataset) (CC0). They are in `data/raw/`, which Git ignores.
+
 ## Folders
 
 Each file says in its first lines what it does and which task builds it.
@@ -74,6 +97,9 @@ Each file says in its first lines what it does and which task builds it.
 | `app/jobs.py` | Runs the API's claims in the background, one at a time | T11 |
 | `app/llm_client.py` | Client for the local model server | T13 |
 | `app/agents/image_vlm.py` | Reads real photos with Qwen3-VL-2B | T13 |
+| `scripts/get_model.sh` | Downloads the vision model | T12 |
+| `scripts/start_model.sh` | Starts the vision model | T12 |
+| `eval/model_check.py` | Speed and memory of the vision model | T12 |
 | `eval/vision_check.py` | Photo accuracy check | T14 |
 | `eval/perturbations.py` | Stress tests | T15 |
 | `eval/run_eval.py` | Writes `results/metrics.md` | T16 |
