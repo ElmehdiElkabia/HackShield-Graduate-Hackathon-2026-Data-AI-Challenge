@@ -1,0 +1,145 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  CLAIM_HANDLER
+  FRAUD_ANALYST
+}
+
+enum ClaimStatus {
+  RECEIVED
+  QUEUED
+  ANALYZING
+  AWAITING_REVIEW
+  COMPLETED
+  FAILED
+}
+
+enum DecisionStatus {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+enum AnalysisRunStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum ReviewDecision {
+  APPROVE
+  DECLINE
+  REQUEST_INFORMATION
+  ESCALATE
+}
+
+enum ClaimFileType {
+  FORM
+  IMAGE
+  PDF
+  AUDIO
+}
+
+model User {
+  id        String     @id @default(uuid()) @db.Uuid
+  email     String     @unique
+  name      String
+  role      UserRole
+  createdAt DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime   @updatedAt @db.Timestamptz(3)
+  reviews   Review[]
+  auditLogs AuditLog[]
+}
+
+model Claim {
+  id                 String         @id @default(uuid()) @db.Uuid
+  reference          String         @unique
+  domain             String         @default("auto")
+  policyReference    String
+  declaredAt         DateTime       @db.Timestamptz(3)
+  incidentDate       DateTime       @db.Date
+  incidentLocation   String?
+  description        String
+  estimatedAmountEur Decimal?       @db.Decimal(12, 2)
+  status             ClaimStatus    @default(RECEIVED)
+  decisionStatus     DecisionStatus @default(PENDING)
+  createdAt          DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @db.Timestamptz(3)
+  files              ClaimFile[]
+  analysisRuns       AnalysisRun[]
+  reviews            Review[]
+  auditLogs          AuditLog[]
+
+  @@index([status, createdAt])
+}
+
+model ClaimFile {
+  id          String        @id @default(uuid()) @db.Uuid
+  claimId     String        @db.Uuid
+  claim       Claim         @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  type        ClaimFileType
+  fileName    String
+  storageKey  String
+  contentType String
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@unique([claimId, storageKey])
+}
+
+model AnalysisRun {
+  id            String            @id @default(uuid()) @db.Uuid
+  claimId       String            @db.Uuid
+  claim         Claim             @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  status        AnalysisRunStatus @default(QUEUED)
+  // Stores the complete payload defined by contracts/evidence-store.schema.json.
+  evidenceStore Json?             @db.JsonB
+  errorCode     String?
+  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
+  startedAt     DateTime?         @db.Timestamptz(3)
+  finishedAt    DateTime?         @db.Timestamptz(3)
+  reviews       Review[]
+
+  @@unique([claimId, id])
+  @@index([claimId, createdAt])
+}
+
+model Review {
+  id            String         @id @default(uuid()) @db.Uuid
+  claimId       String         @db.Uuid
+  claim         Claim          @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  analysisRunId String?        @db.Uuid
+  analysisRun   AnalysisRun?   @relation(fields: [claimId, analysisRunId], references: [claimId, id], onDelete: Restrict)
+  reviewerId    String         @db.Uuid
+  reviewer      User           @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+  decision      ReviewDecision
+  rationale     String
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@index([claimId, createdAt])
+  @@index([claimId, analysisRunId])
+  @@index([reviewerId])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  claimId   String?  @db.Uuid
+  claim     Claim?   @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  actorId   String?  @db.Uuid
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action    String
+  metadata  Json?    @db.JsonB
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([claimId, createdAt])
+  @@index([actorId, createdAt])
+}

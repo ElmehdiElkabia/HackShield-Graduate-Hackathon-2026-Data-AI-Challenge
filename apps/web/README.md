@@ -1,3 +1,46 @@
+# VeriClaim web and database setup
+
+Use Node.js 22.18+ (or a newer supported LTS), npm, and Docker with the Compose plugin. From the repository root, create the local configuration files for a fresh checkout. If you already have either file, keep it and add the missing settings from the corresponding example.
+
+```bash
+cp .env.example .env
+cp apps/web/.env.example apps/web/.env
+```
+
+Set the local PostgreSQL password in the root `.env` and use the matching user, password, database and port in `apps/web/.env`'s `DATABASE_URL`. URL-encode reserved characters in the connection URL. If port 5432 is occupied, set `POSTGRES_PORT` in the root `.env` and use the same port in `DATABASE_URL`. Docker exposes PostgreSQL only on the loopback interface and keeps its data in the `postgres_data` named volume. The PostgreSQL image uses the bootstrap credentials when initializing an empty volume.
+
+```bash
+docker compose up -d --wait postgres
+cd apps/web
+npm ci
+npx prisma validate
+npx prisma generate
+npx prisma migrate deploy
+npx prisma db seed
+npm run dev
+```
+
+From another terminal, check database connectivity through the app.
+
+```bash
+curl -i http://localhost:3000/api/db/health
+```
+
+The endpoint returns HTTP 200 when PostgreSQL responds and HTTP 503 when it is unavailable. The seed uses the official sample claim and EvidenceStore fixture, adds three synthetic users, and creates file metadata, a failed run, a successful retry, a human review and an audit event. You can rerun the seed without duplicating the fixture records.
+
+From `apps/web`, run `npm run build` and then `npm run start` for a production-mode smoke test. The build generates the Prisma client automatically.
+
+From `apps/web`, use the following commands to verify the database and app code.
+
+```bash
+npx prisma migrate status
+npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+npx tsc --noEmit
+npm run lint
+```
+
+After editing the Prisma schema, run `npx prisma migrate dev --name describe_the_change` against a development database, then run `npx prisma generate`. Apply committed migrations to an existing environment with `npx prisma migrate deploy`. Use `docker compose stop postgres` from the repository root to stop the local database while keeping its volume.
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started
