@@ -1,11 +1,38 @@
+"""The API: the web app sends a claim, then asks for its job until the result is ready.
 
-from fastapi import FastAPI
+Tasks T01 and T11. It runs on 127.0.0.1 only; the web app's server calls it.
+"""
+
+import json
+import re
+import shutil
+import tempfile
+from datetime import datetime
+from pathlib import Path
+from typing import Literal
+
+from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from app.jobs import JobList
+from app.models import ErrorInfo
+from app.validation import InvalidClaim, check_claim
 
 app = FastAPI(
     title="VeriClaim AI Engine",
     description="Local multimodal insurance intelligence",
     version="0.1.0",
 )
+jobs = JobList()
+
+class JobStarted(BaseModel):
+    job_id: str
+    claim_id: str
+    status: Literal["queued"] = "queued"
+    status_url: str
+    created_at: datetime
 
 @app.get("/")
 def root():
@@ -17,3 +44,78 @@ def health():
         "service": "vericlaim-ai-engine",
         "status": "healthy"
     }
+
+@app.post("/claims", status_code=202, response_model=JobStarted)
+def send_claim(claim: str = Form(), files: list[UploadFile] = File(default=[])):
+    """Checks the claim and starts a job. `claim` is the claim form as a JSON string."""
+    try:
+        data = json.loads(claim)
+    except (ValueError, RecursionError):
+        return error_response(422, [ErrorInfo(code="invalid_input", message="claim: not valid JSON", field="claim")])
+    claim_id = None
+    if isinstance(data, dict):
+        claim_id = data["claim_id"] if isinstance(data.get("claim_id"), str) else None
+        data.pop("attachments", None)  # only uploaded files count, never paths on this computer
+
+    folder = Path(tempfile.mkdtemp(prefix="vericlaim-"))
+    try:
+        paths = save_files(files, folder)
+        check_claim(data, paths)
+    except InvalidClaim as problem:
+        shutil.rmtree(folder, ignore_errors=True)
+        return error_response(422, problem.errors, claim_id)
+    except Exception:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+
+    job = jobs.start(data, paths, folder)
+    return JobStarted(
+        job_id=job.job_id,
+        claim_id=job.claim_id,
+        status_url=f"/claims/jobs/{job.job_id}",
+        created_at=job.created_at,
+    )
+
+@app.get("/claims/jobs/{job_id}")
+def get_job(job_id: str):
+    job = jobs.get(job_id)
+    if job is None:
+        return error_response(404, [ErrorInfo(code="job_not_found", message="This job is unknown or has expired.")])
+    return job
+
+@app.exception_handler(RequestValidationError)
+def bad_request(request: Request, problem: RequestValidationError):
+    """A request without its `claim` field gets the same error shape as a bad claim."""
+    errors = []
+    for error in problem.errors():
+        field = str(error["loc"][-1])
+        errors.append(ErrorInfo(code="invalid_input", message=f"{field}: {error['msg']}", field=field))
+    return error_response(422, errors)
+
+@app.exception_handler(Exception)
+def engine_error(request: Request, problem: Exception):
+    return error_response(500, [ErrorInfo(code="internal_error", message="The engine had a problem. Please try again.")])
+
+def error_response(status: int, errors: list[ErrorInfo], claim_id: str | None = None) -> JSONResponse:
+    """`error` is the first problem, as agreed with the web app. `errors` lists them all."""
+    problems = [error.model_dump() for error in errors]
+    body = {"status": "error", "claim_id": claim_id, "error": problems[0], "errors": problems}
+    return JSONResponse(body, status_code=status)
+
+def save_files(files: list[UploadFile], folder: Path) -> list[Path]:
+    """Each file gets its own folder (f1, f2, ...), because two files can have the same name."""
+    paths = []
+    for number, file in enumerate(files, start=1):
+        path = folder / f"f{number}" / safe_name(file.filename)
+        path.parent.mkdir()
+        with path.open("wb") as target:
+            shutil.copyfileobj(file.file, target)
+        paths.append(path)
+    return paths
+
+def safe_name(filename: str | None) -> str:
+    """Keeps the file name readable, without anything that could point outside its folder."""
+    name = (filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    name = re.sub(r"[^\w.\- ]", "_", name).lstrip(". ")
+    path = Path(name or "file")
+    return path.stem[:60] + path.suffix[:10]

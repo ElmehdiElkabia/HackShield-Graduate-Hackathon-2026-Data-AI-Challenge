@@ -22,13 +22,40 @@ Check it: http://127.0.0.1:8000/health returns `"status": "healthy"`.
 
 The web app (`apps/web`) reaches this service through `AI_ENGINE_URL=http://127.0.0.1:8000`.
 
+## Try the kit claims
+
+```bash
+python -m app.cli             # the 4 kit cases, compared with the expected results
+python -m app.cli 3           # case 003: decision, reasons, letter and timings
+python -m app.cli 3 --json    # the same, as the API sends it
+```
+
+## API
+
+| Endpoint | What it does |
+|---|---|
+| `POST /claims` | Send a claim: a `claim` field (JSON) and up to 6 `files`. Returns 202 and a `job_id`, or 422 if the claim is not valid |
+| `GET /claims/jobs/{job_id}` | The job: `queued`, `running`, `done` or `failed`, with its progress and the result. 404 if unknown or older than 1 hour |
+| `GET /health` | Is the service running? |
+
+With the API running, send case 001 from the repository root:
+
+```bash
+curl -X POST http://127.0.0.1:8000/claims \
+  -F 'claim={"claim_id":"CLM-SYN-001","policy_id":"POL-SYN-AUTO-001","incident":{"date":"2026-11-17","type":"collision","description":"Lateral impact while parking."},"estimated_amount_eur":1850}' \
+  -F files=@data/sample-claim/damage-left-side.svg \
+  -F files=@data/sample-claim/repair-estimate.txt
+```
+
+Then read the job with the `job_id` from the answer: `curl http://127.0.0.1:8000/claims/jobs/<job_id>`
+
 ## Folders
 
 Each file says in its first lines what it does and which task builds it.
 
 | Path | What it does | Task |
 |---|---|---|
-| `app/main.py` | The API (FastAPI) | T01 |
+| `app/main.py` | The API (FastAPI) | T01, T11 |
 | `app/config.py` | Settings from `.env` | T01 |
 | `app/models.py` | Data shapes: claim, evidence, decision | T02 |
 | `app/data.py` | Reads the kit's policies, claims and contract clauses | T03, T06 |
@@ -44,6 +71,7 @@ Each file says in its first lines what it does and which task builds it.
 | `app/letter.py` | Draft letters | T10 |
 | `app/pipeline.py` | Runs every step for one claim | T11 |
 | `app/cli.py` | Command line | T11 |
+| `app/jobs.py` | Runs the API's claims in the background, one at a time | T11 |
 | `app/llm_client.py` | Client for the local model server | T13 |
 | `app/agents/image_vlm.py` | Reads real photos with Qwen3-VL-2B | T13 |
 | `eval/vision_check.py` | Photo accuracy check | T14 |
