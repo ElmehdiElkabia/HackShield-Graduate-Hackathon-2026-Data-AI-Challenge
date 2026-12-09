@@ -11,3 +11,32 @@ participants-github.csv
 invite-results-*.csv
 HackShield-2026-Data-AI-participants.xlsx
 participants-email-list*.txt
+
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Next.js
+node_modules/
+.next/
+out/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# AI model weights
+*.gguf
+*.safetensors
+*.pt
+*.onnx
+
+# Training outputs
+runs/
+
+# Local generated data
+*.log
