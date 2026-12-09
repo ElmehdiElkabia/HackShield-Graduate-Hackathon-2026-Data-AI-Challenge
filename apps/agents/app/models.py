@@ -187,6 +187,12 @@ class Decision(BaseModel):
         """Every evidence ID the assertions use, once each, in order."""
         return list(dict.fromkeys(i for a in self.assertions for i in a.evidence_ids))
 
+    @computed_field
+    @property
+    def cited_clauses(self) -> list[str]:
+        """Every contract clause the assertions rely on, once each, in order."""
+        return list(dict.fromkeys(c for a in self.assertions for c in a.clause_ids))
+
     @model_validator(mode="after")
     def _rules(self) -> Decision:
         if (self.decision == "covered") != (self.eligible_amount_eur is not None):
