@@ -126,14 +126,14 @@ def test_mixed_labels_with_a_hidden_instruction(tmp_path):
     assert facts == []
     assert error_codes(errors) == ["low_quality"]
 
-def test_real_photo_waits_for_the_vision_model(tmp_path):
+def test_real_photo_is_left_to_the_vision_model(tmp_path):
     path = tmp_path / "photo.png"
     path.write_bytes(b"not really a png")
 
     facts, errors = read(path)
 
     assert facts == []
-    assert error_codes(errors) == ["extraction_failed"]
+    assert errors == []
 
 def test_two_photos_with_the_same_name(tmp_path):
     (tmp_path / "a").mkdir()

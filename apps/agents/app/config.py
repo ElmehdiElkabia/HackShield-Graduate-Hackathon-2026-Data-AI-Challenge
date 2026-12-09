@@ -22,3 +22,6 @@ LLM_MODEL = os.getenv("LLM_MODEL") or "qwen3-vl-2b-instruct-q4_k_m"
 
 # Seconds the model may use for one claim, so the whole claim answers within 15 s.
 LLM_TIMEOUT_S = float(os.getenv("LLM_TIMEOUT_S") or 14)
+
+# The model's answers about photos, so it reads each photo only once. Safe to delete.
+CACHE_DIR = AGENTS_DIR / ".cache" / "photos"

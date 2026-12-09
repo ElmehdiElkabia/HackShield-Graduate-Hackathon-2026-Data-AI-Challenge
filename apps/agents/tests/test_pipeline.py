@@ -88,12 +88,12 @@ def test_each_file_points_to_its_facts():
 def test_file_statuses(tmp_path):
     unclear = tmp_path / "unclear.svg"
     unclear.write_text("<svg><text>a car</text></svg>", encoding="utf-8")
-    real_photo = tmp_path / "photo.jpg"
-    real_photo.write_bytes(b"not read before task T13")
+    broken = tmp_path / "photo.jpg"
+    broken.write_bytes(b"not a photo")
     second_quote = tmp_path / "second-quote.txt"
     second_quote.write_text(QUOTE.read_text(encoding="utf-8"), encoding="utf-8")
 
-    result = run_claim(kit_claim(1), [PHOTO, unclear, real_photo, QUOTE, second_quote])
+    result = run_claim(kit_claim(1), [PHOTO, unclear, broken, QUOTE, second_quote])
 
     assert file_statuses(result) == ["used", "low_quality", "unreadable", "used", "ignored"]
     assert [(e.code, e.file_id) for e in result.errors] == [("low_quality", "f2"), ("extraction_failed", "f3")]

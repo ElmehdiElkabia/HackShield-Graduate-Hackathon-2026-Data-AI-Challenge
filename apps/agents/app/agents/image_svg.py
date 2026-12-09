@@ -2,7 +2,7 @@
 
 Task T05. The kit's "photos" are SVG drawings that say what they show in their own text
 (<title>, <desc>, <text>). This agent reads that text with rules and does not look at pixels.
-Real photos need the vision model (task T13); this agent is also the fallback when it is off.
+Real photos go to the vision model instead, in image_vlm.py.
 """
 
 import re
@@ -27,32 +27,29 @@ MINOR = re.compile(r"\blegere?s?\b|\brayures?\b|\bminor\b")
 SIDES = {"gauche": "left", "droite": "right", "avant": "front", "arriere": "rear"}
 
 def read_images(checked: CheckedClaim) -> tuple[list[Evidence], list[ErrorInfo]]:
-    """One fact per photo. A photo that can't be read gives a problem instead of a fact."""
+    """One fact per drawing. A drawing that can't be read gives a problem instead of a fact."""
     facts = []
     errors = []
     for attachment in checked.attachments:
-        if attachment.kind != "image":
-            continue
         if attachment.path.suffix.lower() != ".svg":
-            errors.append(problem(attachment, "extraction_failed", "real photos need the vision model (task T13)"))
             continue
 
         try:
             labels = read_labels(attachment)
         except (ET.ParseError, OSError):
-            errors.append(problem(attachment, "low_quality", "could not read the drawing"))
+            errors.append(problem(attachment, "could not read the drawing"))
             continue
         if not labels:
-            errors.append(problem(attachment, "low_quality", "no readable labels in the drawing"))
+            errors.append(problem(attachment, "no readable labels in the drawing"))
             continue
 
         text = plain(" ".join(labels))
         state = damage_state(text)
         if state == "mixed":
-            errors.append(problem(attachment, "low_quality", "the labels say both damage and no damage"))
+            errors.append(problem(attachment, "the labels say both damage and no damage"))
             continue
         if state == "unknown":
-            errors.append(problem(attachment, "low_quality", "the labels say nothing about damage"))
+            errors.append(problem(attachment, "the labels say nothing about damage"))
             continue
 
         used = {f.evidence_id for f in facts}
@@ -138,5 +135,5 @@ def evidence_id(attachment: Attachment, state: str, used: set[str]) -> str:
 def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
-def problem(attachment: Attachment, code: str, message: str) -> ErrorInfo:
-    return ErrorInfo(code=code, message=f"{attachment.filename}: {message}", file_id=attachment.file_id)
+def problem(attachment: Attachment, message: str) -> ErrorInfo:
+    return ErrorInfo(code="low_quality", message=f"{attachment.filename}: {message}", file_id=attachment.file_id)

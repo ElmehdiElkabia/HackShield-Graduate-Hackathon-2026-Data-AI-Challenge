@@ -83,16 +83,19 @@ def more_information(decision: Decision, store: EvidenceStore, day: str) -> list
     return lines
 
 def documents_to_send(decision: Decision, store: EvidenceStore) -> list[str]:
+    # Our own problem, like the vision model being off: a new photo would not help.
+    our_problem = any(error.code == "internal_error" for error in decision.errors)
     wanted = []
     if store.get("ev-pdf-estimate-amount") is None:
         wanted.append("a repair quote showing the total cost")
     if attribute(store, "ev-form-incident-type", "incident_type") == "collision":
         if not photos(store):
-            wanted.append("photos of the damage")
+            if not our_problem:
+                wanted.append("photos of the damage")
         elif not damaged_photos(store):
             wanted.append("photos where the damage is clearly visible")
     for error in decision.errors:
-        if error.file_id:
+        if error.file_id and error.code != "internal_error":
             filename = error.message.split(":")[0]  # agent messages start with the file name
             wanted.append(f"a clearer copy of {filename}")
     return wanted

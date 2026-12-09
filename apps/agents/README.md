@@ -51,7 +51,7 @@ Then read the job with the `job_id` from the answer: `curl http://127.0.0.1:8000
 
 ## Vision model
 
-Qwen3-VL-2B reads real photos. It runs on this computer with llama.cpp, so no photo leaves it. The pipeline doesn't use it yet (task T13).
+Qwen3-VL-2B reads real photos. It runs on this computer with llama.cpp, so no photo leaves it. Start it before the API. Without it everything still works, but a claim with real photos goes to a person.
 
 ```bash
 brew install llama.cpp
@@ -68,7 +68,11 @@ Measured on a MacBook Air M3 with 8 GB of memory, with other apps open:
 | Slowest photo | 3.5 s (of 40) | 1.6 s (of 10) |
 | Memory used by the model | 1.9 GB | 1.9 GB |
 
-We use **768 px**: it stays under our target of 4 s per photo. After 40 photos in a row it was not slower. The model is ready about 10 s after it starts.
+We use **768 px** for 1 to 3 photos and **512 px** for 4 to 6. All the photos of a claim share 14 s (`LLM_TIMEOUT_S`), so a claim never takes more than 15 s. Through the API, a claim took 3.4 s with 1 new photo, 8.8 s with 3 and 8.1 s with 5.
+
+After 40 photos in a row the model was not slower. It is ready about 10 s after it starts. Its answers are saved in `.cache/photos/`, so a photo it has already seen takes 0.1 s. You can delete that folder at any time.
+
+The model only fills in a short form (car, damage, part, severity). Its facts have 60 % confidence, so a person checks any claim that would be paid on a real photo. It is never asked for the side of the car, because it often guesses wrong.
 
 The test photos come from the [COCO Car Damage dataset](https://www.kaggle.com/datasets/lplenka/coco-car-damage-detection-dataset) (CC0). They are in `data/raw/`, which Git ignores.
 

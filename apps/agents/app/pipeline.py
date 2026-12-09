@@ -12,6 +12,7 @@ from time import perf_counter
 from app.agents.document import read_documents
 from app.agents.form import read_form
 from app.agents.image_svg import read_images
+from app.agents.image_vlm import read_photos
 from app.arbiter import decide
 from app.citations import apply_citation_check
 from app.consistency import attribute, check_consistency
@@ -86,17 +87,18 @@ def collect(checked: CheckedClaim, steps: Steps) -> tuple[EvidenceStore, list[Er
 
     errors = []
     kinds = {attachment.kind for attachment in checked.attachments}
-    for name, kind, read_files in [
-        ("document_agent", "document", read_documents),
-        ("image_agent", "image", read_images),
+    for name, kind, agents in [
+        ("document_agent", "document", [read_documents]),
+        ("image_agent", "image", [read_images, read_photos]),  # the kit drawings, then real photos
     ]:
         if kind not in kinds:
             steps.skip(name)
             continue
         with steps.run(name):
-            found, problems = read_files(checked)
-        facts += found
-        errors += problems
+            for agent in agents:
+                found, problems = agent(checked)
+                facts += found
+                errors += problems
 
     with steps.run("contract"):
         facts += read_contract(checked)

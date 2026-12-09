@@ -151,6 +151,15 @@ def test_doubtful_photo_goes_to_a_person(confidence, decision, route):
     assert (result.decision, result.route) == (decision, route)
     assert result.confidence == confidence
 
+def test_photo_without_a_side():
+    store, errors = build_store(kit_claim(1))
+    store.get("ev-image-left-side-damage").attributes["sides"] = []
+
+    result = decide(store, errors)
+
+    assert result.decision == "covered"
+    assert "The photo shows damage, consistent with the declared event." in result.explanation
+
 def test_doubtful_photo_says_why():
     store, errors = build_store(kit_claim(1))
     store.get("ev-image-left-side-damage").confidence = 0.55
@@ -159,7 +168,7 @@ def test_doubtful_photo_says_why():
 
     assert result.eligible_amount_eur is None
     assert result.cited_clauses == ["C-03"]
-    assert "The confidence is only 55%, so a person must check it." in result.explanation
+    assert "The confidence is only 55%, so a person must check." in result.explanation
 
 @pytest.mark.parametrize("number, decision, route", [
     (3, "undetermined", "fraud_review"),
