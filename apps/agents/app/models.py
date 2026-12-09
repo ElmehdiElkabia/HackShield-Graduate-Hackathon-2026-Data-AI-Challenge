@@ -94,9 +94,18 @@ class Fraud(BaseModel):
     score: float = Field(default=0.0, ge=0, le=1)  # filled by the fraud step (T08)
     signals: list[str] = Field(default_factory=list)
 
+class Issue(BaseModel):
+    """One problem found when the facts are compared with each other."""
+
+    code: str  # for example "quote_before_incident"
+    message: str
+    evidence_ids: list[EvidenceId] = Field(min_length=1)
+    contradiction: bool  # True: a real contradiction (clause C-04). False: only a doubt.
+
 class Consistency(BaseModel):
     status: Literal["consistent", "ambiguous", "inconsistent"] = "consistent"
-    issues: list[str] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)  # the kit schema: one line per issue
+    details: list[Issue] = Field(default_factory=list)  # the same issues, with the evidence they compare
 
 class EvidenceStore(BaseModel):
     """Every fact about one claim. The arbiter reads only this, never the raw files."""
