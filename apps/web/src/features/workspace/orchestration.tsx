@@ -1,5 +1,4 @@
 "use client";
-import Link from "next/link";
 import {
   ScanLine,
   Layers,
@@ -10,19 +9,17 @@ import {
 } from "lucide-react";
 import { useAnalysisJob } from "@/hooks/use-analysis-job";
 import { link, type Row, label } from "./model";
+import { Panel, TextLink } from "./dashboard/ui";
 const stages = [
-  ["Intake", ScanLine, ["validation"]],
-  [
-    "Multimodal extraction",
-    Layers,
-    ["form_agent", "document_agent", "image_agent"],
-  ],
-  ["Contract retrieval", BookOpen, ["contract"]],
-  ["Risk & consistency", ShieldAlert, ["consistency", "fraud"]],
-  ["Arbitration", Scale, ["arbiter"]],
-  ["Citations & letter", FileCheck2, ["citation_check", "letter"]],
+  ["Intake", ScanLine, ["validation"], "Validation", "success"],
+  ["Extraction", Layers, ["form_agent", "document_agent", "image_agent"], "Form · Docs · Images", "accent"],
+  ["Contract", BookOpen, ["contract"], "Clause retrieval", "accent"],
+  ["Risk check", ShieldAlert, ["consistency", "fraud"], "Consistency · Fraud", "primary"],
+  ["Arbitration", Scale, ["arbiter"], "Decision arbiter", "accent"],
+  ["Citations", FileCheck2, ["citation_check", "letter"], "Citations · Letter", "success"],
 ] as const;
-export default function Orchestration({ rows }: { rows: Row[] }) {
+const seconds = (ms: number) => (ms >= 1000 ? (ms / 1000).toFixed(1) + "s" : ms + "ms");
+export default function Orchestration({ rows, suffix = "" }: { rows: Row[]; suffix?: string }) {
   const latest = [...rows].sort((a, b) => b.updated.localeCompare(a.updated));
   const active = latest.find(
     (r) => r.jobId && ["queued", "running"].includes(r.status.toLowerCase()),
@@ -33,16 +30,30 @@ export default function Orchestration({ rows }: { rows: Row[] }) {
     poll.job?.job_id === active?.jobId
       ? (poll.progress ?? row?.progress)
       : row?.progress;
+  const summary = active ? "Active job" : row ? "Last recorded run" : "No active job";
   return (
-    <section className="panel orchestration">
-      <div className="sectionline">
-        <h2>Live AI orchestration</h2>
-        <small>
-          {active ? "Active job" : row ? "Last recorded run" : "No active job"}
-        </small>
-      </div>
+    <Panel
+      title="Live AI orchestration"
+      className="d-flow"
+      status={
+        <span className={"d-live" + (active ? " is-active" : row ? " is-recorded" : "")}>
+          <i aria-hidden />
+          {summary}
+          {row && " · " + row.claim.claim_id + " · " + label(poll.job?.status ?? row.status)}
+        </span>
+      }
+      action={
+        row?.jobId ? (
+          <TextLink href={link(row) + "/analysis?job=" + encodeURIComponent(row.jobId)}>
+            Inspect ten steps
+          </TextLink>
+        ) : (
+          <TextLink href={"/claims/new" + suffix}>Start analysis</TextLink>
+        )
+      }
+    >
       <ol>
-        {stages.map(([name, Icon, keys]) => {
+        {stages.map(([name, Icon, keys, agents, tone]) => {
           const steps = progress?.steps.filter((s) =>
             keys.some((k) => k === s.name),
           );
@@ -58,30 +69,28 @@ export default function Orchestration({ rows }: { rows: Row[] }) {
                   : states.every((s) => s === "done" || s === "skipped")
                     ? "Done"
                     : "Pending";
+          const ms = steps?.reduce((n, s) => n + (s.ms ?? 0), 0) ?? 0;
           return (
-            <li key={name}>
-              <i className={state.toLowerCase()}>
-                <Icon size={19} />
+            <li key={name} className={"is-" + state.toLowerCase()}>
+              <i className={"tone-" + tone} aria-hidden>
+                <Icon size={21} strokeWidth={1.8} />
               </i>
               <b>{name}</b>
-              <small>{state}</small>
+              <strong>{ms ? seconds(ms) : "—"}</strong>
+              <small>{agents}</small>
+              <span className="d-state">{state}</span>
             </li>
           );
         })}
       </ol>
-      {row?.jobId && (
-        <Link
-          href={link(row) + "/analysis?job=" + encodeURIComponent(row.jobId)}
-        >
-          Inspect ten steps · {row.claim.claim_id} ·{" "}
-          {label(poll.job?.status ?? row.status)}
-        </Link>
-      )}
       {poll.error && (
-        <p role="status">
-          {poll.error} <button onClick={poll.resume}>Resume</button>
+        <p role="status" className="d-flow-error">
+          {poll.error}{" "}
+          <button type="button" className="d-btn d-btn-outline" onClick={poll.resume}>
+            Resume
+          </button>
         </p>
       )}
-    </section>
+    </Panel>
   );
 }

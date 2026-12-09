@@ -53,21 +53,15 @@ export function measurements(rows: Row[]) {
         if (ids.has(id)) valid++;
       }
   }
-  const counts = [
-    results.filter((r) => r.decision === "covered").length,
-    results.filter((r) => r.route === "human_review").length,
-    results.filter((r) => r.route === "fraud_review").length,
-    results.filter((r) => r.decision === "not_covered").length,
-  ];
   return {
     results,
-    counts,
     automatic: percentage(
       results.filter((r) => r.route === "automatic").length,
       results.length,
     ),
     citations: percentage(valid, references),
     references,
+    valid,
     latency: results.length
       ? (
           results.reduce((n, r) => n + r.timings_ms.total, 0) /

@@ -4,9 +4,10 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Plus, AlertCircle, ChevronRight } from "lucide-react";
 import type { Workspace } from "./model";
-export function useWorkspace() {
+export function useWorkspace(enabled = true) {
   const source = useSearchParams().get("source") ?? "auto";
   return useQuery({
+    enabled,
     queryKey: ["workspace", source],
     queryFn: async (): Promise<Workspace> => {
       const r = await fetch(
