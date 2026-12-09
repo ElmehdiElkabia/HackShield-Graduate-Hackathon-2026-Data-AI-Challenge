@@ -4,7 +4,6 @@ from app.main import app
 
 client = TestClient(app)
 
-
 def test_health_says_healthy():
     response = client.get("/health")
 

@@ -7,11 +7,9 @@ app = FastAPI(
     version="0.1.0",
 )
 
-
 @app.get("/")
 def root():
     return {"message": "Welcome to VeriClaim AI Engine"}
-
 
 @app.get("/health")
 def health():
