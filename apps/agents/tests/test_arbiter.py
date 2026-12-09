@@ -23,6 +23,10 @@ def kit_claim(number):
 
 def run(data, files=None):
     """Every step up to the decision, the way the pipeline will run them."""
+    store, errors = build_store(data, files)
+    return decide(store, errors)
+
+def build_store(data, files=None):
     checked = check_claim(data, files)
     documents, document_errors = read_documents(checked)
     images, image_errors = read_images(checked)
@@ -32,7 +36,7 @@ def run(data, files=None):
     )
     store.consistency = check_consistency(store)
     store.fraud = score_fraud(store)
-    return decide(store, document_errors + image_errors)
+    return store, document_errors + image_errors
 
 def make_quote(folder, total):
     path = folder / "devis.txt"
@@ -133,6 +137,29 @@ def test_big_payout_needs_a_person(tmp_path):
 
     assert (decision.decision, decision.route) == ("covered", "human_review")
     assert decision.eligible_amount_eur == 5700
+
+@pytest.mark.parametrize("confidence, decision, route", [
+    (0.7, "covered", "automatic"),
+    (0.69, "undetermined", "human_review"),
+])
+def test_doubtful_photo_goes_to_a_person(confidence, decision, route):
+    store, errors = build_store(kit_claim(1))
+    store.get("ev-image-left-side-damage").confidence = confidence
+
+    result = decide(store, errors)
+
+    assert (result.decision, result.route) == (decision, route)
+    assert result.confidence == confidence
+
+def test_doubtful_photo_says_why():
+    store, errors = build_store(kit_claim(1))
+    store.get("ev-image-left-side-damage").confidence = 0.55
+
+    result = decide(store, errors)
+
+    assert result.eligible_amount_eur is None
+    assert result.cited_clauses == ["C-03"]
+    assert "The confidence is only 55%, so a person must check it." in result.explanation
 
 @pytest.mark.parametrize("number, decision, route", [
     (3, "undetermined", "fraud_review"),

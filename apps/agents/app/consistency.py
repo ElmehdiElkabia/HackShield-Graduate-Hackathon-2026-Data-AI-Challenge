@@ -27,6 +27,7 @@ BODYWORK_WORDS = re.compile(
     r"|bodywork|door|bumper|fender|hood)"
 )
 ENGINE_WORDS = re.compile(r"\b(?:moteur|engine|boite|embrayage|turbo|courroie|mecanique|gearbox|clutch)")
+MECHANICAL_TYPES = {"mechanical_failure", "engine_failure"}
 SEVERITY_RANK = {"none": 0, "minor": 1, "moderate": 2, "severe": 3}
 
 def check_consistency(store: EvidenceStore) -> Consistency:
@@ -69,7 +70,7 @@ def amount_mismatch(store: EvidenceStore) -> Issue | None:
 def quote_not_for_incident(store: EvidenceStore) -> Issue | None:
     incident_type = attribute(store, "ev-form-incident-type", "incident_type")
     zone = plain(attribute(store, "ev-pdf-estimate-zone", "zone") or "")
-    if incident_type != "mechanical_failure" or not zone:
+    if incident_type not in MECHANICAL_TYPES or not zone:
         return None
     if BODYWORK_WORDS.search(zone) and not ENGINE_WORDS.search(zone):
         return Issue(

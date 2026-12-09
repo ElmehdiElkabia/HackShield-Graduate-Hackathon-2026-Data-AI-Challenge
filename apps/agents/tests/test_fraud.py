@@ -85,15 +85,15 @@ def test_missing_evidence_does_not_hide_a_high_score():
 
     fraud = score_fraud(store)
 
-    assert fraud.score >= 0.60
+    assert fraud.score >= 0.50
     assert fraud.risk == "high"
 
 @pytest.mark.parametrize("score, risk", [
     (0.0, "low"),
     (0.29, "low"),
     (0.30, "medium"),
-    (0.59, "medium"),
-    (0.60, "high"),
+    (0.49, "medium"),
+    (0.50, "high"),
     (1.0, "high"),
 ])
 def test_risk_bands(score, risk):

@@ -26,6 +26,10 @@ def load_kit_claims() -> list[dict]:
         claim["attachments"] = [str((DATASET_DIR / p).resolve()) for p in claim.get("attachments", [])]
     return claims
 
+def load_expected_results() -> list[dict]:
+    """The right answer for each kit claim, in the same order as the claims."""
+    return json.loads((DATASET_DIR / "expected-results.json").read_text(encoding="utf-8"))
+
 @cache
 def load_clauses() -> tuple[Clause, ...]:
     """The clauses from the "## Clause C-01 - Title" sections of the kit contract."""

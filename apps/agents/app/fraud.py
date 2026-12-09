@@ -24,7 +24,7 @@ WEIGHTS = {
 SMALL_AMOUNT_GAP_WEIGHT = 0.15  # an amount gap of 15 to 50 % is only a doubt
 EARLY_CLAIM_DAYS = 60
 MEDIUM = 0.30
-HIGH = 0.60
+HIGH = 0.50
 NOT_PROOF = "This is a signal, not proof of fraud."
 
 def score_fraud(store: EvidenceStore) -> Fraud:

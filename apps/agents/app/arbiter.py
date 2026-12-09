@@ -10,6 +10,7 @@ from app.consistency import attribute, damaged_photos, names, sides_of
 from app.models import Assertion, Decision, DecisionValue, ErrorInfo, EvidenceStore, Route
 
 PAYOUT_LIMIT_EUR = 5000  # a covered claim above this amount still goes to a person
+MIN_CONFIDENCE = 0.7  # a decision based on a fact below this goes to a person
 
 def decide(store: EvidenceStore, errors: list[ErrorInfo] | None = None) -> Decision:
     """Needs the store with the consistency check and the fraud score filled in.
@@ -94,8 +95,26 @@ def decide(store: EvidenceStore, errors: list[ErrorInfo] | None = None) -> Decis
             clauses,
         ))
     reasons.append(amount_reason)
+
+    # A payment can't rest on a fact we are not sure about, so a person checks it (clause C-03).
+    weak = weak_facts(store, reasons)
+    if weak:
+        return build(store, "undetermined", "human_review", errors, weak)
+
     route = "human_review" if amount > PAYOUT_LIMIT_EUR else "automatic"
     return build(store, "covered", route, errors, reasons, amount)
+
+def weak_facts(store: EvidenceStore, reasons: list[Assertion]) -> list[Assertion]:
+    cited = dict.fromkeys(i for a in reasons for i in a.evidence_ids)
+    facts = [store.get(i) for i in cited]
+    return [
+        assertion(
+            f"{fact.claim} The confidence is only {fact.confidence:.0%}, so a person must check it.",
+            [fact.evidence_id],
+            ["C-03"],
+        )
+        for fact in facts if fact and fact.confidence < MIN_CONFIDENCE
+    ]
 
 def eligible_amount(store: EvidenceStore, quote: float) -> tuple[float, Assertion]:
     """The quote total, never more than the amount asked, minus the deductible (clause C-05)."""

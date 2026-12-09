@@ -23,7 +23,7 @@ GUARANTEES = {
 }
 
 # Incident types the contract excludes, and the clause that says so.
-EXCLUSIONS = {"mechanical_failure": "C-02"}
+EXCLUSIONS = {"mechanical_failure": "C-02", "engine_failure": "C-02"}
 
 STOPWORDS = {
     "a", "an", "and", "are", "at", "be", "by", "does", "for", "from", "in", "is", "it", "its",
@@ -46,19 +46,20 @@ def read_contract(checked: CheckedClaim) -> list[Evidence]:
 
 def coverage_fact(incident_type: str, policy: Policy) -> Evidence:
     kind = incident_type.replace("_", " ")
+    article = "An" if kind[0] in "aeiou" else "A"
     guarantee, clause_id = GUARANTEES.get(incident_type, (None, None))
     excluded_by = EXCLUSIONS.get(incident_type)
     in_policy = guarantee in policy.coverage if guarantee else False
 
     if excluded_by:
         clause_id = excluded_by
-        statement = f"A {kind} is excluded by clause {excluded_by}."
+        statement = f"{article} {kind} is excluded by clause {excluded_by}."
     elif guarantee is None:
         statement = f"No guarantee of the contract matches the incident type '{incident_type}'."
     else:
         source = f" (clause {clause_id})" if clause_id else ""
         includes = "includes" if in_policy else "does not include"
-        statement = f"A {kind} falls under {guarantee}{source}, which this policy {includes}."
+        statement = f"{article} {kind} falls under {guarantee}{source}, which this policy {includes}."
 
     return Evidence(
         evidence_id="ev-contract-coverage",

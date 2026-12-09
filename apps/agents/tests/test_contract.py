@@ -51,6 +51,15 @@ def test_case_004_mechanical_failure_is_excluded():
     assert fact.attributes["clause_id"] == "C-02"
     assert fact.attributes["in_policy"] is False
 
+def test_engine_failure_is_excluded_too():
+    data = kit_claim(4)
+    data["incident"]["type"] = "engine_failure"
+
+    fact = contract_facts(data)["ev-contract-coverage"]
+
+    assert fact.claim == "An engine failure is excluded by clause C-02."
+    assert fact.attributes["excluded_by"] == "C-02"
+
 def test_theft_is_in_the_policy_without_a_clause():
     data = kit_claim(1)
     data["incident"]["type"] = "theft"

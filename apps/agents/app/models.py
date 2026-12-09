@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from jsonschema import Draft202012Validator
-from pydantic import BaseModel, Field, StringConstraints, computed_field, model_validator
+from pydantic import BaseModel, Field, StringConstraints, computed_field, model_serializer, model_validator
 
 from app.config import REPO_ROOT
 
@@ -46,7 +46,7 @@ class Claim(BaseModel):
     claim_id: str = Field(min_length=1)
     policy_id: str = Field(min_length=1)
     incident: Incident
-    estimated_amount_eur: float | None = Field(default=None, ge=0)
+    estimated_amount_eur: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     attachments: list[str] = Field(default_factory=list)
     reported_by: str = "policyholder"
 
@@ -145,7 +145,14 @@ class EvidenceStore(BaseModel):
     def get(self, evidence_id: str) -> Evidence | None:
         return next((e for e in self.evidences if e.evidence_id == evidence_id), None)
 
-class ErrorInfo(BaseModel):
+class CompactModel(BaseModel):
+    """Leaves its empty fields out of the JSON."""
+
+    @model_serializer(mode="wrap")
+    def _drop_empty(self, handler):
+        return {name: value for name, value in handler(self).items() if value is not None}
+
+class ErrorInfo(CompactModel):
     """A problem, for example a blurry photo. Same shape as in the API."""
 
     code: ErrorCode
@@ -200,6 +207,30 @@ class Decision(BaseModel):
         if self.decision == "undetermined" and self.route == "automatic":
             raise ValueError("an undetermined claim must go to a human, not the automatic route")
         return self
+
+class InputFile(BaseModel):
+    """What happened to one file sent with the claim."""
+
+    file_id: str
+    filename: str
+    kind: Literal["image", "document"]
+    content_type: str
+    size_bytes: int
+    status: Literal["used", "low_quality", "unreadable", "ignored"]
+    evidence_ids: list[EvidenceId] = Field(default_factory=list)
+
+class Letter(BaseModel):
+    language: Literal["en", "fr"] = "en"
+    text: str
+    needs_human_check: bool = True
+
+class ClaimResult(Decision):
+    """The full answer for one claim, in the shape the API sends."""
+
+    inputs: list[InputFile]
+    evidence_store: EvidenceStore
+    letter: Letter
+    timings_ms: dict[str, float]  # "total", then one entry per step that ran
 
 @cache
 def _schema_validator() -> Draft202012Validator:

@@ -46,6 +46,12 @@ def test_kit_cases(number, expected_codes, status):
     assert codes(result) == expected_codes
     assert result.status == status
 
+def test_engine_failure_is_checked_like_a_mechanical_failure():
+    data = kit_claim(4)
+    data["incident"]["type"] = "engine_failure"
+
+    assert "quote_not_for_incident" in codes(check(data))
+
 def test_case_003_names_the_facts_it_compares():
     details = {issue.code: issue for issue in check(kit_claim(3)).details}
 
