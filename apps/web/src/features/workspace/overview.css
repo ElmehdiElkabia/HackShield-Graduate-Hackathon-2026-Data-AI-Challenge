@@ -1,0 +1,346 @@
+.command {
+  --highlight: #88b6ff;
+  --panel-gap: 14px;
+}
+.command .heading {
+  margin-bottom: 18px;
+}
+.command-actions,
+.command-actions label,
+.performance h2,
+.performance > a,
+.latency,
+.event,
+.attention td a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.command-actions label {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding-left: 9px;
+  border-radius: 8px;
+}
+.command-actions select {
+  border: 0;
+}
+.performance {
+  display: grid;
+  grid-template-columns: minmax(190px, 1fr) minmax(180px, 2fr) auto;
+  align-items: center;
+  gap: 30px;
+  padding: 22px 25px;
+  border-radius: 12px;
+  background: linear-gradient(
+    110deg,
+    var(--navy) 10%,
+    #172953 60%,
+    var(--primary)
+  );
+  color: white;
+  margin-bottom: var(--panel-gap);
+}
+.performance h2 {
+  font-size: 11px;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #d7e3ff;
+}
+.latency {
+  gap: 13px;
+  margin-top: 5px;
+}
+.latency strong {
+  font-size: 46px;
+  letter-spacing: -0.06em;
+  line-height: 1.2;
+}
+.latency em {
+  font-size: 24px;
+  font-style: normal;
+  margin-left: 3px;
+  font-weight: 500;
+}
+.latency span {
+  background: #ffffff17;
+  border: 1px solid #ffffff30;
+  border-radius: 8px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+.performance p,
+.trend small {
+  color: #d8e3ff;
+  margin: 4px 0 0;
+}
+.trend {
+  min-width: 0;
+  color: #c8d9ff;
+}
+.trend small {
+  font-size: 11px;
+}
+.performance > a {
+  color: white;
+  background: #ffffff12;
+  border: 1px solid #ffffff44;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.command-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--panel-gap);
+  margin-bottom: var(--panel-gap);
+}
+.command-kpis article {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 15px 17px;
+}
+.command-kpis i,
+.event i,
+.orchestration i {
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  width: 37px;
+  height: 37px;
+}
+.command-kpis small,
+.command-kpis strong,
+.event small {
+  display: block;
+}
+.command-kpis strong {
+  font-size: 28px;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+}
+.command-kpis p {
+  grid-column: 1/-1;
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+.command-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.64fr) minmax(0, 1fr);
+  gap: var(--panel-gap);
+}
+.command-grid .panel {
+  margin: 0;
+  padding: 17px;
+}
+.command-grid h2 {
+  font-size: 16px;
+}
+.command .sectionline > a {
+  font-size: 12px;
+}
+.attention sup {
+  vertical-align: middle;
+  font-size: 11px;
+  background: var(--tint);
+  color: var(--primary);
+  border-radius: 8px;
+  padding: 2px 7px;
+}
+.attention th,
+.attention td {
+  padding: 10px 5px;
+  font-size: 11px;
+}
+.attention td:nth-child(2) {
+  white-space: normal;
+  min-width: 128px;
+}
+.attention td small {
+  font-size: 11px;
+  line-height: 1.4;
+}
+.attention td a {
+  font-size: 11px;
+}
+.stack {
+  display: flex;
+  height: 12px;
+  background: var(--muted);
+  border-radius: 8px;
+  overflow: hidden;
+  margin: 18px 0 12px;
+}
+.distrow {
+  display: grid;
+  grid-template-columns: 8px minmax(80px, 1fr) 18px 38px minmax(20px, 64px);
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  padding: 5px 0;
+}
+.distrow > i {
+  height: 8px;
+  border-radius: 50%;
+}
+.distrow > span {
+  height: 5px;
+  background: var(--muted);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.distrow em {
+  display: block;
+  height: 100%;
+}
+.event {
+  padding: 6px 0;
+  font-size: 12px;
+  color: var(--navy);
+}
+.event i {
+  background: var(--tint);
+  color: var(--accent);
+  width: 30px;
+  height: 30px;
+}
+.event small {
+  font-size: 11px;
+}
+.orchestration ol {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  margin: 24px 0 15px;
+  padding: 0;
+}
+.orchestration li {
+  text-align: center;
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+}
+.orchestration li:not(:last-child):after {
+  content: "";
+  position: absolute;
+  left: calc(50% + 21px);
+  right: calc(-50% + 21px);
+  top: 17px;
+  height: 1px;
+  background: var(--border);
+}
+.orchestration i {
+  background: var(--tint);
+  color: var(--primary);
+  border-radius: 50%;
+  margin-bottom: 4px;
+}
+.orchestration .done {
+  background: #e6f5eb;
+  color: #19693b;
+}
+.orchestration .failed {
+  background: #fff0ef;
+  color: #9a2929;
+}
+.orchestration .running {
+  background: var(--accent);
+  color: white;
+}
+.orchestration small {
+  font-size: 11px;
+}
+.profile {
+  color: white;
+}
+.profile i {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--accent);
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  font-style: normal;
+  font-weight: 650;
+}
+.profile small {
+  display: block;
+  color: #b0bfd1;
+}
+.shell .top {
+  height: 48px;
+}
+.shell main {
+  padding-top: 23px;
+}
+.shell aside nav section {
+  margin-bottom: 17px;
+}
+@media (max-width: 1120px) {
+  .command-grid {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+  .attention td small {
+    min-width: 120px;
+  }
+  .command-grid .panel {
+    padding: 13px;
+  }
+  .command-kpis article {
+    padding: 12px;
+  }
+  .performance {
+    gap: 14px;
+  }
+}
+@media (max-width: 950px) {
+  .command-grid {
+    grid-template-columns: 1fr;
+  }
+  .performance {
+    grid-template-columns: 1fr 1.4fr;
+  }
+  .performance > a {
+    justify-self: start;
+  }
+  .command-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .command .heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .performance {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 18px;
+  }
+  .performance > a {
+    justify-self: end;
+  }
+  .command-kpis article {
+    gap: 4px 8px;
+  }
+  .command-kpis i {
+    width: 30px;
+    height: 30px;
+  }
+  .orchestration ol {
+    grid-template-columns: repeat(3, 1fr);
+    row-gap: 14px;
+  }
+  .orchestration li:nth-child(3):after {
+    display: none;
+  }
+}

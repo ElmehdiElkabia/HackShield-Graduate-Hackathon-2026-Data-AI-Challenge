@@ -19,10 +19,14 @@ export function accessError(req: Request) {
       status: 401,
       headers: { "WWW-Authenticate": 'Basic realm="VeriClaim development"' },
     });
+  // Next.js can normalize a loopback listener to localhost in req.url.
+  // Match the browser origin against the original HTTP authority and scheme.
+  const target = new URL(req.url);
+  const origin = target.protocol + "//" + (req.headers.get("host") ?? target.host);
   if (
     req.method === "POST" &&
     req.headers.has("origin") &&
-    req.headers.get("origin") !== new URL(req.url).origin
+    req.headers.get("origin") !== origin
   )
     return new Response(null, { status: 403 });
 }

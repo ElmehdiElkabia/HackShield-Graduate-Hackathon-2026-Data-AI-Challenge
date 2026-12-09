@@ -23,17 +23,7 @@ export const names = [
   "letter",
 ] as const;
 const stepName = z.enum(names);
-export const claimSchema = z.object({
-  claim_id: text,
-  policy_id: text,
-  incident: z.object({
-    date: z.iso.date(),
-    type: text,
-    description: z.string().optional(),
-  }),
-  estimated_amount_eur: z.number().nonnegative().max(9999999999.99).optional(),
-  reported_by: text.optional(),
-});
+export {claimSchema} from "../claim-input.ts";
 export const healthSchema = obj({
   service: text,
   status: z.literal("healthy"),
