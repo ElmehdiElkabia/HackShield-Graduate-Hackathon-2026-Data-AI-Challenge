@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CheckCircle2, ChevronRight, CircleX, Gavel, ScanLine, UsersRound } from "lucide-react";
 import { label, link, type Row } from "../model";
-import { IconTile, Panel, TextLink, type Tone } from "./ui";
+import { IconTile, Panel, TextLink, type Tone } from "../kit/primitives";
 
 export type ActivityEvent = {
   date: string;
@@ -62,7 +62,7 @@ export function ActivityPanel({
   return (
     <Panel
       title="Recent analysis activity"
-      className="d-activity"
+      className="vc-activity"
       action={<TextLink href={"/audit" + suffix}>Audit trail</TextLink>}
     >
       <ul>
@@ -88,7 +88,7 @@ export function ActivityPanel({
           );
         })}
       </ul>
-      {!events.length && <p className="d-empty">No recorded activity in this range.</p>}
+      {!events.length && <p className="vc-empty">No recorded activity in this range.</p>}
     </Panel>
   );
 }

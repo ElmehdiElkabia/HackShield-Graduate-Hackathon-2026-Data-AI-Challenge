@@ -1,4 +1,4 @@
-import { Detail } from "@/features/workspace/detail";
+import { Explorer } from "@/features/workspace/detail";
 export default function Page() {
-  return <Detail graph />;
+  return <Explorer />;
 }

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AlertCircle, ChevronRight, Info, TriangleAlert, UserRound } from "lucide-react";
 import { label, link, money, type Row } from "../model";
 import type { attention } from "../intelligence";
-import { Panel, RowMenu, TextLink, initials } from "./ui";
+import { Panel, RowMenu, TextLink, initials } from "../kit/primitives";
 
 export type QueueItem = { row: Row } & NonNullable<ReturnType<typeof attention>>;
 
@@ -36,11 +36,11 @@ export function AttentionTable({
     <Panel
       title="Needs attention"
       count={queue.length}
-      className="d-attention"
+      className="vc-attention"
       action={<TextLink href={"/claims" + suffix}>View all</TextLink>}
     >
-      <div className="d-tablewrap">
-        <table className="d-table">
+      <div className="vc-tablewrap">
+        <table className="vc-table">
           <thead>
             <tr>
               <th scope="col">Priority</th>
@@ -69,12 +69,12 @@ export function AttentionTable({
               return (
                 <tr key={row.claim.claim_id}>
                   <td>
-                    <span className={"d-priority tone-" + p.tone}>
+                    <span className={"vc-priority tone-" + p.tone}>
                       <p.icon size={15} strokeWidth={2.2} aria-hidden />
                       {p.name}
                     </span>
                   </td>
-                  <td className="d-issue">
+                  <td className="vc-issue">
                     <b>{row.claim.claim_id}</b>
                     <span>
                       {label(row.claim.incident.type)} · {money(row.claim.estimated_amount_eur)}
@@ -82,7 +82,7 @@ export function AttentionTable({
                     <small title={reason}>{reason}</small>
                   </td>
                   <td>
-                    <span className="d-owner">
+                    <span className="vc-owner">
                       <i className={who.name === "Unassigned" ? "is-empty" : ""} aria-hidden>
                         {who.name === "Unassigned" ? <UserRound size={17} /> : initials(who.name)}
                       </i>
@@ -92,11 +92,11 @@ export function AttentionTable({
                       </span>
                     </span>
                   </td>
-                  <td className={"d-elapsed" + (rank === 0 && !fixture ? " text-risk" : "")}>
+                  <td className={"vc-elapsed" + (rank === 0 && !fixture ? " text-risk" : "")}>
                     {elapsed}
                   </td>
                   <td>
-                    <Link className={i === 0 ? "d-btn d-btn-primary" : "d-btn d-btn-outline"} href={href}>
+                    <Link className={i === 0 ? "vc-btn vc-btn-primary" : "vc-btn vc-btn-outline"} href={href}>
                       {action}
                       {i === 0 && <ChevronRight size={16} aria-hidden />}
                     </Link>
@@ -123,7 +123,7 @@ export function AttentionTable({
             })}
           </tbody>
         </table>
-        {!queue.length && <p className="d-empty">No investigations in this range.</p>}
+        {!queue.length && <p className="vc-empty">No investigations in this range.</p>}
       </div>
     </Panel>
   );

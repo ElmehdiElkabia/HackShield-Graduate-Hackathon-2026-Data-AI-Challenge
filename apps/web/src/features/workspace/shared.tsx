@@ -2,7 +2,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Plus, AlertCircle, ChevronRight } from "lucide-react";
+import { Plus, ChevronRight } from "lucide-react";
+import { ErrorState, Skeleton } from "./kit/states";
+import { PageHeader } from "./kit/page";
 import type { Workspace } from "./model";
 export function useWorkspace(enabled = true) {
   const source = useSearchParams().get("source") ?? "auto";
@@ -36,17 +38,11 @@ export function useHealth() {
   });
 }
 export function State({ error }: { error?: Error | null }) {
-  return (
-    <section className="panel" role="status">
-      {error ? (
-        <>
-          <AlertCircle /> {error.message}
-        </>
-      ) : (
-        "Loading workspace…"
-      )}
-    </section>
-  );
+  return error ? <ErrorState message={error.message} /> : <Skeleton />;
+}
+/** "?source=database" when the database workspace is selected, so links keep the data source. */
+export function useSuffix() {
+  return useSearchParams().get("source") === "database" ? "?source=database" : "";
 }
 export function Heading({
   title,
@@ -57,20 +53,12 @@ export function Heading({
   sub?: string;
   action?: React.ReactNode;
 }) {
-  return (
-    <header className="heading">
-      <div>
-        <h1>{title}</h1>
-        {sub && <p>{sub}</p>}
-      </div>
-      {action}
-    </header>
-  );
+  return <PageHeader title={title} sub={sub} actions={action} />;
 }
 export function NewLink() {
   return (
-    <Link className="primary" href="/claims/new">
-      <Plus size={16} />
+    <Link className="vc-btn vc-btn-primary" href={"/claims/new" + useSuffix()}>
+      <Plus size={16} aria-hidden />
       New claim
     </Link>
   );

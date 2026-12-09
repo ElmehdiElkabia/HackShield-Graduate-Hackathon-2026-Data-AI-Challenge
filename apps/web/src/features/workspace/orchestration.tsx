@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useAnalysisJob } from "@/hooks/use-analysis-job";
 import { link, type Row, label } from "./model";
-import { Panel, TextLink } from "./dashboard/ui";
+import { Panel, TextLink } from "./kit/primitives";
 const stages = [
   ["Intake", ScanLine, ["validation"], "Validation", "success"],
   ["Extraction", Layers, ["form_agent", "document_agent", "image_agent"], "Form · Docs · Images", "accent"],
@@ -34,9 +34,9 @@ export default function Orchestration({ rows, suffix = "" }: { rows: Row[]; suff
   return (
     <Panel
       title="Live AI orchestration"
-      className="d-flow"
+      className="vc-flow"
       status={
-        <span className={"d-live" + (active ? " is-active" : row ? " is-recorded" : "")}>
+        <span className={"vc-live" + (active ? " is-active" : row ? " is-recorded" : "")}>
           <i aria-hidden />
           {summary}
           {row && " · " + row.claim.claim_id + " · " + label(poll.job?.status ?? row.status)}
@@ -78,15 +78,15 @@ export default function Orchestration({ rows, suffix = "" }: { rows: Row[]; suff
               <b>{name}</b>
               <strong>{ms ? seconds(ms) : "—"}</strong>
               <small>{agents}</small>
-              <span className="d-state">{state}</span>
+              <span className="vc-state">{state}</span>
             </li>
           );
         })}
       </ol>
       {poll.error && (
-        <p role="status" className="d-flow-error">
+        <p role="status" className="vc-flow-error">
           {poll.error}{" "}
-          <button type="button" className="d-btn d-btn-outline" onClick={poll.resume}>
+          <button type="button" className="vc-btn vc-btn-outline" onClick={poll.resume}>
             Resume
           </button>
         </p>

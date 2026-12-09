@@ -688,7 +688,7 @@ td a {
   margin-bottom: 16px;
 }
 .filters label,
-button:not([data-slot]),
+:where(button:not([data-slot])),
 select,
 input,
 textarea {

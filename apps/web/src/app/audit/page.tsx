@@ -1,4 +1,4 @@
-import { System } from "@/features/workspace/system";
+import { Audit } from "@/features/workspace/admin/audit";
 export default function Page() {
-  return <System page="audit" />;
+  return <Audit />;
 }

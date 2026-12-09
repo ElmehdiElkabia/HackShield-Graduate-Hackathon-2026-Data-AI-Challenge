@@ -1,322 +1,526 @@
 "use client";
 import { useState } from "react";
-import { useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { useAnalysisJob } from "@/hooks/use-analysis-job";
-import { Badge, Heading, State, useWorkspace } from "./shared";
-import { label, money, link } from "./model";
-import { EvidenceGraph } from "./graph";
-const tabs = [
-  "Overview",
-  "Evidence",
-  "Decision reasoning",
-  "Fraud and consistency",
-  "Decision letter",
-  "Performance",
-];
-export function Detail({ graph = false }: { graph?: boolean }) {
-  const { id } = useParams<{ id: string }>(),
-    q = useWorkspace(),
-    params = useSearchParams();
-  const [tab, T] = useState(tabs[0]),
-    [selected, S] = useState(""),
-    [copied, C] = useState(false);
-  if (!q.data) return <State error={q.error} />;
-  const row = q.data.rows.find((r) => r.claim.claim_id === id);
-  if (!row)
-    return <State error={Error("Claim unavailable in this workspace.")} />;
-  const { claim, result: r } = row;
-  const suffix = params.get("source") === "database" ? "?source=database" : "";
-  function focus(id: string) {
-    T("Evidence");
-    S(id);
-    requestAnimationFrame(() => document.getElementById(id)?.focus());
-  }
+import Image from "next/image";
+import {
+  CalendarDays,
+  Check,
+  Copy,
+  Download,
+  FileText,
+  Network,
+  ScrollText,
+  ShieldAlert,
+  UserRound,
+  Workflow,
+} from "lucide-react";
+import type { ClaimResult, Evidence } from "@/lib/ai/types";
+import { State, useSuffix } from "./shared";
+import { useClaim } from "./claim/use-claim";
+import { label, money, link, type Row } from "./model";
+import { PageHeader, SectionHeader, KeyValues } from "./kit/page";
+import { StatusBadge, Confidence, statusLabel } from "./kit/status";
+import { Tabs } from "./kit/controls";
+import { Drawer } from "./kit/overlay";
+import { EmptyState, ErrorState, Notice } from "./kit/states";
+import { EvidenceDetail, EvidenceId, SourceIcon } from "./kit/evidence";
+import { bytes, clauseOf, clausesOf, isImage, previewUrl } from "./evidence-model";
+import "./pages.css";
+
+export { Analysis } from "./claim/analysis";
+export { Explorer } from "./claim/explorer";
+
+
+type Tab = "overview" | "files" | "reasoning" | "risk" | "letter" | "history";
+
+function amountFacts(r: ClaimResult) {
+  const num = (k: string) =>
+    r.evidence_store.evidences.find((e) => typeof e.attributes?.[k] === "number");
+  const quote = num("amount_eur"),
+    deductible = num("deductible_eur");
+  return quote && deductible && r.eligible_amount_eur != null
+    ? { quote, deductible, q: quote.attributes!.amount_eur as number, d: deductible.attributes!.deductible_eur as number }
+    : null;
+}
+
+function DecisionStrip({ row, r }: { row: Row; r: ClaimResult }) {
+  const payable = r.eligible_amount_eur;
   return (
-    <>
-      <Heading
-        title={claim.claim_id}
-        sub={
-          label(claim.incident.type) +
-          " · " +
-          claim.policy_id +
-          " · " +
-          claim.incident.date
-        }
-        action={
-          <Link
-            className="primary"
-            href={link(row) + (graph ? "" : "/evidence") + suffix}
-          >
-            {graph ? "Claim details" : "Explore evidence"}
-          </Link>
-        }
-      />
-      <div className="line">
-        <Badge value={row.status} />
-        <Badge value={r?.decision ?? "pending"} />
-        <Badge value={r?.route ?? "unrouted"} />
-        <small>{r?.produced_by ?? "Awaiting result"}</small>
+    <section className="vc-card vc-strip" aria-label="Decision summary">
+      <div className={"vc-strip-decision is-" + r.decision}>
+        <small>Coverage decision</small>
+        <b>{statusLabel("decision", r.decision)}</b>
+        <span>
+          <StatusBadge kind="route" value={r.route} />
+        </span>
       </div>
-      {!r ? (
-        <section className="panel">
-          Analysis result unavailable.{" "}
-          {row.jobId && (
-            <Link
-              href={
-                link(row) + "/analysis?job=" + encodeURIComponent(row.jobId)
-              }
-            >
-              Check processing
-            </Link>
-          )}
-        </section>
-      ) : graph ? (
-        <EvidenceGraph result={r} />
-      ) : (
-        <>
-          <div className="stats detailstats">
-            {[
-              ["Eligible compensation", money(r.eligible_amount_eur)],
-              ["Estimated amount", money(claim.estimated_amount_eur)],
-              ["Fraud score", r.fraud_score],
-              ["Confidence", Math.round(r.confidence * 100) + "%"],
-              ["Processing time", r.timings_ms.total + " ms"],
-            ].map(([k, v]) => (
-              <article key={k}>
-                <span>{k}</span>
-                <strong>{v}</strong>
-              </article>
-            ))}
-          </div>
-          <div className="tabs">
-            {tabs.map((t) => (
-              <button key={t} aria-pressed={t === tab} onClick={() => T(t)}>
-                {t}
-              </button>
-            ))}
-          </div>
-          <section className="panel">
-            <h2>{tab}</h2>
-            {tab === "Overview" && (
-              <>
-                <p>{claim.incident.description}</p>
-                <h3>Decision explanation</h3>
-                <p>{r.explanation}</p>
-                <h3>Relevant clauses</h3>
-                {r.evidence_store.evidences
-                  .filter((e) => e.source_type === "contract")
-                  .map((e) => (
-                    <button
-                      className="fact"
-                      key={e.evidence_id}
-                      onClick={() => focus(e.evidence_id)}
-                    >
-                      {e.source_ref} · {e.claim}
-                    </button>
-                  ))}
-              </>
-            )}
-            {tab === "Evidence" && (
-              <>
-                <h3>Submitted files</h3>
-                {!r.inputs.length && <p>No uploaded files.</p>}
-                {r.inputs.map((f) => (
-                  <div key={f.file_id} className="fact">
-                    {row.originals?.includes(f.filename) ? (
-                      <a
-                        href={"/sample/" + encodeURIComponent(f.filename)}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {f.filename}
-                      </a>
-                    ) : (
-                      f.filename
-                    )}{" "}
-                    · {f.file_id} · {label(f.status)}
-                    <small>
-                      {f.evidence_ids.join(", ") ||
-                        "No extracted evidence linked"}
-                    </small>
-                  </div>
-                ))}
-                {!row.originals && (
-                  <p>Original upload bytes are unavailable after submission.</p>
-                )}
-                {r.evidence_store.evidences.map((e) => (
-                  <article
-                    tabIndex={-1}
-                    id={e.evidence_id}
-                    className={
-                      "fact " + (selected === e.evidence_id ? "selected" : "")
-                    }
-                    key={e.evidence_id}
-                  >
-                    <b>{e.evidence_id}</b>
-                    <p>{e.claim}</p>
-                    <small>
-                      {e.source_ref} · {e.confidence * 100}% confidence
-                    </small>
-                    {e.attributes && (
-                      <pre>{JSON.stringify(e.attributes, null, 2)}</pre>
-                    )}
-                  </article>
-                ))}
-              </>
-            )}
-            {tab === "Decision reasoning" && (
-              <>
-                <p>{r.citations.length} evidence references validated.</p>
-                {r.assertions.map((a, i) => (
-                  <article className="fact" key={i}>
-                    <p>{a.statement}</p>
-                    {a.evidence_ids.map((id) => (
-                      <button key={id} onClick={() => focus(id)}>
-                        {id}
-                      </button>
-                    ))}
-                    {a.clause_ids.map((id) => (
-                      <button
-                        key={id}
-                        onClick={() =>
-                          focus(
-                            r.evidence_store.evidences.find((e) =>
-                              e.source_ref?.endsWith("#" + id),
-                            )?.evidence_id ?? "",
-                          )
-                        }
-                      >
-                        {id}
-                      </button>
-                    ))}
-                  </article>
-                ))}
-              </>
-            )}
-            {tab === "Fraud and consistency" && (
-              <>
-                <Badge value={r.fraud_risk} />
-                <h3>Consistency · {r.evidence_store.consistency.status}</h3>
-                {[
-                  ...r.fraud_signals,
-                  ...r.evidence_store.consistency.issues,
-                  ...r.errors.map((e) => e.message),
-                ].map((s, i) => (
-                  <p key={i}>{s}</p>
-                ))}
-                <p>{r.explanation}</p>
-              </>
-            )}
-            {tab === "Decision letter" && (
-              <>
-                <p>Draft · Human verification required</p>
-                <blockquote>{r.letter.text}</blockquote>
-                <button
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(r.letter.text);
-                      C(true);
-                    } catch {
-                      C(false);
-                    }
-                  }}
-                >
-                  {copied ? "Copied" : "Copy letter"}
-                </button>{" "}
-                <a
-                  className="more"
-                  download={id + "-draft.txt"}
-                  href={
-                    "data:text/plain;charset=utf-8," +
-                    encodeURIComponent(r.letter.text)
-                  }
-                >
-                  Download draft
-                </a>
-              </>
-            )}
-            {tab === "Performance" && (
-              <>
-                <h3>Latency</h3>
-                {Object.entries(r.timings_ms).map(([k, v]) => (
-                  <div className="line" key={k}>
-                    {label(k)}{" "}
-                    <meter value={v} max={Math.max(1, r.timings_ms.total)} />{" "}
-                    {v} ms
-                  </div>
-                ))}
-                <h3>Analysis history</h3>
-                {row.history.length ? (
-                  row.history.map((h, i) => (
-                    <p key={i}>
-                      {h.date} · {h.status}
-                    </p>
-                  ))
-                ) : (
-                  <p>No persisted runs for this fixture.</p>
-                )}
-                {r.errors.map((e, i) => (
-                  <p key={i}>{e.message}</p>
-                ))}
-              </>
-            )}
-          </section>
-        </>
-      )}
-    </>
+      <div>
+        <small>Eligible amount</small>
+        <b className={payable == null ? "is-null" : ""}>{payable == null ? "No payable amount" : money(payable)}</b>
+        <span>
+          {payable == null
+            ? r.decision === "not_covered"
+              ? "Excluded by contract"
+              : "Pending a reviewer decision"
+            : "After deductible"}
+        </span>
+      </div>
+      <div>
+        <small>Declared amount</small>
+        <b>{money(row.claim.estimated_amount_eur)}</b>
+        <span>Estimated by the policyholder</span>
+      </div>
+      <div>
+        <small>Engine confidence</small>
+        <b>{Math.round(r.confidence * 100)}%</b>
+        <span>
+          <Confidence value={r.confidence} />
+        </span>
+      </div>
+      <div>
+        <small>Fraud score</small>
+        <b>{r.fraud_score.toFixed(2)}</b>
+        <span>
+          <StatusBadge kind="risk" value={r.fraud_risk} plain />
+        </span>
+      </div>
+      <div>
+        <small>Processing time</small>
+        <b>{(r.timings_ms.total / 1000).toFixed(2)}s</b>
+        <span>{r.produced_by}</span>
+      </div>
+    </section>
   );
 }
-export function Analysis() {
-  const p = useSearchParams(),
-    { id } = useParams<{ id: string }>();
-  const jobId = p.get("job");
-  const { job, progress, error, resume } = useAnalysisJob(jobId, {
-    interval: Number(p.get("interval")) || 500,
-    deadline: Number(p.get("deadline")) || 20000,
-  });
-  const elapsed = job?.started_at
-    ? (Date.parse(job.finished_at ?? new Date().toISOString()) -
-        Date.parse(job.started_at)) /
-      1000
-    : null;
+
+function ClauseList({ r, onOpen }: { r: ClaimResult; onOpen: (id: string) => void }) {
+  const clauses = clausesOf(r);
+  if (!clauses.length) return <p className="vc-muted">No contract clauses were cited.</p>;
   return (
-    <>
-      <Heading title="Analysis workspace" sub={id} />
-      <section className="panel">
-        <h2>{job ? label(job.status) : "Awaiting job status"}</h2>
-        <p>{jobId ?? "Open an existing job or submit a claim."}</p>
-        {progress && (
+    <ul className="vc-clauses">
+      {clauses.map((e) => (
+        <li key={e.evidence_id}>
+          <button type="button" onClick={() => onOpen(e.evidence_id)}>
+            <span className="vc-clause-id">{clauseOf(e)}</span>
+            <span>
+              {e.claim}
+              <small>{e.source_ref}</small>
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Assertions({ r, onOpen }: { r: ClaimResult; onOpen: (id: string) => void }) {
+  const ids = new Set(r.evidence_store.evidences.map((e) => e.evidence_id));
+  return (
+    <ol className="vc-reasoning">
+      {r.assertions.map((a, i) => (
+        <li key={i}>
+          <span className="vc-step">A{i + 1}</span>
+          <div>
+            <p>{a.statement}</p>
+            <div className="vc-chiprow">
+              {a.evidence_ids.map((id) =>
+                ids.has(id) ? (
+                  <EvidenceId key={id} id={id} onClick={() => onOpen(id)} />
+                ) : (
+                  <span key={id} className="vc-evid is-missing" title="Not found in the EvidenceStore">
+                    {id}
+                  </span>
+                ),
+              )}
+              {a.clause_ids.map((c) => (
+                <span key={c} className="vc-clausetag">
+                  {c}
+                </span>
+              ))}
+            </div>
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function Detail() {
+  const { id, q, row } = useClaim(),
+    suffix = useSuffix();
+  const [tab, setTab] = useState<Tab>("overview"),
+    [inspect, setInspect] = useState<string | null>(null),
+    [copied, setCopied] = useState(false);
+  if (!q.data) return <State error={q.error} />;
+  if (!row)
+    return (
+      <div className="vc-page">
+        <PageHeader crumbs={[{ label: "Claims", href: "/claims" + suffix }, { label: id }]} title={id} />
+        <ErrorState message="This claim is not available in the selected workspace." action={<Link className="vc-btn vc-btn-outline vc-btn-sm" href={"/claims" + suffix}>All claims</Link>} />
+      </div>
+    );
+  const { claim, result: r } = row;
+  const evidence: Evidence | undefined = r?.evidence_store.evidences.find((e) => e.evidence_id === inspect);
+  const facts = r && amountFacts(r);
+  return (
+    <div className="vc-page">
+      <PageHeader
+        crumbs={[{ label: "Claims", href: "/claims" + suffix }, { label: claim.claim_id }]}
+        title={<span className="vc-mono">{claim.claim_id}</span>}
+        badges={
           <>
-            <progress max={100} value={progress.percent} /> {progress.percent}%
-            <p>
-              {label(progress.current_step)} · {elapsed?.toFixed(1) ?? "—"} s
-              elapsed
-            </p>
-            {progress.steps.map((s) => (
-              <div className="fact line" key={s.name}>
-                <b>{label(s.name)}</b>
-                <Badge value={s.status} />
-                {s.ms != null && s.ms + " ms"}
-              </div>
-            ))}
+            <StatusBadge kind="processing" value={row.status} />
+            {r && <StatusBadge kind="decision" value={r.decision} />}
+            {r && <StatusBadge kind="route" value={r.route} />}
           </>
-        )}
-        {error && (
-          <p role="alert">
-            {error} <button onClick={resume}>Resume checking</button>
-          </p>
-        )}
-        {job?.error && <p role="alert">{job.error.message}</p>}
-        {job?.status === "done" && (
-          <Link
-            className="primary"
-            href={"/claims/" + encodeURIComponent(id) + "?source=database"}
+        }
+        meta={
+          <>
+            <span>
+              <ShieldAlert size={14} aria-hidden /> {label(claim.incident.type)}
+            </span>
+            <span>
+              <CalendarDays size={14} aria-hidden /> {claim.incident.date}
+            </span>
+            <span>
+              <ScrollText size={14} aria-hidden /> <code>{claim.policy_id}</code>
+            </span>
+            {claim.reported_by && (
+              <span>
+                <UserRound size={14} aria-hidden /> Reported by {claim.reported_by}
+              </span>
+            )}
+          </>
+        }
+        actions={
+          <>
+            {row.jobId && (
+              <Link className="vc-btn vc-btn-outline" href={link(row) + "/analysis?job=" + encodeURIComponent(row.jobId)}>
+                <Workflow size={16} aria-hidden /> Analysis run
+              </Link>
+            )}
+            {r && (
+              <Link className="vc-btn vc-btn-primary" href={link(row) + "/evidence" + suffix}>
+                <Network size={16} aria-hidden /> Evidence explorer
+              </Link>
+            )}
+          </>
+        }
+      />
+      {!r ? (
+        <section className="vc-card">
+          <EmptyState
+            icon={Workflow}
+            title={row.failure ? "Analysis failed" : "Analysis result not available yet"}
+            action={
+              row.jobId && (
+                <Link className="vc-btn vc-btn-primary vc-btn-sm" href={link(row) + "/analysis?job=" + encodeURIComponent(row.jobId)}>
+                  Check processing
+                </Link>
+              )
+            }
           >
-            View decision
-          </Link>
-        )}
-      </section>
-    </>
+            {row.failure ?? "The AI engine has not returned a decision for this claim."}
+          </EmptyState>
+        </section>
+      ) : (
+        <>
+          <DecisionStrip row={row} r={r} />
+          <Tabs<Tab>
+            label="Claim sections"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: "overview", label: "Overview" },
+              { value: "files", label: "Supporting files", count: r.inputs.length },
+              { value: "reasoning", label: "Decision reasoning", count: r.assertions.length },
+              { value: "risk", label: "Risk and consistency", count: r.fraud_signals.length + r.evidence_store.consistency.issues.length || undefined },
+              { value: "letter", label: "Decision letter" },
+              { value: "history", label: "Analysis history" },
+            ]}
+          />
+          <div role="tabpanel" aria-label={tab} className="vc-tabpanel">
+            {tab === "overview" && (
+              <div className="vc-split">
+                <div className="vc-stack">
+                  <section className="vc-card vc-card-pad">
+                    <SectionHeader title="Decision explanation" />
+                    <p className="vc-lede">{r.explanation}</p>
+                    {claim.incident.description && (
+                      <>
+                        <h3 className="vc-subhead">Policyholder&apos;s account</h3>
+                        <p className="vc-quote">“{claim.incident.description}”</p>
+                      </>
+                    )}
+                  </section>
+                  <section className="vc-card vc-card-pad">
+                    <SectionHeader title="Evidence-backed assertions" count={r.assertions.length} aside={<button type="button" className="vc-linkbtn" onClick={() => setTab("reasoning")}>Full reasoning</button>} />
+                    <Assertions r={r} onOpen={setInspect} />
+                  </section>
+                </div>
+                <div className="vc-stack">
+                  <section className="vc-card vc-card-pad">
+                    <SectionHeader title="Contract clauses applied" />
+                    <ClauseList r={r} onOpen={setInspect} />
+                  </section>
+                  <section className="vc-card vc-card-pad">
+                    <SectionHeader title="Compensation" />
+                    {facts ? (
+                      <table className="vc-ledger">
+                        <tbody>
+                          <tr>
+                            <th scope="row">Repair quote <EvidenceId id={facts.quote.evidence_id} onClick={() => setInspect(facts.quote.evidence_id)} /></th>
+                            <td>{money(facts.q)}</td>
+                          </tr>
+                          <tr>
+                            <th scope="row">Deductible <EvidenceId id={facts.deductible.evidence_id} onClick={() => setInspect(facts.deductible.evidence_id)} /></th>
+                            <td>− {money(facts.d)}</td>
+                          </tr>
+                          <tr className="is-total">
+                            <th scope="row">Eligible amount</th>
+                            <td>{money(r.eligible_amount_eur)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    ) : (
+                      <p className="vc-muted">
+                        {r.eligible_amount_eur == null
+                          ? "No payable amount for this decision."
+                          : `Eligible amount ${money(r.eligible_amount_eur)}. The evidence does not itemise the quote and deductible, so no breakdown is shown.`}
+                      </p>
+                    )}
+                  </section>
+                  <section className="vc-card vc-card-pad">
+                    <SectionHeader title="Evidence sources" />
+                    <KeyValues
+                      items={(["form", "image", "pdf", "audio", "contract"] as const)
+                        .map((t) => [t, r.evidence_store.evidences.filter((e) => e.source_type === t).length] as const)
+                        .filter(([, n]) => n)
+                        .map(([t, n]) => [label(t), `${n} item${n === 1 ? "" : "s"}`])}
+                    />
+                  </section>
+                </div>
+              </div>
+            )}
+            {tab === "files" &&
+              (r.inputs.length ? (
+                <div className="vc-filegrid">
+                  {r.inputs.map((f) => {
+                    const url = previewUrl(row, f.filename);
+                    return (
+                      <article key={f.file_id} className="vc-card vc-filecard">
+                        <div className="vc-filecard-media">
+                          {url && isImage(f.filename) ? (
+                            <Image unoptimized src={url} alt={"Preview of " + f.filename} width={320} height={180} />
+                          ) : (
+                            <FileText size={30} strokeWidth={1.4} aria-hidden />
+                          )}
+                          <span className="vc-fileid">{f.file_id}</span>
+                        </div>
+                        <div className="vc-filecard-body">
+                          <b title={f.filename}>{f.filename}</b>
+                          <small>
+                            {label(f.kind)} · {f.content_type || "unknown type"} · {bytes(f.size_bytes)}
+                          </small>
+                          <StatusBadge kind="file" value={f.status} />
+                          <div className="vc-chiprow">
+                            {f.evidence_ids.length ? f.evidence_ids.map((id) => <EvidenceId key={id} id={id} onClick={() => setInspect(id)} />) : <small>No evidence extracted from this file.</small>}
+                          </div>
+                          {url && (
+                            <a className="vc-linkbtn" href={url} target="_blank" rel="noreferrer">
+                              Open original
+                            </a>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                  {!row.originals && <Notice>Original upload bytes are not retained after submission; only engine metadata is shown.</Notice>}
+                </div>
+              ) : (
+                <section className="vc-card">
+                  <EmptyState icon={FileText} title="No supporting files">This claim was submitted without photos or documents.</EmptyState>
+                </section>
+              ))}
+            {tab === "reasoning" && (
+              <div className="vc-split">
+                <section className="vc-card vc-card-pad">
+                  <SectionHeader title="Assertions" count={r.assertions.length} aside={<small>{r.citations.length} citations validated</small>} />
+                  <Assertions r={r} onOpen={setInspect} />
+                </section>
+                <section className="vc-card vc-card-pad">
+                  <SectionHeader title="EvidenceStore" count={r.evidence_store.evidences.length} />
+                  <ul className="vc-evlist">
+                    {r.evidence_store.evidences.map((e) => (
+                      <li key={e.evidence_id}>
+                        <button type="button" onClick={() => setInspect(e.evidence_id)}>
+                          <SourceIcon type={e.source_type} size={30} />
+                          <span>
+                            <code>{e.evidence_id}</code>
+                            <small>{e.claim}</small>
+                          </span>
+                          <Confidence value={e.confidence} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
+            )}
+            {tab === "risk" && (
+              <div className="vc-split">
+                <section className="vc-card vc-card-pad">
+                  <SectionHeader title="Fraud risk" />
+                  <div className="vc-riskmeter">
+                    <b>{r.fraud_score.toFixed(2)}</b>
+                    <StatusBadge kind="risk" value={r.fraud_risk} />
+                  </div>
+                  <div className="vc-scale" aria-hidden>
+                    <span style={{ left: Math.min(100, r.fraud_score * 100) + "%" }} />
+                  </div>
+                  <div className="vc-scale-legend" aria-hidden>
+                    <span>Low</span>
+                    <span>Medium</span>
+                    <span>High · 0.5+</span>
+                  </div>
+                  <h3 className="vc-subhead">Risk signals · {r.fraud_signals.length}</h3>
+                  {r.fraud_signals.length ? (
+                    <ul className="vc-signals">
+                      {r.fraud_signals.map((s, i) => (
+                        <li key={i} className="is-risk">
+                          <b>Risk signal</b>
+                          {s}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="vc-muted">No risk signals recorded.</p>
+                  )}
+                  <Notice>A risk signal is not proof of fraud (clause C-04). It routes the claim to a reviewer.</Notice>
+                </section>
+                <section className="vc-card vc-card-pad">
+                  <SectionHeader title="Consistency" aside={<StatusBadge kind="consistency" value={r.evidence_store.consistency.status} />} />
+                  {r.evidence_store.consistency.issues.length ? (
+                    <ul className="vc-signals">
+                      {r.evidence_store.consistency.issues.map((s, i) => (
+                        <li key={i} className="is-warning">
+                          <b>Contradiction identified</b>
+                          {s}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="vc-muted">No contradictions between the collected evidence.</p>
+                  )}
+                  <h3 className="vc-subhead">Processing notices · {r.errors.length}</h3>
+                  {r.errors.length ? (
+                    <ul className="vc-signals">
+                      {r.errors.map((e, i) => (
+                        <li key={i} className="is-neutral">
+                          <b>{label(e.code)}</b>
+                          {e.message}
+                          {e.file_id && <small> · {e.file_id}</small>}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="vc-muted">No non-blocking errors were reported.</p>
+                  )}
+                </section>
+              </div>
+            )}
+            {tab === "letter" && (
+              <div className="vc-letterwrap">
+                <Notice tone="warning">
+                  <b>Draft.</b> A person must check this letter before it is sent to the policyholder.
+                </Notice>
+                <article className="vc-letter" lang={r.letter.language}>
+                  <header>
+                    <span>VeriClaim · Claims department</span>
+                    <span>
+                      Ref. <code>{claim.claim_id}</code> · Policy <code>{claim.policy_id}</code>
+                    </span>
+                  </header>
+                  <p>{r.letter.text}</p>
+                </article>
+                <div className="vc-pagehead-actions">
+                  <button
+                    type="button"
+                    className="vc-btn vc-btn-outline"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(r.letter.text);
+                        setCopied(true);
+                      } catch {
+                        setCopied(false);
+                      }
+                    }}
+                  >
+                    {copied ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />} {copied ? "Copied" : "Copy letter"}
+                  </button>
+                  <a className="vc-btn vc-btn-outline" download={id + "-draft.txt"} href={"data:text/plain;charset=utf-8," + encodeURIComponent(r.letter.text)}>
+                    <Download size={16} aria-hidden /> Download draft
+                  </a>
+                </div>
+              </div>
+            )}
+            {tab === "history" && (
+              <div className="vc-split">
+                <section className="vc-card vc-card-pad">
+                  <SectionHeader title="Stage timings" aside={<small>Total {r.timings_ms.total} ms</small>} />
+                  {Object.keys(r.timings_ms).length > 1 ? (
+                    <ul className="vc-timings">
+                      {Object.entries(r.timings_ms)
+                        .filter(([k]) => k !== "total")
+                        .map(([k, v]) => (
+                          <li key={k}>
+                            <span>{label(k)}</span>
+                            <i aria-hidden>
+                              <em style={{ width: Math.max(1, (100 * (v ?? 0)) / Math.max(1, r.timings_ms.total)) + "%" }} />
+                            </i>
+                            <b>{v} ms</b>
+                          </li>
+                        ))}
+                    </ul>
+                  ) : (
+                    <p className="vc-muted">This result reports only the total duration; per-stage timings are unavailable.</p>
+                  )}
+                </section>
+                <section className="vc-card vc-card-pad">
+                  <SectionHeader title="Analysis runs" count={row.history.length} />
+                  {row.history.length ? (
+                    <ol className="vc-timeline">
+                      {row.history.map((h, i) => (
+                        <li key={i}>
+                          <StatusBadge kind="processing" value={h.status.toLowerCase()} plain />
+                          <time dateTime={h.date}>{h.date.replace("T", " ").slice(0, 16)}</time>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="vc-muted">No persisted runs. Synthetic fixtures are computed on request.</p>
+                  )}
+                  {row.review && (
+                    <>
+                      <h3 className="vc-subhead">Reviewer decision</h3>
+                      <KeyValues
+                        items={[
+                          ["Decision", <StatusBadge key="d" kind="review" value={row.review.decision} />],
+                          ["Reviewer", row.review.reviewer],
+                          ["Date", row.review.date.slice(0, 10)],
+                        ]}
+                      />
+                    </>
+                  )}
+                </section>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+      <Drawer open={!!evidence} onClose={() => setInspect(null)} eyebrow="Evidence inspector" title={evidence?.evidence_id}>
+        {evidence && r && <EvidenceDetail evidence={evidence} result={r} row={row} suffix={suffix} onSelect={setInspect} />}
+      </Drawer>
+    </div>
   );
 }

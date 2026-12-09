@@ -1,4 +1,4 @@
-import { Claims } from "@/features/workspace/table";
+import { EvidenceLibrary } from "@/features/workspace/claim/library";
 export default function Page() {
-  return <Claims evidence />;
+  return <EvidenceLibrary />;
 }

@@ -1,4 +1,4 @@
-import { System } from "@/features/workspace/system";
+import { Evaluation } from "@/features/workspace/admin/evaluation";
 export default function Page() {
-  return <System page="evaluation" />;
+  return <Evaluation />;
 }

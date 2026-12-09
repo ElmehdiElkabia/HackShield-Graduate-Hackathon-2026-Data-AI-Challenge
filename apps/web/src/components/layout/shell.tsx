@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { useHealth, useWorkspace } from "@/features/workspace/shared";
 import { attention } from "@/features/workspace/intelligence";
-import { useDisclosure } from "@/features/workspace/dashboard/ui";
+import { useDisclosure } from "@/features/workspace/kit/primitives";
 
 type NavLink = {
   name: string;
@@ -35,7 +35,7 @@ const links: NavLink[] = [
   { name: "New claim", href: "/claims/new", icon: FilePlus2 },
   { name: "Human review", href: "/review", icon: UsersRound, badge: "review" },
   { name: "Fraud review", href: "/fraud", icon: ScanLine, badge: "fraud" },
-  { name: "Evidence explorer", href: "/evidence", icon: Network },
+  { name: "Evidence library", href: "/evidence", icon: Network },
   { name: "Evaluation", href: "/evaluation", icon: ChartNoAxesColumn },
   { name: "Audit trail", href: "/audit", icon: ScrollText },
 ];

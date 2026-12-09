@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { IconTile, InfoHint, type Tone } from "./ui";
+import { IconTile, InfoHint, type Tone } from "../kit/primitives";
 
 export type Kpi = {
   title: string;
@@ -14,17 +14,17 @@ export type Kpi = {
 
 export function KpiCard({ kpi }: { kpi: Kpi }) {
   return (
-    <article className="d-kpi">
+    <article className="vc-kpi">
       <IconTile icon={kpi.icon} tone={kpi.tone} size="lg" />
       <div>
         <h3>
           {kpi.title}
           <InfoHint text={kpi.hint} />
         </h3>
-        <p className="d-kpi-value">
+        <p className="vc-kpi-value">
           <strong>{kpi.value}</strong>
           {kpi.aside && (
-            <span className={"d-kpi-aside text-" + (kpi.aside.tone ?? "neutral")}>
+            <span className={"vc-kpi-aside text-" + (kpi.aside.tone ?? "neutral")}>
               {kpi.aside.text}
             </span>
           )}

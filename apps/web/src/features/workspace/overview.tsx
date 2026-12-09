@@ -12,7 +12,7 @@ import {
 import { useWorkspace, useHealth, Heading, State } from "./shared";
 import { attention, measurements, percentage } from "./intelligence";
 import Orchestration from "./orchestration";
-import { SelectControl } from "./dashboard/ui";
+import { SelectControl } from "./kit/primitives";
 import { PerformanceHero } from "./dashboard/hero";
 import { KpiCard, type Kpi } from "./dashboard/kpi";
 import { AttentionTable } from "./dashboard/attention";
@@ -44,7 +44,7 @@ export default function Overview() {
       title="Claims intelligence"
       sub="Transparent decisions. Verifiable evidence."
       action={
-        <div className="d-controls">
+        <div className="vc-controls">
           <SelectControl
             icon={Database}
             label="Data source"
@@ -162,12 +162,12 @@ export default function Overview() {
         fixture={fixture}
         href={"/evaluation" + suffix}
       />
-      <div className="d-kpis">
+      <div className="vc-kpis">
         {kpis.map((k) => (
           <KpiCard key={k.title} kpi={k} />
         ))}
       </div>
-      <div className="d-row d-row-a">
+      <div className="vc-row vc-row-a">
         <AttentionTable
           queue={queue}
           now={q.dataUpdatedAt}
@@ -180,7 +180,7 @@ export default function Overview() {
           suffix={suffix}
         />
       </div>
-      <div className="d-row d-row-b">
+      <div className="vc-row vc-row-b">
         <Orchestration rows={rows} suffix={suffix} />
         <ActivityPanel events={activity} fixture={fixture} suffix={suffix} />
       </div>

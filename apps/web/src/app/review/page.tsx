@@ -1,4 +1,4 @@
-import { Queue } from "@/features/workspace/system";
+import { ReviewConsole } from "@/features/workspace/claim/review";
 export default function Page() {
-  return <Queue />;
+  return <ReviewConsole mode="human" />;
 }

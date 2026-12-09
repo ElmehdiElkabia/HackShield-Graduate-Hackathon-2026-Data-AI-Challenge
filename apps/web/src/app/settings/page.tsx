@@ -1,4 +1,4 @@
-import { System } from "@/features/workspace/system";
+import { Settings } from "@/features/workspace/admin/settings";
 export default function Page() {
-  return <System page="settings" />;
+  return <Settings />;
 }

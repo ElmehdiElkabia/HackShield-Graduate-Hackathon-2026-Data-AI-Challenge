@@ -14,7 +14,7 @@ export type Tone = "success" | "accent" | "primary" | "warning" | "risk" | "neut
 /** Small "i" affordance next to a metric title; the explanation is exposed as a tooltip and to assistive tech. */
 export function InfoHint({ text }: { text: string }) {
   return (
-    <span className="d-hint" tabIndex={0} role="note" aria-label={text} title={text}>
+    <span className="vc-hint" tabIndex={0} role="note" aria-label={text} title={text}>
       <Info size={15} strokeWidth={1.8} aria-hidden />
     </span>
   );
@@ -22,7 +22,7 @@ export function InfoHint({ text }: { text: string }) {
 
 export function TextLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link className="d-link" href={href}>
+    <Link className="vc-link" href={href}>
       {children}
       <ArrowRight size={16} strokeWidth={1.9} aria-hidden />
     </Link>
@@ -49,17 +49,17 @@ export function Panel({
 }) {
   const id = useId();
   return (
-    <section className={"d-panel " + (className ?? "")} aria-labelledby={id}>
-      <header className="d-panel-head">
+    <section className={"vc-panel " + (className ?? "")} aria-labelledby={id}>
+      <header className="vc-panel-head">
         <h2 id={id}>{title}</h2>
         {count != null && (
-          <span className="d-count" aria-label={count + " items"}>
+          <span className="vc-count" aria-label={count + " items"}>
             {count}
           </span>
         )}
         {hint && <InfoHint text={hint} />}
         {status}
-        {action && <div className="d-panel-action">{action}</div>}
+        {action && <div className="vc-panel-action">{action}</div>}
       </header>
       {children}
     </section>
@@ -81,7 +81,7 @@ export function SelectControl({
   options: readonly (readonly [string, string])[];
 }) {
   return (
-    <label className="d-select">
+    <label className="vc-select">
       <Icon size={20} strokeWidth={1.7} aria-hidden />
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map(([v, name]) => (
@@ -97,7 +97,7 @@ export function SelectControl({
 
 export function IconTile({ icon: Icon, tone, size = "md" }: { icon: LucideIcon; tone: Tone; size?: "md" | "lg" }) {
   return (
-    <i className={`d-tile tone-${tone} d-tile-${size}`} aria-hidden>
+    <i className={`vc-tile tone-${tone} vc-tile-${size}`} aria-hidden>
       <Icon size={size === "lg" ? 24 : 20} strokeWidth={1.8} />
     </i>
   );
@@ -136,10 +136,10 @@ export function useDisclosure() {
 export function RowMenu({ label, items }: { label: string; items: { href: string; name: string }[] }) {
   const { open, setOpen, ref } = useDisclosure();
   return (
-    <div className="d-menu" ref={ref}>
+    <div className="vc-menu" ref={ref}>
       <button
         type="button"
-        className="d-iconbtn"
+        className="vc-iconbtn"
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}

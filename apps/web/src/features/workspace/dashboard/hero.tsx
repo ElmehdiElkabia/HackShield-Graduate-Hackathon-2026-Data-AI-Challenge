@@ -10,7 +10,7 @@ import {
   CartesianGrid,
   Tooltip,
 } from "recharts";
-import { InfoHint } from "./ui";
+import { InfoHint } from "../kit/primitives";
 
 type Point = { claim: string; seconds: number };
 
@@ -33,28 +33,28 @@ export function PerformanceHero({
   const status = health ? (health.available ? "online" : "offline") : "checking";
   const max = Math.max(0, ...trend.map((t) => t.seconds));
   return (
-    <section className="d-hero" aria-labelledby="hero-title">
-      <div className="d-hero-main">
+    <section className="vc-hero" aria-labelledby="hero-title">
+      <div className="vc-hero-main">
         <h2 id="hero-title">
           AI engine performance
           <InfoHint text="Mean end-to-end analysis time per claim, across completed analyses in the selected range." />
         </h2>
-        <div className="d-hero-value">
+        <div className="vc-hero-value">
           <strong>
             {latency ?? "—"}
             {latency && <em>s</em>}
           </strong>
-          <span className={"d-status is-" + status} role="status">
+          <span className={"vc-status is-" + status} role="status">
             <i aria-hidden />
             {status === "checking" ? "Checking" : status === "online" ? "Online" : "Offline"}
           </span>
         </div>
-        <Link className="d-hero-sub" href={href}>
+        <Link className="vc-hero-sub" href={href}>
           Average latency across {analyses} {analyses === 1 ? "analysis" : "analyses"}
           <ChevronRight size={18} aria-hidden />
         </Link>
       </div>
-      <figure className="d-hero-chart">
+      <figure className="vc-hero-chart">
         <figcaption>
           <i aria-hidden />
           {fixture ? "Synthetic fixture timings" : "Analysis time per claim"}
@@ -113,10 +113,10 @@ export function PerformanceHero({
             </AreaChart>
           </ResponsiveContainer>
         ) : (
-          <p className="d-hero-empty">No recorded timings in this range.</p>
+          <p className="vc-hero-empty">No recorded timings in this range.</p>
         )}
       </figure>
-      <Link className="d-hero-cta" href={href}>
+      <Link className="vc-hero-cta" href={href}>
         Explore evaluation <ArrowRight size={17} aria-hidden />
       </Link>
     </section>
