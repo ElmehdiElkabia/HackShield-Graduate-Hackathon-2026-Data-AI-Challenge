@@ -1,12 +1,15 @@
-"""Reads the kit files: the policies and the 4 synthetic claims."""
+"""Reads the kit files: the policies, the 4 synthetic claims and the contract clauses."""
 
 import json
+import re
 from functools import cache
 
 from app.config import DATA_DIR
-from app.models import Policy
+from app.models import Clause, Policy
 
 DATASET_DIR = DATA_DIR / "synthetic-dataset"
+CONTRACT_PATH = DATASET_DIR / "contracts" / "auto-policy-synthetic.md"
+CLAUSE_HEADING = re.compile(r"^##\s+Clause\s+(C-\d{2})\s+-\s+(.+?)\s*$")
 
 @cache
 def load_policies() -> dict[str, Policy]:
@@ -22,3 +25,21 @@ def load_kit_claims() -> list[dict]:
     for claim in claims:
         claim["attachments"] = [str((DATASET_DIR / p).resolve()) for p in claim.get("attachments", [])]
     return claims
+
+@cache
+def load_clauses() -> tuple[Clause, ...]:
+    """The clauses from the "## Clause C-01 - Title" sections of the kit contract."""
+    sections = []
+    current = None
+    for line in CONTRACT_PATH.read_text(encoding="utf-8").splitlines():
+        if heading := CLAUSE_HEADING.match(line):
+            current = (heading[1], heading[2], [])
+            sections.append(current)
+        elif line.startswith("#"):
+            current = None
+        elif current and line.strip():
+            current[2].append(line.strip().replace("`", ""))
+
+    if not sections:
+        raise RuntimeError(f"no clauses found in {CONTRACT_PATH}")
+    return tuple(Clause(clause_id=i, title=title, text=" ".join(lines)) for i, title, lines in sections)
