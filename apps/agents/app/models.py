@@ -90,9 +90,19 @@ class Evidence(BaseModel):
     confidence: float = Field(ge=0, le=1)
     attributes: dict[str, Any] = Field(default_factory=dict)  # raw values, for example {"amount_eur": 1850}
 
+class Signal(BaseModel):
+    """One fraud signal: why it fired, how much it weighs and the evidence behind it."""
+
+    code: str  # for example "quote_before_incident"
+    weight: float = Field(ge=0, le=1)
+    message: str
+    evidence_ids: list[EvidenceId] = Field(min_length=1)
+
 class Fraud(BaseModel):
     score: float = Field(default=0.0, ge=0, le=1)  # filled by the fraud step (T08)
-    signals: list[str] = Field(default_factory=list)
+    signals: list[str] = Field(default_factory=list)  # the kit schema: one line per signal
+    risk: FraudRisk = "unknown"
+    details: list[Signal] = Field(default_factory=list)  # the same signals, with their evidence
 
 class Issue(BaseModel):
     """One problem found when the facts are compared with each other."""
