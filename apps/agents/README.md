@@ -31,6 +31,7 @@ Each file says in its first lines what it does and which task builds it.
 | `app/main.py` | The API (FastAPI) | T01 |
 | `app/config.py` | Settings from `.env` | T01 |
 | `app/models.py` | Data shapes: claim, evidence, decision | T02 |
+| `app/data.py` | Reads the kit's policies and claims | T03 |
 | `app/validation.py` | Rejects a bad claim (`invalid_input`) | T03 |
 | `app/agents/form.py` | Reads the form and the policy | T03 |
 | `app/agents/document.py` | Reads the repair quote | T04 |

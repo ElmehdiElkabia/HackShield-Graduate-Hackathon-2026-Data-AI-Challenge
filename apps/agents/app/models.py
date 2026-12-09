@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from functools import cache
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from jsonschema import Draft202012Validator
@@ -65,6 +66,16 @@ class Clause(BaseModel):
     clause_id: str = Field(pattern=r"^C-\d{2}$")
     title: str
     text: str
+
+class Attachment(BaseModel):
+    """One file sent with a claim: a photo or a document such as the repair quote."""
+
+    file_id: str  # f1, f2, ... in the order the files were sent
+    filename: str
+    kind: Literal["image", "document"]
+    content_type: str
+    size_bytes: int = Field(ge=0)
+    path: Path
 
 class Evidence(BaseModel):
     """One fact found by an agent, and where it was found.
