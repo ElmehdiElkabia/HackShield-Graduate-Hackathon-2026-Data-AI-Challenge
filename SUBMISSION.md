@@ -10,7 +10,7 @@
 - [x] cas d'erreur ou de revue humaine : `python -m app.cli 2`, et 58 cas difficiles dans [perturbations.py](apps/agents/eval/perturbations.py)
 - [x] évaluation avec protocole et chiffres : [metrics.md](results/metrics.md)
 - [x] limites, coût, latence et risques : [les limites](apps/agents/ARCHITECTURE.md#limits), [la vitesse](results/metrics.md#speed)
-- [x] portail de revue et tableau de bord d'évaluation (niveau avancé) : [l'application web](README.md#lapplication-web), pages `/review`, `/fraud` et `/evaluation`. Tant qu'elle n'est pas reliée à `apps/agents`, ses chiffres viennent d'un moteur fictif et sont marqués « Mock » ; les chiffres de l'IA sont ceux de [metrics.md](results/metrics.md)
+- [x] portail de revue et tableau de bord d'évaluation (niveau avancé) : [l'application web](README.md#lapplication-web), pages `/review`, `/fraud` et `/evaluation`. La vérification du moteur FastAPI, les quatre cas officiels et l’essai sur photographie sont documentés dans le [rapport d’intégration et d’évaluation](docs/live-evaluation-report.md).
 - [x] présentation de 5 à 8 minutes : [le texte et la démo](PRESENTATION.md)
 - [x] aucune donnée personnelle ni secret dans le dépôt
 

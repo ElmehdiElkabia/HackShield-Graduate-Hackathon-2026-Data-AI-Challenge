@@ -1,0 +1,919 @@
+{
+  "format": "vericlaim-benchmark-report/1",
+  "generated_at": "2026-12-10T18:52:28.706Z",
+  "notice": "Synthetic hackathon prototype output. Engine provenance unconfirmed.",
+  "benchmark": {
+    "id": "d0ef5983-4c36-4647-92fb-2e2f0c877b93",
+    "status": "COMPLETED",
+    "provenance": "UNKNOWN",
+    "engine_mode": "live",
+    "engine_config": {
+      "mode": "live",
+      "concurrency": 2,
+      "produced_by": [
+        "rule-arbiter"
+      ],
+      "case_timeout_ms": 60000,
+      "poll_interval_ms": 500,
+      "engine_url_configured": true
+    },
+    "app_version": null,
+    "model_version": null,
+    "started_at": "2026-12-10T18:42:17.465Z",
+    "finished_at": "2026-12-10T18:42:17.668Z",
+    "duration_ms": 203,
+    "concurrency": 2
+  },
+  "dataset": {
+    "id": "c3f7b188-b50c-4e50-add8-ae87f5b5a9d4",
+    "key": "official-synthetic",
+    "version": "sha-d24e612230fc",
+    "name": "Official synthetic dataset (development labels)",
+    "split": "OFFICIAL_DEVELOPMENT",
+    "sha256": "d24e612230fcacf79a1a80307b1c449db51a28fda50f9d7586beb8eef5c1304c"
+  },
+  "cases": [
+    {
+      "case_id": "CLM-SYN-001",
+      "status": "SUCCEEDED",
+      "expected": {
+        "claim_id": "CLM-SYN-001",
+        "coverage_decision": "covered",
+        "route": "automatic",
+        "fraud_risk": "low",
+        "required_citations": [
+          "C-01",
+          "C-05"
+        ]
+      },
+      "actual": {
+        "route": "automatic",
+        "decision": "covered",
+        "citations": [
+          "ev-form-incident-type",
+          "ev-form-incident-date",
+          "ev-policy-period",
+          "ev-contract-coverage",
+          "ev-contract-c-01",
+          "ev-image-left-side-damage",
+          "ev-pdf-estimate-zone",
+          "ev-pdf-estimate-amount",
+          "ev-policy-deductible",
+          "ev-form-estimated-amount",
+          "ev-contract-c-05"
+        ],
+        "confidence": 0.9,
+        "fraud_risk": "low",
+        "fraud_score": 0.05,
+        "produced_by": "rule-arbiter",
+        "fraud_signals": [],
+        "needs_human_review": false,
+        "eligible_amount_eur": 1550
+      },
+      "pass": true,
+      "scoring": {
+        "actual": {
+          "route": "automatic",
+          "decision": "covered",
+          "citations": [
+            "ev-form-incident-type",
+            "ev-form-incident-date",
+            "ev-policy-period",
+            "ev-contract-coverage",
+            "ev-contract-c-01",
+            "ev-image-left-side-damage",
+            "ev-pdf-estimate-zone",
+            "ev-pdf-estimate-amount",
+            "ev-policy-deductible",
+            "ev-form-estimated-amount",
+            "ev-contract-c-05"
+          ],
+          "confidence": 0.9,
+          "fraud_risk": "low",
+          "fraud_score": 0.05,
+          "produced_by": "rule-arbiter",
+          "fraud_signals": [],
+          "needs_human_review": false,
+          "eligible_amount_eur": 1550
+        },
+        "timings": {
+          "total": 4.11,
+          "stages": {
+            "fraud": 0.03,
+            "letter": 0.08,
+            "arbiter": 1.53,
+            "contract": 0.07,
+            "form_agent": 0.32,
+            "validation": 0.45,
+            "consistency": 0.56,
+            "image_agent": 0.26,
+            "citation_check": 0.02,
+            "document_agent": 0.45
+          }
+        },
+        "evidence": {
+          "items": 17,
+          "sources": 17,
+          "citations": 11,
+          "references": 12,
+          "unknownClauses": [],
+          "resolvedSources": 17,
+          "clauseReferences": 2,
+          "missingCitations": [],
+          "missingReferences": [],
+          "existingReferences": 12,
+          "rejectedByCitationCheck": false,
+          "contractClauseReferences": 2,
+          "decisionWithoutValidCitation": false
+        },
+        "errorCodes": [],
+        "failedSteps": [],
+        "riskCorrect": true,
+        "routeCorrect": true,
+        "decisionCorrect": true,
+        "requiredClauses": {
+          "cited": [
+            "C-01",
+            "C-05"
+          ],
+          "missing": [],
+          "required": [
+            "C-01",
+            "C-05"
+          ]
+        }
+      },
+      "end_to_end_ms": 69,
+      "error": null,
+      "claim_reference": "CLM-2026-000009",
+      "analysis_run_id": "c6255d78-4ecb-48b2-a266-3fa7b313fd12"
+    },
+    {
+      "case_id": "CLM-SYN-002",
+      "status": "SUCCEEDED",
+      "expected": {
+        "claim_id": "CLM-SYN-002",
+        "coverage_decision": "undetermined",
+        "route": "human_review",
+        "fraud_risk": "unknown",
+        "required_citations": [
+          "C-03"
+        ]
+      },
+      "actual": {
+        "route": "human_review",
+        "decision": "undetermined",
+        "citations": [
+          "ev-form-incident-type",
+          "ev-image-front-bumper-clear",
+          "ev-contract-c-03",
+          "ev-form-estimated-amount"
+        ],
+        "confidence": 0.9,
+        "fraud_risk": "unknown",
+        "fraud_score": 0.193,
+        "produced_by": "rule-arbiter",
+        "fraud_signals": [
+          "no_visible_damage (+0.15): A collision is declared, but no photo shows notable damage. This is a signal, not proof of fraud."
+        ],
+        "needs_human_review": true,
+        "eligible_amount_eur": null
+      },
+      "pass": true,
+      "scoring": {
+        "actual": {
+          "route": "human_review",
+          "decision": "undetermined",
+          "citations": [
+            "ev-form-incident-type",
+            "ev-image-front-bumper-clear",
+            "ev-contract-c-03",
+            "ev-form-estimated-amount"
+          ],
+          "confidence": 0.9,
+          "fraud_risk": "unknown",
+          "fraud_score": 0.193,
+          "produced_by": "rule-arbiter",
+          "fraud_signals": [
+            "no_visible_damage (+0.15): A collision is declared, but no photo shows notable damage. This is a signal, not proof of fraud."
+          ],
+          "needs_human_review": true,
+          "eligible_amount_eur": null
+        },
+        "timings": {
+          "total": 2.98,
+          "stages": {
+            "fraud": 0.05,
+            "letter": 0.04,
+            "arbiter": 0.88,
+            "contract": 0.1,
+            "form_agent": 0.38,
+            "validation": 0.26,
+            "consistency": 0.3,
+            "image_agent": 0.72,
+            "citation_check": 0.01
+          }
+        },
+        "evidence": {
+          "items": 14,
+          "sources": 14,
+          "citations": 4,
+          "references": 5,
+          "unknownClauses": [],
+          "resolvedSources": 14,
+          "clauseReferences": 1,
+          "missingCitations": [],
+          "missingReferences": [],
+          "existingReferences": 5,
+          "rejectedByCitationCheck": false,
+          "contractClauseReferences": 1,
+          "decisionWithoutValidCitation": false
+        },
+        "errorCodes": [],
+        "failedSteps": [],
+        "riskCorrect": true,
+        "routeCorrect": true,
+        "decisionCorrect": true,
+        "requiredClauses": {
+          "cited": [
+            "C-03"
+          ],
+          "missing": [],
+          "required": [
+            "C-03"
+          ]
+        }
+      },
+      "end_to_end_ms": 78,
+      "error": null,
+      "claim_reference": "CLM-2026-000008",
+      "analysis_run_id": "32454786-1408-4c38-98b6-05a05080c83a"
+    },
+    {
+      "case_id": "CLM-SYN-003",
+      "status": "SUCCEEDED",
+      "expected": {
+        "claim_id": "CLM-SYN-003",
+        "coverage_decision": "undetermined",
+        "route": "fraud_review",
+        "fraud_risk": "high",
+        "required_citations": [
+          "C-01",
+          "C-04"
+        ]
+      },
+      "actual": {
+        "route": "fraud_review",
+        "decision": "undetermined",
+        "citations": [
+          "ev-form-incident-type",
+          "ev-contract-coverage",
+          "ev-contract-c-01",
+          "ev-pdf-estimate-date",
+          "ev-form-incident-date",
+          "ev-contract-c-04",
+          "ev-form-estimated-amount",
+          "ev-pdf-estimate-amount"
+        ],
+        "confidence": 0.99,
+        "fraud_risk": "high",
+        "fraud_score": 0.661,
+        "produced_by": "rule-arbiter",
+        "fraud_signals": [
+          "quote_before_incident (+0.40): The repair quote is dated 2026-11-18, before the incident on 2026-11-25. This is a signal, not proof of fraud.",
+          "amount_mismatch (+0.30): The amount asked (9800 EUR) differs from the repair quote (1850 EUR) by 430%. This is a signal, not proof of fraud.",
+          "severity_mismatch (+0.15): The description speaks of major damage, but the worst damage on the photos is moderate. This is a signal, not proof of fraud."
+        ],
+        "needs_human_review": true,
+        "eligible_amount_eur": null
+      },
+      "pass": true,
+      "scoring": {
+        "actual": {
+          "route": "fraud_review",
+          "decision": "undetermined",
+          "citations": [
+            "ev-form-incident-type",
+            "ev-contract-coverage",
+            "ev-contract-c-01",
+            "ev-pdf-estimate-date",
+            "ev-form-incident-date",
+            "ev-contract-c-04",
+            "ev-form-estimated-amount",
+            "ev-pdf-estimate-amount"
+          ],
+          "confidence": 0.99,
+          "fraud_risk": "high",
+          "fraud_score": 0.661,
+          "produced_by": "rule-arbiter",
+          "fraud_signals": [
+            "quote_before_incident (+0.40): The repair quote is dated 2026-11-18, before the incident on 2026-11-25. This is a signal, not proof of fraud.",
+            "amount_mismatch (+0.30): The amount asked (9800 EUR) differs from the repair quote (1850 EUR) by 430%. This is a signal, not proof of fraud.",
+            "severity_mismatch (+0.15): The description speaks of major damage, but the worst damage on the photos is moderate. This is a signal, not proof of fraud."
+          ],
+          "needs_human_review": true,
+          "eligible_amount_eur": null
+        },
+        "timings": {
+          "total": 3.01,
+          "stages": {
+            "fraud": 0.04,
+            "letter": 0.01,
+            "arbiter": 1.02,
+            "contract": 0.07,
+            "form_agent": 0.26,
+            "validation": 0.21,
+            "consistency": 0.49,
+            "image_agent": 0.4,
+            "citation_check": 0.01,
+            "document_agent": 0.31
+          }
+        },
+        "evidence": {
+          "items": 17,
+          "sources": 17,
+          "citations": 8,
+          "references": 9,
+          "unknownClauses": [],
+          "resolvedSources": 17,
+          "clauseReferences": 2,
+          "missingCitations": [],
+          "missingReferences": [],
+          "existingReferences": 9,
+          "rejectedByCitationCheck": false,
+          "contractClauseReferences": 2,
+          "decisionWithoutValidCitation": false
+        },
+        "errorCodes": [],
+        "failedSteps": [],
+        "riskCorrect": true,
+        "routeCorrect": true,
+        "decisionCorrect": true,
+        "requiredClauses": {
+          "cited": [
+            "C-01",
+            "C-04"
+          ],
+          "missing": [],
+          "required": [
+            "C-01",
+            "C-04"
+          ]
+        }
+      },
+      "end_to_end_ms": 30,
+      "error": null,
+      "claim_reference": "CLM-2026-000010",
+      "analysis_run_id": "98b04e6e-72af-4cf0-b541-0a3eaab65cc3"
+    },
+    {
+      "case_id": "CLM-SYN-004",
+      "status": "SUCCEEDED",
+      "expected": {
+        "claim_id": "CLM-SYN-004",
+        "coverage_decision": "not_covered",
+        "route": "automatic",
+        "fraud_risk": "low",
+        "required_citations": [
+          "C-02"
+        ]
+      },
+      "actual": {
+        "route": "automatic",
+        "decision": "not_covered",
+        "citations": [
+          "ev-form-incident-type",
+          "ev-contract-coverage",
+          "ev-contract-c-02"
+        ],
+        "confidence": 1,
+        "fraud_risk": "low",
+        "fraud_score": 0,
+        "produced_by": "rule-arbiter",
+        "fraud_signals": [
+          "Not scored: the contract excludes this claim (C-02), so nothing will be paid. The consistency issues stay in the store for the audit."
+        ],
+        "needs_human_review": false,
+        "eligible_amount_eur": null
+      },
+      "pass": true,
+      "scoring": {
+        "actual": {
+          "route": "automatic",
+          "decision": "not_covered",
+          "citations": [
+            "ev-form-incident-type",
+            "ev-contract-coverage",
+            "ev-contract-c-02"
+          ],
+          "confidence": 1,
+          "fraud_risk": "low",
+          "fraud_score": 0,
+          "produced_by": "rule-arbiter",
+          "fraud_signals": [
+            "Not scored: the contract excludes this claim (C-02), so nothing will be paid. The consistency issues stay in the store for the audit."
+          ],
+          "needs_human_review": false,
+          "eligible_amount_eur": null
+        },
+        "timings": {
+          "total": 2.08,
+          "stages": {
+            "letter": 0.03,
+            "arbiter": 0.82,
+            "contract": 0.06,
+            "form_agent": 0.21,
+            "validation": 0.06,
+            "consistency": 0.24,
+            "citation_check": 0.01,
+            "document_agent": 0.49
+          }
+        },
+        "evidence": {
+          "items": 17,
+          "sources": 17,
+          "citations": 3,
+          "references": 3,
+          "unknownClauses": [],
+          "resolvedSources": 17,
+          "clauseReferences": 1,
+          "missingCitations": [],
+          "missingReferences": [],
+          "existingReferences": 3,
+          "rejectedByCitationCheck": false,
+          "contractClauseReferences": 1,
+          "decisionWithoutValidCitation": false
+        },
+        "errorCodes": [],
+        "failedSteps": [],
+        "riskCorrect": true,
+        "routeCorrect": true,
+        "decisionCorrect": true,
+        "requiredClauses": {
+          "cited": [
+            "C-02"
+          ],
+          "missing": [],
+          "required": [
+            "C-02"
+          ]
+        }
+      },
+      "end_to_end_ms": 30,
+      "error": null,
+      "claim_reference": "CLM-2026-000011",
+      "analysis_run_id": "8da6b55a-b2af-453e-a0f6-bc4a82965665"
+    }
+  ],
+  "metrics": {
+    "fraud": {
+      "scores": [
+        {
+          "route": "automatic",
+          "score": 0.05,
+          "caseId": "CLM-SYN-001",
+          "expectedRoute": "automatic"
+        },
+        {
+          "route": "human_review",
+          "score": 0.193,
+          "caseId": "CLM-SYN-002",
+          "expectedRoute": "human_review"
+        },
+        {
+          "route": "fraud_review",
+          "score": 0.661,
+          "caseId": "CLM-SYN-003",
+          "expectedRoute": "fraud_review"
+        },
+        {
+          "route": "automatic",
+          "score": 0,
+          "caseId": "CLM-SYN-004",
+          "expectedRoute": "automatic"
+        }
+      ],
+      "routing": {
+        "f1": 1,
+        "fn": 0,
+        "fp": 0,
+        "tn": 3,
+        "tp": 1,
+        "basis": "Agreement of the fraud-review route with the synthetic expected route. These labels are expected review outcomes, not verified fraud.",
+        "recall": {
+          "d": 1,
+          "n": 1,
+          "basis": "fraud_review route vs the expected route; failed cases count as not routed",
+          "value": 1
+        },
+        "precision": {
+          "d": 1,
+          "n": 1,
+          "basis": "fraud_review route vs the expected route; failed cases count as not routed",
+          "value": 1
+        },
+        "excludedFailed": [],
+        "falseNegatives": [],
+        "falsePositives": []
+      },
+      "verified": {
+        "reason": "No case carries a verified fraud label, so fraud detection accuracy cannot be measured. Fraud-review routing is reported instead.",
+        "available": false
+      },
+      "threshold": {
+        "basis": "Observed scores and routes only; the engine's actual threshold is not part of the contract.",
+        "separable": true,
+        "lowestFraudRouted": 0.661,
+        "highestNotFraudRouted": 0.193
+      },
+      "riskAccuracy": {
+        "d": 4,
+        "n": 4,
+        "basis": "fraud risk level equal to the expected level, over all 4 labelled cases; failed cases count as not correct",
+        "value": 1
+      }
+    },
+    "counts": {
+      "total": 4,
+      "failed": 0,
+      "succeeded": 4,
+      "failedCases": []
+    },
+    "routing": {
+      "correct": 4,
+      "accuracy": {
+        "d": 4,
+        "n": 4,
+        "basis": "over all 4 labelled cases; failed cases count as not correct",
+        "value": 1
+      },
+      "perRoute": [
+        {
+          "route": "automatic",
+          "recall": {
+            "d": 2,
+            "n": 2,
+            "basis": "cases expected automatic that were routed automatic; failed cases count as missed",
+            "value": 1
+          },
+          "expected": 2,
+          "precision": {
+            "d": 2,
+            "n": 2,
+            "basis": "cases routed automatic that were expected automatic",
+            "value": 1
+          },
+          "predicted": 2,
+          "truePositives": 2
+        },
+        {
+          "route": "human_review",
+          "recall": {
+            "d": 1,
+            "n": 1,
+            "basis": "cases expected human_review that were routed human_review; failed cases count as missed",
+            "value": 1
+          },
+          "expected": 1,
+          "precision": {
+            "d": 1,
+            "n": 1,
+            "basis": "cases routed human_review that were expected human_review",
+            "value": 1
+          },
+          "predicted": 1,
+          "truePositives": 1
+        },
+        {
+          "route": "fraud_review",
+          "recall": {
+            "d": 1,
+            "n": 1,
+            "basis": "cases expected fraud_review that were routed fraud_review; failed cases count as missed",
+            "value": 1
+          },
+          "expected": 1,
+          "precision": {
+            "d": 1,
+            "n": 1,
+            "basis": "cases routed fraud_review that were expected fraud_review",
+            "value": 1
+          },
+          "predicted": 1,
+          "truePositives": 1
+        }
+      ],
+      "confusion": {
+        "n": 4,
+        "rows": [
+          "automatic",
+          "human_review",
+          "fraud_review"
+        ],
+        "matrix": [
+          [
+            2,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0
+          ]
+        ],
+        "columns": [
+          "automatic",
+          "human_review",
+          "fraud_review",
+          "failed"
+        ]
+      },
+      "incorrect": 0,
+      "reviewRate": {
+        "d": 4,
+        "n": 2,
+        "basis": "human or fraud review routes over 4 completed analyses",
+        "value": 0.5
+      },
+      "unavailable": 0,
+      "accuracyCompleted": {
+        "d": 4,
+        "n": 4,
+        "basis": "over 4 completed analyses",
+        "value": 1
+      }
+    },
+    "decision": {
+      "correct": 4,
+      "accuracy": {
+        "d": 4,
+        "n": 4,
+        "basis": "over all 4 labelled cases; failed cases count as not correct",
+        "value": 1
+      },
+      "confusion": {
+        "n": 4,
+        "rows": [
+          "covered",
+          "not_covered",
+          "undetermined"
+        ],
+        "matrix": [
+          [
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            2,
+            0
+          ]
+        ],
+        "columns": [
+          "covered",
+          "not_covered",
+          "undetermined",
+          "failed"
+        ]
+      },
+      "incorrect": 0,
+      "unavailable": 0,
+      "abstentionRate": {
+        "d": 4,
+        "n": 2,
+        "basis": "undetermined decisions over 4 completed analyses",
+        "value": 0.5
+      },
+      "accuracyCompleted": {
+        "d": 4,
+        "n": 4,
+        "basis": "over 4 completed analyses",
+        "value": 1
+      }
+    },
+    "evidence": {
+      "errorCodes": {},
+      "schemaValid": {
+        "d": 4,
+        "n": 4,
+        "basis": "results passing the response contract and EvidenceStore schema, over all cases (invalid results are rejected before scoring and count as failed)",
+        "value": 1
+      },
+      "evidenceItems": {
+        "total": 65,
+        "meanPerCase": 16.25
+      },
+      "clauseValidity": {
+        "d": 6,
+        "n": 6,
+        "basis": "clause IDs cited by assertions that exist in the supplied contract",
+        "value": 1
+      },
+      "sourceResolution": {
+        "d": 65,
+        "n": 65,
+        "basis": "evidence items whose source resolves to an input file, the declaration or a contract",
+        "value": 1
+      },
+      "citationExistence": {
+        "d": 26,
+        "n": 26,
+        "basis": "top-level citations that exist in the EvidenceStore",
+        "value": 1
+      },
+      "missingReferences": [],
+      "referenceExistence": {
+        "d": 29,
+        "n": 29,
+        "basis": "evidence IDs referenced by assertions that exist in the EvidenceStore",
+        "value": 1
+      },
+      "rejectedByCitationCheck": 0,
+      "requiredClauseRetrieval": {
+        "d": 6,
+        "n": 6,
+        "basis": "required clauses cited, over the required clauses of all cases (failed cases count as not cited)",
+        "value": 1
+      },
+      "decisionsWithoutValidCitation": {
+        "d": 2,
+        "n": 0,
+        "basis": "coverage decisions without a fully resolving citation, over coverage decisions made (target: 0)",
+        "value": 0
+      }
+    },
+    "execution": {
+      "failureRate": {
+        "d": 4,
+        "n": 0,
+        "basis": "cases without a valid result (engine failure, timeout, invalid result), over all cases",
+        "value": 0
+      },
+      "successRate": {
+        "d": 4,
+        "n": 4,
+        "basis": "completed analyses with a contract-valid result, over all cases",
+        "value": 1
+      },
+      "failureCodes": {}
+    },
+    "performance": {
+      "endToEnd": {
+        "n": 4,
+        "mean": 51.75,
+        "median": 49.5,
+        "p95": 78,
+        "min": 30,
+        "max": 78,
+        "basis": "runner wall-clock from submission to a terminal job state"
+      },
+      "engine": {
+        "n": 4,
+        "mean": 3.045,
+        "median": 2.995,
+        "p95": 4.11,
+        "min": 2.08,
+        "max": 4.11,
+        "basis": "engine-reported timings_ms.total of completed analyses"
+      },
+      "stages": [
+        {
+          "stage": "arbiter",
+          "n": 4,
+          "mean": 1.063,
+          "median": 0.95,
+          "p95": 1.53,
+          "min": 0.82,
+          "max": 1.53
+        },
+        {
+          "stage": "citation_check",
+          "n": 4,
+          "mean": 0.013,
+          "median": 0.01,
+          "p95": 0.02,
+          "min": 0.01,
+          "max": 0.02
+        },
+        {
+          "stage": "consistency",
+          "n": 4,
+          "mean": 0.398,
+          "median": 0.395,
+          "p95": 0.56,
+          "min": 0.24,
+          "max": 0.56
+        },
+        {
+          "stage": "contract",
+          "n": 4,
+          "mean": 0.075,
+          "median": 0.07,
+          "p95": 0.1,
+          "min": 0.06,
+          "max": 0.1
+        },
+        {
+          "stage": "document_agent",
+          "n": 3,
+          "mean": 0.417,
+          "median": 0.45,
+          "p95": 0.49,
+          "min": 0.31,
+          "max": 0.49
+        },
+        {
+          "stage": "form_agent",
+          "n": 4,
+          "mean": 0.292,
+          "median": 0.29,
+          "p95": 0.38,
+          "min": 0.21,
+          "max": 0.38
+        },
+        {
+          "stage": "fraud",
+          "n": 3,
+          "mean": 0.04,
+          "median": 0.04,
+          "p95": 0.05,
+          "min": 0.03,
+          "max": 0.05
+        },
+        {
+          "stage": "image_agent",
+          "n": 3,
+          "mean": 0.46,
+          "median": 0.4,
+          "p95": 0.72,
+          "min": 0.26,
+          "max": 0.72
+        },
+        {
+          "stage": "letter",
+          "n": 4,
+          "mean": 0.04,
+          "median": 0.035,
+          "p95": 0.08,
+          "min": 0.01,
+          "max": 0.08
+        },
+        {
+          "stage": "validation",
+          "n": 4,
+          "mean": 0.245,
+          "median": 0.235,
+          "p95": 0.45,
+          "min": 0.06,
+          "max": 0.45
+        }
+      ],
+      "stepFailures": {},
+      "coldWarm": {
+        "available": false,
+        "reason": "The analysis contract does not report whether a run was cached or warm."
+      }
+    }
+  },
+  "human_semantic_support": {
+    "total": 9,
+    "reviewed": 0,
+    "unreviewed": 9,
+    "supported": 0,
+    "unsupported": 0,
+    "insufficient": 0,
+    "percent": {
+      "reviewed": 0,
+      "supported": 0,
+      "unsupported": 0,
+      "insufficient": 0
+    },
+    "basis": "Human assessments of this analysis run; not an automated accuracy measurement."
+  },
+  "failed_scenarios": [],
+  "limitations": [
+    "Engine provenance is unconfirmed: AI_ENGINE_MODE=live does not prove that real inference produced these results. Confirmed live provenance awaits the mechanism agreed with the AI team.",
+    "Official development labels are public and were used while building the system, so these cases do not show generalization. Final metrics need a held-out split.",
+    "Only 4 cases: every rate has a wide uncertainty and one case moves it by 25 points.",
+    "Fraud metrics compare routing with synthetic expected routes; no verified fraud labels are available.",
+    "Semantic support comes only from human assertion assessments; unreviewed assertions are not counted as correct."
+  ]
+}

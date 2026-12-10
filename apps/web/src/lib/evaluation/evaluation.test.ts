@@ -43,7 +43,8 @@ test("decision and route accuracy include failures, while abstention uses comple
   assert.deepEqual(m.execution.failureCodes, { timeout: 1, unknown: 1 });
   assert.equal(m.fraud.verified.available, false);
   assert.equal(m.evidence.requiredClauseRetrieval.d, firstLabel.required_citations.length + 3 * secondLabel.required_citations.length);
-  assert.deepEqual(latencyStats([40, 20, 80]), { n: 3, mean: 47, median: 40, p95: 80, min: 20, max: 80 });
+  assert.deepEqual(latencyStats([40, 20, 80]), { n: 3, mean: 46.667, median: 40, p95: 80, min: 20, max: 80 });
+  assert.deepEqual(latencyStats([0.01, 0.02]), { n: 2, mean: 0.015, median: 0.015, p95: 0.02, min: 0.01, max: 0.02 });
   assert.equal(m.performance.endToEnd.n, 3);
   assert.equal(m.performance.engine.n, 2);
   assert.equal(m.performance.stepFailures.vision, 1);

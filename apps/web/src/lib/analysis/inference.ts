@@ -41,7 +41,7 @@ export function inferenceSources(r: ClaimResult): InferenceSource[] {
   const failed = photoErrors.filter((e) => e.code === "internal_error").length;
   const rejected = photoErrors.filter((e) => e.code === "low_quality" || e.code === "extraction_failed").length;
   if (failed) out.push({ key: "vision_failed", label: "Vision model unavailable", detail: `${count(failed, "photo")} not analysed: the vision model was unavailable or too slow. A person must look at ${failed === 1 ? "it" : "them"}.`, tone: "is-risk" });
-  if (rejected) out.push({ key: "photo_rejected", label: "Photo rejected", detail: `${count(rejected, "photo")} rejected by the engine's quality checks before any model ran.`, tone: "is-warning" });
+  if (rejected) out.push({ key: "photo_rejected", label: "Photo rejected", detail: `${count(rejected, "photo")} rejected during image analysis. See the per-file error for the reason.`, tone: "is-warning" });
   if (!r.inputs.some((f) => isPhoto(r, f.file_id))) out.push({ key: "no_photos", label: "No photos", detail: "No photograph was submitted, so no vision model was needed.", tone: "is-neutral" });
   return out;
 }

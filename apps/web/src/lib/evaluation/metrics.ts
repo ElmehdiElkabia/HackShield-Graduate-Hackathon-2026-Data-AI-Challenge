@@ -32,10 +32,13 @@ export function percentile(values: number[], p: number) {
   return sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)];
 }
 export function latencyStats(values: number[]) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  const median = sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
   return {
     n: values.length,
-    mean: values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null,
-    median: percentile(values, 50),
+    mean: values.length ? Number((values.reduce((a, b) => a + b, 0) / values.length).toFixed(3)) : null,
+    median: values.length ? Number(median.toFixed(3)) : null,
     p95: percentile(values, 95),
     min: values.length ? Math.min(...values) : null,
     max: values.length ? Math.max(...values) : null,

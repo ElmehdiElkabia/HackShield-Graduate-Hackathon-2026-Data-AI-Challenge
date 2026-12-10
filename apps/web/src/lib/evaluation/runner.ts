@@ -479,8 +479,11 @@ export async function getBenchmark(actor: Actor, id: string) {
   });
   const semantic = await semanticFor(rows.flatMap((r) => (r.analysisRunId && r.status === "SUCCEEDED" ? [r.analysisRunId] : [])));
   const done = rows.filter((r) => r.status === "SUCCEEDED" || r.status === "FAILED").length;
+  const summary = runSummary(run, { done, total: rows.length });
+  // Render historical timings at their recorded precision without rewriting the original run.
+  if (summary.metrics) summary.metrics.performance = computeMetrics(rows.map(toCaseInput)).performance;
   return {
-    run: runSummary(run, { done, total: rows.length }),
+    run: summary,
     cases: rows.map((r) => ({
       caseId: r.caseId,
       status: r.status,
