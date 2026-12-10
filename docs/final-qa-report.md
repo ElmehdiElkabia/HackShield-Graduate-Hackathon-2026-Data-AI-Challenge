@@ -141,6 +141,10 @@ Original dataset inputs were preserved (evaluation-db). The stress-test panel no
 | B3 | P1 (layout, Task 13.1) | Declared-vs-extracted table overflowed into the sidebar; Status filter clipped and overlapped Risk | Scroll container, wrapping, container-query stacking, compact cards; stacked `FilterSelect` |
 
 | B4 | P1 (deployment) | Compose `migrations` loaded `apps/web/.env.local` but did not pass a shell `ADMIN_PASSWORD`/`ADMIN_EMAIL`, so an operator-supplied password was silently replaced by `DEV_ADMIN_PASSWORD` on every start (broke the isolated smoke test) | Pass-through of both variables in `docker-compose.yml` (`migrations` and `samples`); verified with `docker compose config` and the smoke test |
+| B5 | P2 (accessibility) | On narrow screens (≤850 px) the closed navigation drawer was off-screen but its 13 links stayed in the keyboard tab order | Closed drawer is `inert` (`src/components/layout/shell.tsx`); verified inert when closed, interactive when open, never inert on desktop |
+| B6 | P3 (layout) | Declared/Observed cells never wrapped, so free-text values (damaged components) forced the comparison table to scroll even at 1920 px | Value cells wrap with a minimum width that keeps an amount on one line |
+| B7 | P2 (layout) | `/dashboard` at 390 px scrolled sideways (594 px): an absolutely positioned `.sr-only` header label escaped its table scroller | Table scrollers (`.vc-tablewrap`, `.vc-tablescroll`, `.vc-compare-wrap`) are positioned containers (`kit.css`) |
+| B8 | P2 (layout) | `/evaluation` at 390 px scrolled sideways (456 px): six metric tables had no scroll wrapper | Wrapped in `.vc-tablescroll` (`admin/evaluation.tsx`) |
 
 Previously fixed during Task 13 (deployment): compose `DATABASE_URL` derivation, `read -rsp` under zsh, demo-claim
 files stored without checksum/uploader. No P0 issue was found.
@@ -160,9 +164,21 @@ afterwards; development volumes untouched). First run **failed** (B4); after the
 
 ## 10. Responsive UI
 
-The Task 13.1 fixes use container queries, so they react to the real column width with the navigation expanded or
-collapsed. Browser verification at 1920/1440/1280/1024/768/390 px requires a signed-in browser session; see
-section 12 for its status.
+Checked in Chrome (signed-in administrator, Docker app on `localhost:3000`) by loading each page in same-origin frames
+of exact widths, so each width is a real viewport.
+
+- Pages: `/dashboard`, `/claims`, `/claims/new`, `/claims/[id]` (+ `/analysis`, `/evidence`), `/review`, `/fraud`,
+  `/evidence`, `/evaluation`, `/audit`, `/settings`; widths 1920, 1440, 1280, 1024, 768, 390.
+- At 768 and 390 px every in-page tab was opened as well (9 evaluation tabs, 7 claim tabs).
+- Checks: page-level horizontal scroll, focusable controls off-screen outside a scroller, clipped `select` values,
+  overlapping filters, sidebar overlapping the case, comparison table escaping its card, error pages.
+- First pass found B5–B8; final pass: **72 / 72 page-width combinations clean**, every tab clean.
+- Navigation: there is no manual collapse control. It becomes an icon rail at 851–1100 px (covered by 1024) and an
+  off-canvas drawer at ≤850 px (covered by 768 and 390; closed drawer is now `inert`).
+- Task 13.1 fixes confirmed: Status/Risk labels above full-width selects, never clipped or overlapping; stacked in
+  the 300 px queue, side by side when the queue is full width (≤1100 px); comparison table stays in its card at every
+  width, the case sidebar stacks below 1440 px, and at 390 px each comparison is a labelled card with all six fields.
+- Not covered: real touch devices, browser zoom, screen-reader output (only the accessibility tree and tab order).
 
 ## 11. Live integration blockers (Task 09)
 
@@ -190,6 +206,6 @@ stress tests from `/evaluation`; results will carry `LIVE` provenance.
 - [x] Human and fraud review, reopen, exports
 - [x] Evaluation lab with mock provenance clearly labelled
 - [x] Security regression suite in CI
-- [ ] Browser sweep at six widths (needs a signed-in session)
+- [x] Browser sweep at six widths, all pages and tabs (Chrome)
 - [ ] Live engine (Task 09) and live benchmark figures
 - [ ] Remote CI run observed on GitHub

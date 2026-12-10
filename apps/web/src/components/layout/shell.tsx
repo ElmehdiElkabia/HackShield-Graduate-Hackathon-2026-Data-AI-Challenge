@@ -1,5 +1,5 @@
 "use client";
-import { useState, Suspense } from "react";
+import { useState, useSyncExternalStore, Suspense } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { QueryClientProvider, QueryClient, useQuery } from "@tanstack/react-query";
@@ -102,6 +102,20 @@ function NavItem({
   );
 }
 
+/** True while the sidebar is an off-canvas drawer (matches the 850px breakpoint in globals.css). */
+const DRAWER_QUERY = "(max-width: 850px)";
+function useDrawerLayout() {
+  return useSyncExternalStore(
+    (notify) => {
+      const m = window.matchMedia(DRAWER_QUERY);
+      m.addEventListener("change", notify);
+      return () => m.removeEventListener("change", notify);
+    },
+    () => window.matchMedia(DRAWER_QUERY).matches,
+    () => false,
+  );
+}
+
 function Frame({ children }: { children: React.ReactNode }) {
   const path = usePathname(),
     router = useRouter(),
@@ -110,7 +124,8 @@ function Frame({ children }: { children: React.ReactNode }) {
     counts = useQueueCounts(signedIn);
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState(""),
-    [leaving, setLeaving] = useState(false);
+    [leaving, setLeaving] = useState(false),
+    drawer = useDrawerLayout();
   if (path === "/login" || !user) return children;
   const close = () => setOpen(false);
   const availableLinks = navFor(user);
@@ -139,7 +154,8 @@ function Frame({ children }: { children: React.ReactNode }) {
           onClick={close}
         />
       )}
-      <aside aria-label="Primary">
+      {/* A closed drawer is off-screen: keep its links out of the tab order and accessibility tree. */}
+      <aside aria-label="Primary" inert={drawer && !open}>
         <Link href={"/dashboard"} className="brandlink" onClick={close}>
           <Brand />
         </Link>

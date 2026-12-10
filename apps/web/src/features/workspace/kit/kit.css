@@ -163,7 +163,12 @@
 }
 
 /* ---------- Tables ---------- */
-.vc-tablewrap {
+/* Positioned so absolutely placed children (e.g. .sr-only header labels) stay inside the scroller
+   instead of widening the page on narrow screens. */
+.vc-tablewrap,
+.vc-tablescroll,
+.vc-compare-wrap {
+  position: relative;
   overflow-x: auto;
 }
 .vc-table {

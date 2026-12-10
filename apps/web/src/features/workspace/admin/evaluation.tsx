@@ -148,6 +148,7 @@ function Confusion({ title, c, caption }: { title: string; c: { rows: string[]; 
 
 function RateTable({ rows }: { rows: [string, Rate | undefined][] }) {
   return (
+    <div className="vc-tablescroll">
     <table className="vc-grid">
       <thead>
         <tr>
@@ -168,6 +169,7 @@ function RateTable({ rows }: { rows: [string, Rate | undefined][] }) {
         ))}
       </tbody>
     </table>
+    </div>
   );
 }
 
@@ -339,6 +341,7 @@ function OverviewTab({ b, m }: { b: Benchmark; m: Metrics }) {
           {b.previous ? (
             <>
               {b.previous.provenance !== b.run.provenance && <Notice tone="warning">The previous run has different provenance. Changes are unavailable.</Notice>}
+              <div className="vc-tablescroll">
               <table className="vc-grid">
                 <thead>
                   <tr>
@@ -365,6 +368,7 @@ function OverviewTab({ b, m }: { b: Benchmark; m: Metrics }) {
                   ))}
                 </tbody>
               </table>
+              </div>
               {!comparable && b.previous.provenance === b.run.provenance && <p className="vc-muted vc-small">Changes require matching case sets and confirmed provenance.</p>}
             </>
           ) : (
@@ -499,6 +503,7 @@ function DecisionTab({ m }: { m: Metrics }) {
         <Confusion title="Review route" c={m.routing.confusion} caption="Rows are expected routes, columns are actual routes." />
         <section className="vc-card vc-card-pad">
           <SectionHeader title="Precision and recall per route" />
+          <div className="vc-tablescroll">
           <table className="vc-grid">
             <thead>
               <tr>
@@ -525,6 +530,7 @@ function DecisionTab({ m }: { m: Metrics }) {
               ))}
             </tbody>
           </table>
+          </div>
           <p className="vc-muted vc-small">Automatic-route precision is the share of automatic decisions that were expected to be automatic.</p>
         </section>
         <section className="vc-card vc-card-pad">
@@ -650,6 +656,7 @@ function FraudTab({ m }: { m: Metrics }) {
         </section>
         <section className="vc-card vc-card-pad">
           <SectionHeader title="Threshold behaviour" />
+          <div className="vc-tablescroll">
           <table className="vc-grid">
             <tbody>
               <tr>
@@ -666,6 +673,7 @@ function FraudTab({ m }: { m: Metrics }) {
               </tr>
             </tbody>
           </table>
+          </div>
           <p className="vc-muted vc-small">{f.threshold.basis}</p>
         </section>
       </div>
@@ -775,6 +783,7 @@ function PerformanceTab({ b, m }: { b: Benchmark; m: Metrics }) {
       {b.run.provenance === "MOCK" && <Notice tone="warning">Mock engine: engine timings are fixed fixture values and end-to-end times measure the local workflow, not model inference.</Notice>}
       <section className="vc-card vc-card-pad">
         <SectionHeader title="Latency" />
+        <div className="vc-tablescroll">
         <table className="vc-grid">
           <thead>
             <tr>
@@ -799,6 +808,7 @@ function PerformanceTab({ b, m }: { b: Benchmark; m: Metrics }) {
             {row("Engine total", p.engine)}
           </tbody>
         </table>
+        </div>
         <p className="vc-muted vc-small">p95 uses the nearest-rank method; with fewer than 20 cases it equals the maximum.</p>
       </section>
       <div className="vc-evalgrid">
@@ -1280,6 +1290,7 @@ function AgreementTab({ a }: { a: Agreement }) {
             </div>
             <div>
               <h3 className="vc-subhead">Semantic support of assertions</h3>
+              <div className="vc-tablescroll">
               <table className="vc-grid">
                 <tbody>
                   {(
@@ -1300,6 +1311,7 @@ function AgreementTab({ a }: { a: Agreement }) {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </section>

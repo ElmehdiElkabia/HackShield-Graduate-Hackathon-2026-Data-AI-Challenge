@@ -1244,7 +1244,8 @@
 .vc-compare thead th { vertical-align: middle; }
 .vc-compare .is-topic { white-space: normal; min-width: 200px; width: 34%; line-height: 1.4; }
 .vc-compare td.is-topic small { margin-top: 2px; line-height: 1.4; }
-.vc-compare .is-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Values wrap (component names are free text) but stay wide enough for an amount on one line. */
+.vc-compare .is-num { white-space: normal; min-width: 132px; max-width: 200px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .vc-compare .is-diffcol { white-space: normal; min-width: 90px; overflow-wrap: anywhere; }
 .vc-compare .is-sources { white-space: normal; min-width: 110px; max-width: 200px; }
 .vc-compare .is-sources .vc-linkbtn, .vc-compare .is-sources code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; text-align: left; margin-right: 6px; }
@@ -1260,7 +1261,7 @@
   .vc-compare tbody tr:not(.vc-compare-extra) { padding: 10px 12px 6px; border-top: 1px solid var(--border); }
   .vc-compare td { border: 0; padding: 3px 0; max-width: none; min-width: 0; text-align: left !important; white-space: normal; }
   .vc-compare td.is-topic { font-weight: 600; color: var(--navy); padding-bottom: 6px; }
-  .vc-compare td[data-label] { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; }
+  .vc-compare td[data-label] { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; max-width: none; }
   .vc-compare td[data-label]::before { content: attr(data-label); color: var(--muted-foreground); font-size: 12px; }
   .vc-compare-extra td { padding: 0 12px 10px; }
 }
