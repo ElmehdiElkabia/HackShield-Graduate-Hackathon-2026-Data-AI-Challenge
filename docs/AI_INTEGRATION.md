@@ -5,15 +5,17 @@
 ## Running live with Docker
 
 ```bash
-make setup && make model && make up
+make setup && make model && apps/agents/scripts/get_speech_model.sh && make up
 ```
 
 `make up` starts the `live` Compose profile with `AI_ENGINE_MODE=live`, whatever the root `.env` says, and `make health` checks web → FastAPI → vision end to end. Inside Docker the web container always uses `http://agents:8000` and the engine always uses `http://vision:8080/v1` (set in `docker-compose.yml`); the root `.env`'s `AI_ENGINE_URL` and `LLM_BASE_URL` are the host addresses for `make dev`. The `live` profile adds two private services, without published ports, on an internal network that only the web container joins and that has no route to the internet:
 
 - `agents`: the FastAPI service (`apps/agents/Dockerfile`), non-root and read-only. Its image holds the code, the policies, the contract, the kit drawings and the EvidenceStore schema. The kit claims and their expected results are left out: the API never reads them. Photo answers are cached in the `agents_photo_cache` volume.
-- `vision`: the official llama.cpp CPU server image (pinned by digest) serving Qwen3-VL 2B. The weights are not in any image; they are mounted read-only from `VISION_MODEL_DIR` (default `apps/agents/models`, filled by `make model`). The engine receives only `LLM_BASE_URL`, `LLM_MODEL` and `LLM_TIMEOUT_S`: no database or administrator secret.
+- `vision`: the official llama.cpp CPU server image (pinned by digest) serving Qwen3-VL 2B. The weights are not in any image; they are mounted read-only from `VISION_MODEL_DIR` (default `apps/agents/models`, filled by `make model`). The engine receives only `LLM_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT_S` and `SPEECH_MODEL_DIR`: no database or administrator secret.
 
-For native development, `make dev` starts FastAPI on the host (`AI_ENGINE_URL`, default `http://127.0.0.1:8000`) next to Next.js when `AI_ENGINE_MODE=live`; `make agents` starts it alone. `app/config.py` reads `DATA_DIR`, `LLM_BASE_URL`, `LLM_MODEL` and `LLM_TIMEOUT_S` from the environment, else from the root `.env` (parsed, never loaded into the process environment). The vision model is `apps/agents/scripts/start_model.sh` when `llama-server` is installed; otherwise run the same pinned image, reachable from this computer only:
+The speech model (Whisper small) runs inside `agents`. Its weights are mounted read-only from `apps/agents/models/faster-whisper-small`, filled by `apps/agents/scripts/get_speech_model.sh`. Download them before the first `make up`: otherwise Docker creates that folder itself, and on Linux it then belongs to root.
+
+For native development, `make dev` starts FastAPI on the host (`AI_ENGINE_URL`, default `http://127.0.0.1:8000`) next to Next.js when `AI_ENGINE_MODE=live`; `make agents` starts it alone. `app/config.py` reads `DATA_DIR`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT_S` and `SPEECH_MODEL_DIR` from the environment, else from the root `.env` (parsed, never loaded into the process environment). The vision model is `apps/agents/scripts/start_model.sh` when `llama-server` is installed; otherwise run the same pinned image, reachable from this computer only:
 
 ```bash
 docker run -d --name vericlaim-vision -p 127.0.0.1:8080:8080 -v "$PWD/apps/agents/models:/models:ro" \
@@ -22,7 +24,7 @@ docker run -d --name vericlaim-vision -p 127.0.0.1:8080:8080 -v "$PWD/apps/agent
   --host 0.0.0.0 --port 8080 --ctx-size 2048 --parallel 1 --cache-ram 0 --no-webui
 ```
 
-`make mock` stops `agents` and `vision` (without removing anything) and starts web with `AI_ENGINE_MODE=mock`. On a CPU a fresh photo takes about 9 s (measured on 4 threads) and a cached one about 20 ms. `LLM_TIMEOUT_S` (default 14; formerly `VISION_TIMEOUT_S` in Compose) bounds the model's time per claim; raise `AI_ENGINE_POLL_TIMEOUT_MS` with it. `make vision-check PHOTO=car.jpg` sends one real, timed request to the running model.
+`make mock` stops `agents` and `vision` (without removing anything) and starts web with `AI_ENGINE_MODE=mock`. On a CPU a fresh photo takes 9 to 28 s (18 to 28 s in Docker on a MacBook Air M3) and a cached one about 20 ms. `LLM_TIMEOUT_S` (default 14; formerly `VISION_TIMEOUT_S` in Compose) bounds the model's time per claim; raise `AI_ENGINE_POLL_TIMEOUT_MS` with it. Without a GPU, use `LLM_TIMEOUT_S=45` and `AI_ENGINE_POLL_TIMEOUT_MS=60000`. `make vision-check PHOTO=car.jpg` sends one real, timed request to the running model.
 
 ## Request lifecycle
 
@@ -81,9 +83,9 @@ Run `make check` (validation, lint, types, unit tests, engine tests, build) and 
 
 ## Voice declaration (POST /claims/extract-audio)
 
-The fourth intake method on **New claim** (Manual Claim, Import Dossier, Voice Declaration, Load Sample Dossier). The browser never calls FastAPI. It sends the recording to the web server (`POST /api/claims/extract-audio`, authenticated, same-origin, `claims:create`). The web server validates it and forwards it to the private engine. Speech-to-text and field extraction belong to the AI team. The web app validates the answer, shows the transcript, pre-fills the claim form, and saves nothing until the analyst confirms the claim.
+The fourth intake method on **New claim** (Manual Claim, Import Dossier, Voice Declaration, Load Sample Dossier). The browser never calls FastAPI. It sends the recording to the web server (`POST /api/claims/extract-audio`, authenticated, same-origin, `claims:create`). The web server validates it and forwards it to the private engine. Speech-to-text and field extraction run in the agents service (`app/speech.py` and `app/agents/voice.py`). The web app validates the answer, shows the transcript, pre-fills the claim form, and saves nothing until the analyst confirms the claim.
 
-**Status on 10 December 2026:** the agents service does not expose this endpoint yet (`POST /claims/extract-audio` returns 404). In live mode the web app answers `501 audio_not_supported` ("Enter the claim manually") and never substitutes the fixture. In mock mode it returns a labelled test fixture: `source: "test_fixture"`, `produced_by: "web-mock-fixture"`, a transcript beginning `[Test fixture, not a transcription of your recording]`, and a warning. The UI, the review step and the claim page all show it as a test fixture.
+**Status on 10 December 2026:** the agents service exposes this endpoint, and it was tested end to end in the application: a French recording became claim CLM-2026-000006, covered for 1,550 EUR. It uses Whisper small on the CPU, then rules that read the fields in French and English. In Arabic it returns the transcript only. It reads one recording at a time. Only computer voices were tested. Against an older engine without the endpoint, the web app answers `501 audio_not_supported` ("Enter the claim manually") and never substitutes the fixture. In mock mode it returns a labelled test fixture: `source: "test_fixture"`, `produced_by: "web-mock-fixture"`, a transcript beginning `[Test fixture, not a transcription of your recording]`, and a warning. The UI, the review step and the claim page all show it as a test fixture.
 
 ### Request (web server to engine)
 
@@ -102,7 +104,7 @@ The fourth intake method on **New claim** (Manual Claim, Import Dossier, Voice D
 | MP3 | `audio/mpeg` | Uploads |
 | WAV (PCM) | `audio/wav` | Uploads |
 
-Limits enforced by the web app: at most 10 MiB, at least 512 bytes, and at most 2:00 of audio. Duration is checked in the browser: recording stops at 2:00 and longer uploads are refused when the browser can read their duration. Please also enforce the duration on the engine side (answer `422` with `audio_too_long`), because recorded WEBM often carries no duration header.
+Limits enforced by the web app: at most 10 MiB, at least 512 bytes, and at most 2:00 of audio. Duration is checked in the browser: recording stops at 2:00 and longer uploads are refused when the browser can read their duration. The engine enforces the duration too (`422 audio_too_long`), because recorded WEBM often carries no duration header.
 
 ### Response (200)
 
@@ -118,13 +120,13 @@ Limits enforced by the web app: at most 10 MiB, at least 512 bytes, and at most 
   },
   "missing_fields": ["estimated_amount_eur"],
   "warnings": [],
-  "timings_ms": { "stt": 4120, "extraction": 830 },
-  "produced_by": "agents-whisper"
+  "timings_ms": { "transcription": 4120, "extraction": 3, "total": 4123 },
+  "produced_by": "agents-whisper-small"
 }
 ```
 
 - Each extracted value may be `null` or absent. **Do not infer values that were not said**: a field that was not stated must be `null` and listed in `missing_fields`. Field names: `policy_id`, `incident.date`, `incident.type`, `incident.description`, `estimated_amount_eur`, `reported_by`.
-- The web app checks every value with the claim form's own rules: policy `^[A-Z0-9][A-Z0-9-]{2,63}$` (uppercased), date `YYYY-MM-DD` not in the future, type snake_case (`collision`, `mechanical_failure`, …), amount with at most two decimals, description up to 2000 characters, `reported_by` up to 80. A value that fails is left empty, with a warning. A field listed in `missing_fields` stays empty even if a value is also sent. Relative dates such as "yesterday" must be resolved by the engine or left missing.
+- The web app checks every value with the claim form's own rules: policy `^[A-Z0-9][A-Z0-9-]{2,63}$` (uppercased), date `YYYY-MM-DD` not in the future, type snake_case (`collision`, `mechanical_failure`, …), amount with at most two decimals, description up to 2000 characters, `reported_by` up to 80. A value that fails is left empty, with a warning. A field listed in `missing_fields` stays empty even if a value is also sent. The engine leaves relative dates such as "yesterday", and dates without a year, missing.
 - `transcript` (up to 20 000 characters) is required. An empty transcript is reported as `422 no_speech`. `warnings` holds up to 20 strings of up to 500 characters. `timings_ms` maps step names to non-negative milliseconds. `produced_by` is optional (`[\w.:-]{1,80}`).
 - Any other status, malformed JSON or schema violation becomes `502 invalid_response`.
 
@@ -135,7 +137,7 @@ Limits enforced by the web app: at most 10 MiB, at least 512 bytes, and at most 
 | 404, 405 or 501 without an error body (endpoint missing) | 501 `audio_not_supported` |
 | 400, 415 or 422 with `{"error": {"code": "...", "message": "..."}}` (code `^[a-z][a-z0-9_]{1,39}$`, message up to 300 characters, shown to the analyst) | 422 with the same code and message, for example `low_quality`, `audio_too_long`, `unsupported_audio`, `no_speech` |
 | 413 | 413 `payload_too_large` |
-| 429 or 503 | 503 `transcription_busy` |
+| 429 or 503 (another recording is being read, or the speech model is not installed) | 503 `transcription_busy` |
 | No connection | 503 `transcription_unavailable` |
 | No answer within `AI_ENGINE_AUDIO_TIMEOUT_MS` | 504 `transcription_timeout` |
 | Anything else | 502 `transcription_failed` |
@@ -144,5 +146,5 @@ Limits enforced by the web app: at most 10 MiB, at least 512 bytes, and at most 
 
 Each successful extraction is recorded server-side as a `VoiceDeclaration` row: transcript, language, producer, a fixture flag, the validated fields, the SHA-256 and size of the audio, and its author. When the analyst confirms the claim (`POST /api/claims` with `intake: {"method": "voice", "declaration_id": "..."}`), that row is linked to the claim inside the same transaction. A declaration links once, only for its author, and within 24 hours. The claim's `intakeMethod` is `VOICE`. The browser then uploads the same recording to `POST /api/claims/{id}/voice`, which accepts only bytes whose SHA-256 matches. It is kept privately in evidence storage and played back through `GET /api/claims/{id}/voice/recording`. The storage cleanup treats it as referenced.
 
-The transcript and the recording are a **declaration source**, not evidence. They are not `ClaimFile` rows, are never uploaded as `.txt` (which the engine could read as a repair estimate), and are not sent with `POST /claims`. The analysis receives the claim fields the analyst confirmed plus the evidence files, exactly as before. Forwarding raw audio or the transcript to `POST /claims` (as an `audio` source in the EvidenceStore) needs an explicit agreement with the AI team first.
+The transcript and the recording are a **declaration source**, not evidence. They are not `ClaimFile` rows, are never uploaded as `.txt` (which the engine could read as a repair estimate), and are not sent with `POST /claims`. The analysis receives the claim fields the analyst confirmed plus the evidence files, exactly as before. Forwarding raw audio or the transcript to `POST /claims` (as an `audio` source in the EvidenceStore) needs an explicit agreement between the web and AI sides first.
 

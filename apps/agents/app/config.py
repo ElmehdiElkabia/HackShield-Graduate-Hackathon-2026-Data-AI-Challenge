@@ -44,3 +44,6 @@ LLM_TIMEOUT_S = float(_setting("LLM_TIMEOUT_S") or 14)
 
 # The model's answers about photos, so it reads each photo only once. Safe to delete.
 CACHE_DIR = AGENTS_DIR / ".cache" / "photos"
+
+# The speech model (Whisper small), which turns a recording into text.
+SPEECH_MODEL_DIR = Path(_setting("SPEECH_MODEL_DIR") or AGENTS_DIR / "models" / "faster-whisper-small")

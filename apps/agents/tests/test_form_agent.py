@@ -50,6 +50,13 @@ def test_incident_outside_the_policy_period():
     assert period.attributes["incident_in_period"] is False
     assert "outside this period" in period.claim
 
+def test_a_policy_without_dates():
+    evidence = form_evidence(kit_claim(1) | {"policy_id": "POL-SYN-001"})
+
+    assert evidence["ev-policy-period"].attributes["incident_in_period"] is None
+    assert evidence["ev-policy-period"].claim == "The policy does not say when it starts and ends."
+    assert evidence["ev-policy-coverage"].claim == "The policy covers: collision_damage."
+
 def test_no_amount_means_no_amount_fact():
     data = kit_claim(1)
     del data["estimated_amount_eur"]

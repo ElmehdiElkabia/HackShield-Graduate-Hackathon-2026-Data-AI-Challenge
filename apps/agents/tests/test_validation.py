@@ -52,6 +52,13 @@ def test_unknown_policy():
 
     assert error_fields(data) == ["policy_id"]
 
+def test_the_policy_of_the_sample_claim_is_known():
+    checked = check_claim(kit_claim(1) | {"policy_id": "POL-SYN-001"})
+
+    assert checked.policy.coverage == ["collision_damage"]
+    assert checked.policy.deductible_eur == 300
+    assert (checked.policy.effective_from, checked.policy.effective_to) == (None, None)
+
 def test_bad_date():
     data = kit_claim(1)
     data["incident"]["date"] = "2026-13-45"

@@ -18,7 +18,7 @@ type Values = z.infer<typeof schema>;
 const messages: Record<Exclude<LoginResult, { ok: true }>["error"], string> = {
   invalid: "The email or password is incorrect.",
   disabled: "This account has been deactivated. Contact an administrator.",
-  throttled: "Too many sign-in attempts. Wait 15 minutes, then try again.",
+  throttled: "Too many sign-in attempts. Wait 60 seconds, then try again.",
   unavailable: "Sign-in is temporarily unavailable. Try again shortly.",
 };
 

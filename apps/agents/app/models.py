@@ -33,6 +33,10 @@ ErrorCode = Literal[
     "citation_invalid",
     "internal_error",
     "job_not_found",
+    "no_speech",
+    "audio_too_long",
+    "unsupported_audio",
+    "payload_too_large",
 ]
 
 class Incident(BaseModel):
@@ -50,13 +54,37 @@ class Claim(BaseModel):
     attachments: list[str] = Field(default_factory=list)
     reported_by: str = "policyholder"
 
+class HeardIncident(BaseModel):
+    date: dt.date | None = None
+    type: str | None = None
+    description: str | None = None
+
+class HeardClaim(BaseModel):
+    """What the voice agent found in a recording. A field that was not said stays empty."""
+
+    policy_id: str | None = None
+    incident: HeardIncident
+    estimated_amount_eur: float | None = None
+    reported_by: str | None = None
+
+class VoiceAnswer(BaseModel):
+    """The answer of POST /claims/extract-audio, as agreed in docs/AI_INTEGRATION.md."""
+
+    transcript: str
+    language: str
+    extracted_claim: HeardClaim
+    missing_fields: list[str]
+    warnings: list[str]
+    timings_ms: dict[str, float]
+    produced_by: str = "agents-whisper-small"
+
 class Policy(BaseModel):
-    """An insurance policy, as in policies.json."""
+    """An insurance policy, as in policies.json. The sample claim's policy has no product and no dates."""
 
     policy_id: str = Field(min_length=1)
-    product: str
-    effective_from: dt.date
-    effective_to: dt.date
+    product: str | None = None
+    effective_from: dt.date | None = None
+    effective_to: dt.date | None = None
     coverage: list[str]  # for example ["collision_damage", "theft", "glass"]
     deductible_eur: float = Field(ge=0)
 

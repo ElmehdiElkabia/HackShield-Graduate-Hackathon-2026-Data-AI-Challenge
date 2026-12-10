@@ -13,11 +13,12 @@ RUN pip install --no-compile -r requirements.txt
 
 # Only what the API reads while it runs, at the paths app/config.py expects (repository root =
 # /srv): the policies and contract, the kit drawings (their checksums decide which SVGs are
-# trusted) and the EvidenceStore schema. The kit claims and their expected results stay out:
-# the API never reads them, and expected outcomes must never reach inference.
+# trusted), the sample claim (only for its policy, POL-SYN-001) and the EvidenceStore schema.
+# The kit claims and all expected results stay out: the API never reads them, and expected
+# outcomes must never reach inference.
 COPY data/synthetic-dataset/policies.json /srv/data/synthetic-dataset/
 COPY data/synthetic-dataset/contracts/ /srv/data/synthetic-dataset/contracts/
-COPY data/sample-claim/*.svg /srv/data/sample-claim/
+COPY data/sample-claim/*.svg data/sample-claim/claim.json /srv/data/sample-claim/
 COPY contracts/evidence-store.schema.json /srv/contracts/
 COPY apps/agents/app/ ./app/
 

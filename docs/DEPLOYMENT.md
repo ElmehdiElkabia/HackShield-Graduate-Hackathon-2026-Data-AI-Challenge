@@ -7,7 +7,7 @@ Everything runs from the repository root with `make`; nobody needs to enter `app
 | Needed for | Software |
 | --- | --- |
 | Everything (Docker path) | Docker Engine with the Compose v2 plugin (2.20 or newer), GNU Make, Bash, `curl`, `openssl` (or `/dev/urandom`) |
-| Live mode | About 1.6 GB of disk for the vision model and 4 GB of free memory. A GPU is not needed: the pinned llama.cpp image runs on the CPU |
+| Live mode | About 1.6 GB of disk for the vision model, 0.5 GB for the speech model, and 4 GB of free memory. A GPU is not needed: the pinned llama.cpp image runs on the CPU |
 | Host-side development, `make check`, `make test` | Node.js 24.7+ and npm; Python 3.12, 3.13 or 3.14 |
 | Vision model on the host (optional) | `llama-server` from llama.cpp. Docker brings its own |
 
@@ -20,10 +20,11 @@ git clone --branch BRANCH_Osiris https://github.com/ElmehdiElkabia/HackShield-Gr
 cd HackShield-Graduate-Hackathon-2026-Data-AI-Challenge
 make setup    # creates .env from .env.example and generates its secrets
 make model    # downloads and verifies the vision model (resumable)
+apps/agents/scripts/get_speech_model.sh   # downloads the speech model, for voice declarations
 make up       # live mode: PostgreSQL, migrations, FastAPI, vision model, web
 ```
 
-`BRANCH_Osiris` is the integration branch that carries the Makefile; use the branch you were given if it differs. This sequence was run end to end on a fresh clone on 10 December 2026 (see [the release check](release-readiness.md)).
+`BRANCH_Osiris` is the branch that carries the whole application. Without the speech model everything works except voice declarations. Except for that model, added later, this sequence was run end to end on a fresh clone on 10 December 2026 (see [the release check](release-readiness.md)).
 
 Open `http://localhost:3000` and sign in as `ADMIN_EMAIL` (default `admin@vericlaim.example`) with the password `make setup` generated: `grep '^ADMIN_PASSWORD=' .env`. The first `make up` builds the images (several minutes) and loads the four official dossiers. `make demo` does the same with every pre-demonstration check (configuration, model, kit files, services, administrator, policies, dossiers, engine) and prints the URL.
 
@@ -46,7 +47,7 @@ How each part reads the file:
 | --- | --- |
 | Docker Compose | Reads the root `.env` for interpolation. Each container receives only the variables listed for it in `docker-compose.yml`; no `.env` file is copied into an image (`.dockerignore` excludes them) |
 | Next.js, Prisma CLI, seeders, HTTP test suites | `apps/web/root-env.mjs`, imported by `next.config.ts`, `prisma.config.ts`, `prisma/*.mts` and `tests/*.mjs`. It parses the file with dotenv and never executes it |
-| FastAPI (`apps/agents`) | `app/config.py` parses the file with python-dotenv and takes only `DATA_DIR`, `LLM_BASE_URL`, `LLM_MODEL` and `LLM_TIMEOUT_S`; nothing from it enters the process environment |
+| FastAPI (`apps/agents`) | `app/config.py` parses the file with python-dotenv and takes only `DATA_DIR`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT_S` and `SPEECH_MODEL_DIR`; nothing from it enters the process environment |
 | Makefile scripts | `scripts/ops/lib.sh` `env_get` reads one key at a time without evaluating the file |
 
 Precedence is the same everywhere: a variable already in the environment (CI, an `export`, a deployment platform) wins over the file, and an empty value in the file means "use the default". `VERICLAIM_ENV_FILE` names another file for the Node.js and Python loaders; set it empty to read none (the isolated tests do). Write `KEY=value`; quote a value with spaces, and put a value containing `$` in single quotes, because Compose interpolates `$` in unquoted and double-quoted values.
@@ -71,8 +72,8 @@ The settings, grouped as in `.env.example`:
 | `AUTH_URL`, `WEB_PORT`, `WEB_BIND_HOST` | The browser-facing origin, port 3000 and loopback by default. Change `AUTH_URL` with the port or hostname. Public deployments need a trusted HTTPS reverse proxy and an HTTPS `AUTH_URL`; Compose enables Auth.js host trust |
 | `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD` | The single administrator, created or updated on every start. A new password updates the account and signs out its sessions. The seeder refuses a second administrator under a different email |
 | `VERICLAIM_AUTO_SEED` | `true`: every start seeds policies, the administrator and the demo claim `CLM-DEMO-001`, and `make up` loads the four official dossiers. `false`: no demonstration data |
-| `AI_ENGINE_URL`, `AI_ENGINE_TOKEN`, `AI_ENGINE_*_MS` | Host address of FastAPI, optional bearer token, and the web app's timeouts (submit 5000, status 3000, poll interval 500, poll deadline 20000) |
-| `LLM_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT_S`, `VISION_MODEL_DIR`, `DATA_DIR` | Engine → model address (host), model name, seconds per claim for the model (14), the weights folder (mounted read-only into `vision`) and the kit data folder |
+| `AI_ENGINE_URL`, `AI_ENGINE_TOKEN`, `AI_ENGINE_*_MS` | Host address of FastAPI, optional bearer token, and the web app's timeouts (submit 5000, status 3000, poll interval 500, poll deadline 20000, voice 90000) |
+| `LLM_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT_S`, `VISION_MODEL_DIR`, `DATA_DIR` | Engine → model address (host), model name, seconds per claim for the model (14; use 45 without a GPU), the weights folder (mounted read-only into `vision`) and the kit data folder |
 | `FILE_STORAGE_ROOT` | Host-side Next.js only: an absolute folder outside the repository |
 | `EVAL_CONCURRENCY`, `EVAL_CASE_TIMEOUT_MS`, `VERICLAIM_APP_VERSION` | Benchmark parallelism (1-4, default 2), per-case deadline (default 60000) and the release label recorded on benchmark runs |
 | `DOCKER_DATABASE_URL`, `DOCKER_AI_ENGINE_URL`, `AI_DOCKER_NETWORK` | Docker-only overrides for an external database or a FastAPI deployed elsewhere (`docker-compose.ai.yml`). Normally empty |
@@ -103,6 +104,7 @@ The vision model needs up to a minute to load. `agents` and `vision` publish no 
 | Setup | `make setup` | `scripts/ops/setup.sh`: prerequisites, `.env`, secrets, folders, Compose validation |
 | | `make install`, `install-web`, `install-agents` | `npm ci` and `prisma generate` in `apps/web`; a Python virtual environment in `apps/agents/.venv` |
 | | `make model` | `apps/agents/scripts/get_model.sh` (checksums verified, resumable) |
+| | `apps/agents/scripts/get_speech_model.sh` | The speech model (checksum verified, resumable). Run it before the first `make up` |
 | Development | `make dev` | PostgreSQL in Docker on `127.0.0.1:POSTGRES_PORT`, `prisma migrate deploy`, the policy and administrator seeders, then FastAPI (live mode) and `next dev`, until Ctrl+C |
 | | `make web`, `make agents` | One of the two processes alone |
 | Docker | `make build`, `up`, `mock`, `down`, `restart` | Build all images; start live; start mock; stop and remove containers (volumes kept); down then up |
@@ -172,7 +174,9 @@ It removes only staged uploads and unreferenced objects older than seven days, n
 | `make dev` refuses `apps/web/.env*` | Next.js would read those first. `make setup` has copied their values into `.env`; move them out of `apps/web` |
 | `docker compose config` fails on `POSTGRES_PASSWORD` | It is empty: `make setup` (or the existing volume's password) |
 | Web not ready | `make logs SERVICE=web`, then `make logs SERVICE=migrations`; storage readiness needs the `vericlaim_files` volume to be owned by UID 1000 |
-| Slow photos on a CPU | Raise `LLM_TIMEOUT_S` and `AI_ENGINE_POLL_TIMEOUT_MS` together |
+| Slow photos on a CPU | Set `LLM_TIMEOUT_S=45` and `AI_ENGINE_POLL_TIMEOUT_MS=60000` in `.env`, then `make up` |
+| Voice declarations always answer "busy" | The speech model is missing (`make logs SERVICE=agents` says so): run `apps/agents/scripts/get_speech_model.sh`, then `docker compose restart agents` |
+| Voice declarations are "not supported" after an update | The engine image is old: `make build`, then `make up` |
 
 Public probes: `/api/health/live` (process) and `/api/health/ready` (schema and storage). `/api/ai/health` (signed in) reports the mode and engine connectivity.
 
@@ -180,7 +184,8 @@ Public probes: `/api/health/live` (process) and `/api/health/ready` (schema and 
 
 - One web replica and one engine worker. Engine jobs live in memory for an hour and are lost on an engine restart; the web app never resubmits a possibly accepted job automatically. Interrupted benchmarks are marked interrupted on the next start.
 - The engine has no authentication or idempotency of its own; it relies on its private network. It does not report a model version or whether a photo answer came from its cache.
-- On a CPU a fresh photo takes about 9 s, more when the model is cold or the image is large, against a 14 s per-claim budget. A second fresh photo in the same claim can time out; that photo is then reported unreadable and the claim goes to a person.
+- On a CPU a fresh photo takes 9 to 28 s, more when the model is cold or the image is large, against a default budget of 14 s per claim. A photo that takes too long is reported unreadable and the claim goes to a person. See Troubleshooting for a longer budget.
+- One recording is read at a time, and voice slows down while a photo is being read.
 - Host-side development (`make dev`) shares the Docker database but not the Docker evidence volume: files uploaded through the Docker app are not readable from `next dev`, and the reverse.
 - `make up` publishes the web app on loopback only. A public deployment needs a reverse proxy with HTTPS.
 - `docker compose up --wait` (without `make`) reports the one-shot `samples` service as a failure even when it succeeds; `make up` starts it separately for that reason.

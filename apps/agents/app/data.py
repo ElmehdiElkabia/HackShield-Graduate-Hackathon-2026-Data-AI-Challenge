@@ -11,12 +11,19 @@ from app.models import Clause, Policy
 
 DATASET_DIR = DATA_DIR / "synthetic-dataset"
 CONTRACT_PATH = DATASET_DIR / "contracts" / "auto-policy-synthetic.md"
+SAMPLE_CLAIM = DATA_DIR / "sample-claim" / "claim.json"
+COVERAGE_NAMES = {"dommages collision": "collision_damage"}  # the sample claim is in French
 CLAUSE_HEADING = re.compile(r"^##\s+Clause\s+(C-\d{2})\s+-\s+(.+?)\s*$")
 
 @cache
 def load_policies() -> dict[str, Policy]:
     data = json.loads((DATASET_DIR / "policies.json").read_text(encoding="utf-8"))
-    return {p["policy_id"]: Policy.model_validate(p) for p in data}
+    return {p["policy_id"]: Policy.model_validate(p) for p in [*data, sample_policy()]}
+
+def sample_policy() -> dict:
+    """The policy of the sample claim, POL-SYN-001. It is not in policies.json."""
+    policy = json.loads(SAMPLE_CLAIM.read_text(encoding="utf-8"))["policy"]
+    return policy | {"coverage": [COVERAGE_NAMES.get(policy["coverage"], policy["coverage"])]}
 
 def load_kit_claims() -> list[dict]:
     """The raw claims from claims.json, with full paths for their attachments.

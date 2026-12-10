@@ -2,6 +2,8 @@
 
 7 minutes en français : sept diapositives, avec une démo en direct au milieu. Deux diapositives de plus restent en réserve pour les questions.
 
+Pour [les diapositives en anglais](<VeriClaim _ Team Orisis at HackShield 2026.pdf>), suivez plutôt [le texte anglais](PRESENTATION.en.md) : les numéros ne sont pas les mêmes.
+
 | Début | Diapositive | Ce que nous disons |
 |---|---|---|
 | 0:00 | 1. Le problème | Un assureur doit tout comparer à la main |
@@ -135,13 +137,17 @@ Parce que 40 sur 40 vient après la correction de nos erreurs, sur des dossiers 
 
 Deux sur dix au premier essai. Dans un dossier, le client racontait une voiture détruite, mais la photo montrait des rayures. Dans l'autre, le récit et la déclaration avaient deux dates différentes. Les deux sont corrigés.
 
+### Le client peut-il parler au lieu d'écrire ?
+
+Oui. Whisper, un modèle vocal qui tourne aussi sur notre ordinateur, écrit ce qu'il dit. Des règles remplissent le formulaire, et une personne vérifie avant d'enregistrer. Nous l'avons testé seulement avec des voix d'ordinateur.
+
 ### D'où viennent les poids du score de fraude ?
 
 Nous les avons choisis, parce que le kit ne contient pas d'exemples de fraude. Avec de vrais dossiers, il faudrait les mesurer. La diapositive 8 montre le calcul.
 
 ### Que faut-il pour l'utiliser en vrai ?
 
-De vrais dossiers pour mesurer, un moyen de voir si un dossier est envoyé deux fois, une connexion protégée, et des lettres en français.
+De vrais dossiers pour mesurer, un moyen de voir si un dossier est envoyé deux fois, un hébergement sécurisé, et des lettres en français.
 
 ## Si la démo ne marche pas
 

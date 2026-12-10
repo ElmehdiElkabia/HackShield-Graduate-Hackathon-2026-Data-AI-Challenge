@@ -1,8 +1,8 @@
 # VeriClaim agents
 
-The AI service of VeriClaim. It reads a car-insurance claim, collects evidence from the form, the repair quote and the photos, and returns a decision with citations.
+The AI service of VeriClaim. It reads a car-insurance claim, collects evidence from the form, the repair quote and the photos, and returns a decision with citations. It can also turn a recording into a claim form.
 
-The model only extracts facts. Rules make every decision. [How it works](ARCHITECTURE.md) explains the steps, our choices, the errors and the limits.
+The models only extract facts. Rules make every decision. [How it works](ARCHITECTURE.md) explains the steps, our choices, the errors and the limits.
 
 ## Run it
 
@@ -17,7 +17,7 @@ pytest                             # run the tests
 uvicorn app.main:app --port 8000   # start the API
 ```
 
-Settings come from the environment, else from the repository's root `.env` (`make setup` creates it; the defaults work): `DATA_DIR`, `LLM_BASE_URL`, `LLM_MODEL` and `LLM_TIMEOUT_S`. Only those four are read from the file, and nothing from it enters the process environment. From the repository root, `make install-agents`, `make test-agents` and `make agents` do the same as the commands above.
+Settings come from the environment, else from the repository's root `.env` (`make setup` creates it; the defaults work): `DATA_DIR`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT_S` and `SPEECH_MODEL_DIR`. Only those five are read from the file, and nothing from it enters the process environment. From the repository root, `make install-agents`, `make test-agents` and `make agents` do the same as the commands above.
 
 Check it: http://127.0.0.1:8000/health returns `"status": "healthy"`.
 
@@ -85,6 +85,7 @@ The 40 claims are in `eval/test_claims.json`. Their right answers come from the 
 |---|---|
 | `POST /claims` | Send a claim: a `claim` field (JSON) and up to 6 `files`. Returns 202 and a `job_id`, 422 if the claim is not valid, or 503 if 20 claims are already waiting |
 | `GET /claims/jobs/{job_id}` | The job: `queued`, `running`, `done` or `failed`, with its progress and the result. 404 if unknown or older than 1 hour |
+| `POST /claims/extract-audio` | Send a recording: an `audio` file and, if known, its `language` (`fr`, `en` or `ar`). Returns the text and the claim's fields it found. It saves nothing |
 | `GET /health` | Is the service running? |
 
 With the API running, send case 001 from the repository root:
@@ -97,6 +98,19 @@ curl -X POST http://127.0.0.1:8000/claims \
 ```
 
 Then read the job with the `job_id` from the answer: `curl http://127.0.0.1:8000/claims/jobs/<job_id>`
+
+## Voice
+
+Whisper small turns a recording into text, on this computer. Then the voice agent reads the claim's fields in the text with rules, in French or English, so it can't invent anything. What was not said, or not clearly, stays `null`, and a warning says why.
+
+```bash
+scripts/get_speech_model.sh            # once: downloads the model, 484 MB
+curl -X POST http://127.0.0.1:8000/claims/extract-audio -F audio=@recording.m4a -F language=fr
+```
+
+A date without its year, or "yesterday", stays empty: we don't guess. In Arabic you only get the text. It reads one recording at a time, of up to 2 minutes (WEBM, OGG, M4A, MP3 or WAV). A 16-second recording takes 3 to 11 s on a MacBook Air M3, in Docker or not, and up to 22 s if a photo is being read at the same time.
+
+Without the model the API answers 503, and the form can still be filled in by hand. In Docker, download the model before the first `make up`.
 
 ## Vision model
 
@@ -117,7 +131,9 @@ Measured on a MacBook Air M3 with 8 GB of memory, with other apps open:
 | Slowest photo | 3.5 s (of 40) | 1.6 s (of 10) |
 | Memory used by the model | 1.9 GB | 1.9 GB |
 
-We use **768 px** for 1 to 3 photos and **512 px** for 4 to 6. All the photos of a claim share 14 s (`LLM_TIMEOUT_S`), so a claim never takes more than 15 s. Through the API, a claim took 3.4 s with 1 new photo, 8.8 s with 3 and 8.1 s with 5. After many photos in a row the Mac gets slower: up to 12.9 s.
+We use **768 px** for 1 to 3 photos and **512 px** for 4 to 6. All the photos of a claim share 14 s by default (`LLM_TIMEOUT_S`), so a claim then takes 15 s at most. Through the API, a claim took 3.4 s with 1 new photo, 8.8 s with 3 and 8.1 s with 5. After many photos in a row the Mac gets slower: up to 12.9 s.
+
+Those times use the Mac's GPU. Docker only has the CPU, where a new photo takes 9 to 28 s. To give it enough time, put `LLM_TIMEOUT_S=45` and `AI_ENGINE_POLL_TIMEOUT_MS=60000` in the root `.env`. A claim can then take more than 15 s.
 
 The model is ready about 10 s after it starts. Its answers are saved in `.cache/photos/`, so a photo it has already seen takes 0.1 s. You can delete that folder at any time.
 
@@ -184,6 +200,9 @@ Each file says in its first lines what it does and which task builds it.
 | `app/jobs.py` | Runs the API's claims in the background, one at a time | T11 |
 | `app/llm_client.py` | Client for the local model server | T13 |
 | `app/agents/image_vlm.py` | Reads real photos with Qwen3-VL-2B | T13 |
+| `app/speech.py` | Turns a recording into text with Whisper | |
+| `app/agents/voice.py` | Reads the claim's fields in what the customer said | |
+| `scripts/get_speech_model.sh` | Downloads the speech model | |
 | `scripts/get_model.sh` | Downloads the vision model | T12 |
 | `scripts/start_model.sh` | Starts the vision model | T12 |
 | `eval/model_check.py` | Speed and memory of the vision model | T12 |

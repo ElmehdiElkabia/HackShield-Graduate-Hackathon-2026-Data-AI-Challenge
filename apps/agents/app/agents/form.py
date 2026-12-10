@@ -7,7 +7,7 @@ import re
 from datetime import date
 
 from app.impact import MECHANICAL_TYPES, impact_in
-from app.models import Evidence, Incident
+from app.models import Evidence, Incident, Policy
 from app.places import contradicts_itself, names, places_in
 from app.text import dates_in, plain
 from app.validation import CheckedClaim
@@ -27,7 +27,6 @@ CLAUSE_END = re.compile(r"[,:]|\b(?:and|then|but|et|puis|mais)\b")
 def read_form(checked: CheckedClaim) -> list[Evidence]:
     claim, policy = checked.claim, checked.policy
     incident = claim.incident
-    in_period = policy.effective_from <= incident.date <= policy.effective_to
 
     evidence = [
         Evidence(
@@ -70,28 +69,14 @@ def read_form(checked: CheckedClaim) -> list[Evidence]:
         ))
     evidence += described_facts(incident)
 
-    where = "inside" if in_period else "outside"
+    product = f" ({policy.product})" if policy.product else ""
     evidence += [
-        Evidence(
-            evidence_id="ev-policy-period",
-            source_type="contract",
-            source_ref=f"{policy.policy_id}#period",
-            claim=(
-                f"The policy runs from {policy.effective_from} to {policy.effective_to}; "
-                f"the incident date is {where} this period."
-            ),
-            confidence=1.0,
-            attributes={
-                "effective_from": policy.effective_from.isoformat(),
-                "effective_to": policy.effective_to.isoformat(),
-                "incident_in_period": in_period,
-            },
-        ),
+        policy_period(policy, incident.date),
         Evidence(
             evidence_id="ev-policy-coverage",
             source_type="contract",
             source_ref=f"{policy.policy_id}#coverage",
-            claim=f"The policy ({policy.product}) covers: {', '.join(policy.coverage)}.",
+            claim=f"The policy{product} covers: {', '.join(policy.coverage)}.",
             confidence=1.0,
             attributes={"product": policy.product, "coverage": policy.coverage},
         ),
@@ -105,6 +90,29 @@ def read_form(checked: CheckedClaim) -> list[Evidence]:
         ),
     ]
     return evidence
+
+def policy_period(policy: Policy, day: date) -> Evidence:
+    start, end = policy.effective_from, policy.effective_to
+    if start and end:
+        in_period = start <= day <= end
+        where = "inside" if in_period else "outside"
+        statement = f"The policy runs from {start} to {end}; the incident date is {where} this period."
+    else:
+        in_period = None  # we don't know, which is not the same as "outside"
+        statement = "The policy does not say when it starts and ends."
+
+    return Evidence(
+        evidence_id="ev-policy-period",
+        source_type="contract",
+        source_ref=f"{policy.policy_id}#period",
+        claim=statement,
+        confidence=1.0,
+        attributes={
+            "effective_from": start.isoformat() if start else None,
+            "effective_to": end.isoformat() if end else None,
+            "incident_in_period": in_period,
+        },
+    )
 
 def described_facts(incident: Incident) -> list[Evidence]:
     """What the description says about the impact and the damaged place."""

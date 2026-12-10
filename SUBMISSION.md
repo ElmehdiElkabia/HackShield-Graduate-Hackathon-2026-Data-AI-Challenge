@@ -3,7 +3,7 @@
 ## À remettre
 
 - [x] dépôt lisible avec instructions d'installation : [README](README.md)
-- [x] prototype exécutable sur au moins un dossier complet : `make setup && make model && make up` (application web, moteur réel et modèle de vision), ou `python -m app.cli 1` pour le moteur seul, voir [comment le lancer](README.md#lancer-vericlaim)
+- [x] prototype exécutable sur au moins un dossier complet : `make setup && make model && apps/agents/scripts/get_speech_model.sh && make up` (application web, moteur réel, modèle de vision et modèle vocal), ou `python -m app.cli 1` pour le moteur seul, voir [comment le lancer](README.md#lancer-vericlaim)
 - [x] schéma ou contrat de l'EvidenceStore : [le schéma du kit](contracts/evidence-store.schema.json), vérifié par [models.py](apps/agents/app/models.py)
 - [x] au moins une décision avec citations vérifiables : [example-decision.json](results/example-decision.json)
 - [x] score de fraude et explication des signaux : [le calcul](apps/agents/ARCHITECTURE.md#the-fraud-score), et `python -m app.cli 3`
@@ -11,7 +11,9 @@
 - [x] évaluation avec protocole et chiffres : [metrics.md](results/metrics.md)
 - [x] limites, coût, latence et risques : [les limites](apps/agents/ARCHITECTURE.md#limits), [la vitesse](results/metrics.md#speed)
 - [x] portail de revue et tableau de bord d'évaluation (niveau avancé) : [l'application web](README.md#lapplication-web), pages `/review`, `/fraud` et `/evaluation`. La vérification du moteur FastAPI, les quatre cas officiels et l’essai sur photographie sont documentés dans le [rapport d’intégration et d’évaluation](docs/live-evaluation-report.md).
-- [x] présentation de 5 à 8 minutes : [le texte et la démo](PRESENTATION.md)
+- [x] déclaration vocale : [le contrat](docs/AI_INTEGRATION.md#voice-declaration-post-claimsextract-audio) et [l'agent vocal](apps/agents/README.md#voice)
+- [x] rapport technique en PDF : [le rapport](AXA_HackShield_Team_Osiris_VeriClaim_Report.pdf) (en anglais)
+- [x] présentation de 5 à 8 minutes : [le texte et la démo](PRESENTATION.md), aussi [en anglais](PRESENTATION.en.md)
 - [x] aucune donnée personnelle ni secret dans le dépôt (vérifié sur tout l'historique Git le 10 décembre 2026)
 
 Vérification de la version candidate, commandes de lancement et limites mesurées : [rapport final](docs/release-readiness.md).
@@ -40,6 +42,13 @@ Pas encore fait : l'intégration continue GitHub n'a pas tourné sur cette versi
 
 Limites connues de la version : une nouvelle photo prend de 9 à 17 s sur processeur pour un budget de 14 s (la première après le démarrage peut dépasser, et part alors en revue humaine) ; le moteur garde ses tâches en mémoire et ne donne pas la version du modèle ; une seule instance web et un seul moteur ; l'application n'écoute que sur cette machine. Détails : [le déploiement](docs/DEPLOYMENT.md#known-deployment-limitations).
 
+## Ajouté après cette vérification
+
+- La déclaration vocale : une 10e migration, un modèle vocal à télécharger et l'endpoint `POST /claims/extract-audio`. Essai complet dans l'application : un enregistrement en français devient un dossier couvert, à 1 550 €.
+- Tests : 1 945 pour le moteur et 104 pour l'application web.
+- La connexion se débloque après 60 secondes, au lieu de 15 minutes.
+- Sur un ordinateur sans GPU, une photo peut recevoir 45 s au lieu de 14 s (`LLM_TIMEOUT_S` dans `.env`). Le dossier dépasse alors 15 s.
+
 ## Format de démonstration
 
 Les commandes se lancent dans `apps/agents`, voir [comment le lancer](README.md#lancer-vericlaim).
@@ -60,9 +69,12 @@ Pour tout montrer d'un coup, `python -m eval.demo` présente cinq dossiers en fr
 
 ### Quelle partie est déterministe et quelle partie est probabiliste ?
 
-Une seule partie est probabiliste : le modèle de vision (Qwen3-VL-2B), qui lit les vraies photos. Il remplit un formulaire de 4 champs et ne décide rien.
+Deux modèles sont probabilistes, et aucun ne décide :
 
-Tout le reste est déterministe : la lecture du devis, le contrat, les contradictions, le score de fraude, la décision et la lettre. Les mêmes faits donnent toujours la même décision.
+- le modèle de vision (Qwen3-VL-2B), qui lit les vraies photos. Il remplit un formulaire de 4 champs ;
+- le modèle vocal (Whisper small), qui écrit ce que dit le client. Une personne vérifie avant d'enregistrer le dossier.
+
+Tout le reste est déterministe : la lecture des champs dans le texte, la lecture du devis, le contrat, les contradictions, le score de fraude, la décision et la lettre. Les mêmes faits donnent toujours la même décision.
 
 ### Comment empêchez-vous l'arbitre d'utiliser une pièce brute ?
 
@@ -99,6 +111,7 @@ Mesuré, dans [metrics.md](results/metrics.md) :
 Pas encore mesuré :
 
 - de vrais dossiers, ou des dossiers écrits par quelqu'un d'autre que nous ;
+- de vrais clients au téléphone : la voix n'a été testée qu'avec des voix d'ordinateur ;
 - une photo qui ne montre pas la voiture du client ;
 - le même dossier envoyé deux fois ;
 - les poids du score de fraude, que nous avons choisis nous-mêmes.

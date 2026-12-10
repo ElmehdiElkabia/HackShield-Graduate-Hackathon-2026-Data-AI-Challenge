@@ -4,7 +4,7 @@ This file is the contract between the **web app** (`apps/web`, Next.js) and the 
 
 **Contract version:** 1.0 (2026-12-09)
 
-**What's built today:** only `GET /health`. Everything else in this file is the agreed design. The agents side ships a **mock** first, which returns the exact JSON shown here, so the web side can build the UI before the real pipeline is ready.
+**What's built today (10 December 2026):** everything in this file, plus `POST /claims/extract-audio` for a spoken claim, described in [AI_INTEGRATION.md](../docs/AI_INTEGRATION.md#voice-declaration-post-claimsextract-audio). The web app also has a **mock** mode, to work without the engine.
 
 ---
 
@@ -468,11 +468,13 @@ So in the UI you can safely make each evidence ID clickable: find it in `evidenc
 
 | Situation | Time per claim |
 |---|---|
-| Normal claim with new photos | Usually under **10 s** |
+| Claim without a real photo | Under **0.1 s** |
+| Claim with new photos, on a GPU | 3 to 13 s |
+| Each new photo, on a CPU (Docker) | 9 to 28 s |
 | Photos the engine has already seen (cached) | Under **1 s** |
-| Worst case (the vision model is slow and gets cut off) | **15 s at most**, a hard limit |
+| Worst case (the vision model is slow and gets cut off) | **15 s** by default |
 
-If the vision model is too slow, the engine stops it and the rules answer alone, so you always get a full result within 15 s.
+If the vision model is too slow, the engine stops it and the rules answer alone, so you always get a full result. The limit is `LLM_TIMEOUT_S`, 14 s by default. A computer without a GPU needs more: with 45 s, also set `AI_ENGINE_POLL_TIMEOUT_MS=60000` for the web app.
 
 How you can read the latency:
 
@@ -480,7 +482,7 @@ How you can read the latency:
 - `progress.steps[].ms` while the job runs
 - The timestamps: queue time is `started_at − created_at`, total time is `finished_at − created_at`
 
-On the web side: poll every 500 ms, and stop after **20 s** with a "Taking too long, try again" message.
+On the web side: poll every 500 ms, and stop after **20 s** (`AI_ENGINE_POLL_TIMEOUT_MS`) with a "Taking too long, try again" message.
 
 ---
 
@@ -506,6 +508,7 @@ Every error uses the same shape:
 | Blurry photo, unreadable quote, missing piece | `GET` job | `200` | `status: "done"`, `route: "human_review"`, and the reason in `result.errors` |
 | Bug in the engine during the job | `GET` job | `200` | `status: "failed"` and `error: { "code": "internal_error", ... }` |
 | Unknown or expired `job_id` | `GET` job | `404` | The error shape with `code: "job_not_found"` |
+| 20 claims are already waiting | `POST /claims` | `503` | The error shape with `code: "internal_error"`. Send the claim again later |
 | Engine off or not answering | your server route | `503` | Your route returns `{"status":"unavailable"}` |
 
 A blurry photo is not a failure: the claim still gets a safe answer (a human checks it). In `result.errors` it looks like this:
@@ -522,8 +525,9 @@ All error codes:
 | `low_quality` | A photo or document is too poor to read |
 | `extraction_failed` | A file could not be read at all |
 | `citation_invalid` | A statement cited evidence that does not exist |
-| `internal_error` | A bug in the engine |
+| `internal_error` | A bug in the engine, a model that is off or too slow, or too many claims waiting |
 | `job_not_found` | The job ID is unknown or expired |
+| `payload_too_large`, `no_speech`, `audio_too_long`, `unsupported_audio` | A recording can't be used (`POST /claims/extract-audio` only) |
 
 Jobs are kept **in memory for 1 hour**. If the engine restarts, old job IDs give `404`: send the claim again.
 

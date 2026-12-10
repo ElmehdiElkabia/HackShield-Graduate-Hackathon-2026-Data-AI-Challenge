@@ -37,7 +37,27 @@ flowchart TD
 | Citation check | The decision and the store | Stops a decision with a fake proof, and takes it out of the answer | [citations.py](app/citations.py) |
 | Letter | The decision and the store | A draft letter for the customer | [letter.py](app/letter.py) |
 
+A customer can also speak instead of filling in the form. This happens before these steps, see [A spoken claim](#a-spoken-claim).
+
 The steps always run in this order, and [pipeline.py](app/pipeline.py) is plain code: no model chooses what to run.
+
+## A spoken claim
+
+```mermaid
+flowchart LR
+    recording[Recording] --> whisper[Whisper small]
+    whisper --> text[Text]
+    text --> voice[Voice agent]
+    voice --> person[A person checks the form]
+    person --> claim[Claim form]
+```
+
+| Part | What it does | Code |
+|---|---|---|
+| Whisper small | Turns up to 2 minutes of speech into text, on this computer | [speech.py](app/speech.py) |
+| Voice agent | Finds six fields in the text with rules, in French or English: policy number, date, type, description, amount, who reports | [voice.py](app/agents/voice.py) |
+
+The voice agent invents nothing: what was not said, or not clearly, stays empty, and a warning says why. The policy must exist. Nothing is saved until a person has checked the form, and then the claim follows the same steps as any other. The recording is not evidence, so the arbiter never sees it.
 
 ## The evidence store
 
@@ -145,6 +165,7 @@ From 0.30 the risk is medium, from 0.50 it is high. Sure facts that contradict e
 | The model reads, rules decide | The same facts always give the same decision, and we can explain it. Text hidden in a file can't approve a claim |
 | A small model on our computer (Qwen3-VL-2B) | Photos stay private, there are no API fees, and it fits in 8 GB of memory |
 | The model only fills in a form with 4 fields | We can check its answer, and it can't write anything else |
+| A small speech model (Whisper small), and rules to read its text | The recording stays private, and the model can't fill in a field by itself |
 | The quote is read with rules, not with the model | An amount must be exact, and rules take a few milliseconds |
 | Keyword search (BM25) in the contract, no vector database | The contract has 5 clauses. The search only ranks them, and rules pick the one that decides |
 | Fraud weights set by hand | The kit has no labelled fraud data to learn from |
@@ -160,6 +181,8 @@ From 0.30 the risk is medium, from 0.50 it is high. Sure facts that contradict e
 | `extraction_failed` | A file is broken or has no useful text | A person looks at the claim |
 | `low_quality` | A photo is too dark, too blurry, too big (more than 50 megapixels) or doesn't show a car, or a drawing can't be read | A person looks, and the letter asks for a better photo |
 | `internal_error` | The vision model is off or too slow | A person looks at the claim |
+| `no_speech`, `audio_too_long`, `unsupported_audio` | A recording has no words, lasts more than 2 minutes or can't be read | The API answers 422 and says what to fix |
+| `internal_error` | The speech model is not installed, or is busy for more than 30 s | The API answers 503, and the form can be filled in by hand |
 | `internal_error` | 20 claims are already waiting | The API answers 503 and asks to try again in a few minutes |
 | `citation_invalid` | The decision cites a fact that doesn't exist | The fake proof is removed, a person looks, and nothing is paid |
 | `job_not_found` | The job is unknown or older than 1 hour | The API answers 404 |
@@ -192,4 +215,5 @@ If our own code crashes, the job ends as `failed` and the customer can send the 
 - The API has no login, so it must stay on this computer (`127.0.0.1`).
 - The letters are in English only.
 - A scanned quote has no text we can read, so it goes to a person.
-- We don't read audio.
+- Voice was only tested with computer voices. It reads the fields in French and English; in Arabic you only get the text. A date without its year stays empty.
+- A computer without a GPU needs 9 to 28 s for each new photo, so the default limit of 14 s can be too short. See [the settings](README.md#vision-model).

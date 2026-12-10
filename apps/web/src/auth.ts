@@ -34,8 +34,8 @@ export class LoginError extends CredentialsSignin {
 // Survive dev-server module reloads; see AttemptLimiter for the single-instance limitation.
 const g = globalThis as typeof globalThis & { vcLimiters?: { account: AttemptLimiter; client: AttemptLimiter } };
 const limiters = (g.vcLimiters ??= {
-  account: new AttemptLimiter(5, 15 * 60_000),
-  client: new AttemptLimiter(30, 15 * 60_000),
+  account: new AttemptLimiter(5, 60_000),
+  client: new AttemptLimiter(30, 60_000),
 });
 
 /** The right-most X-Forwarded-For entry is the one written by the nearest proxy (the Next server). */

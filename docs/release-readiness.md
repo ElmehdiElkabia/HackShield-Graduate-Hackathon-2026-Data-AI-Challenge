@@ -91,7 +91,7 @@ It made no inference request. It did not open the live application in a browser:
 | Hosted CI | Dispatched the existing VeriClaim web CI for the published integration branch. Both the web and image jobs finished successfully for the exact candidate SHA. The subsequent local documentation edits are outside that run |
 | Code changes | No new critical or high-priority application defect reproduced. The jury checklist's two stale counts were corrected against the actual stress suite and benchmark export |
 
-Local commands included `npm ci`, `npx prisma validate`, `npx prisma generate`, `npx prisma migrate deploy`, `npx prisma migrate status`, `npx prisma db seed`, `npm run seed:dev-users`, `npm run lint`, `npm test`, `npx next typegen`, `npx tsc --noEmit`, `npm run build`, `bash scripts/ops/http-regression.sh`, `bash scripts/ops/container-smoke.sh` and, from apps/agents, `.venv/bin/python -m pytest -o addopts='' -q`. The full HTTP suites and seed commands used isolated test settings. [Reproduction environment](DEPLOYMENT.md#development-and-ci)
+Local commands included `npm ci`, `npx prisma validate`, `npx prisma generate`, `npx prisma migrate deploy`, `npx prisma migrate status`, `npx prisma db seed`, `npm run seed:dev-users`, `npm run lint`, `npm test`, `npx next typegen`, `npx tsc --noEmit`, `npm run build`, `bash scripts/ops/http-regression.sh`, `bash scripts/ops/container-smoke.sh` and, from apps/agents, `.venv/bin/python -m pytest -o addopts='' -q`. The full HTTP suites and seed commands used isolated test settings. [Reproduction environment](DEPLOYMENT.md#testing)
 
 ## Official submission audit
 

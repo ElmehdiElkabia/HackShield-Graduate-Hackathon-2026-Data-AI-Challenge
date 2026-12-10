@@ -7,8 +7,11 @@ import json
 import re
 import shutil
 import tempfile
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
+from threading import Thread
+from time import perf_counter
 from typing import Literal
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
@@ -16,14 +19,22 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app.agents.voice import read_voice
 from app.jobs import JobList
-from app.models import ErrorInfo
-from app.validation import MAX_FILES, InvalidClaim, check_claim, too_many_files
+from app.models import ErrorInfo, VoiceAnswer
+from app.speech import SpeechError, listen, warm_up
+from app.validation import MAX_FILE_BYTES, MAX_FILES, InvalidClaim, check_claim, too_many_files
+
+@asynccontextmanager
+async def start(app: FastAPI):
+    Thread(target=warm_up, daemon=True).start()
+    yield
 
 app = FastAPI(
     title="VeriClaim AI Engine",
     description="Local multimodal insurance intelligence",
     version="0.1.0",
+    lifespan=start,
 )
 jobs = JobList()
 
@@ -83,6 +94,34 @@ def send_claim(claim: str = Form(), files: list[UploadFile] = File(default=[])):
         claim_id=job.claim_id,
         status_url=f"/claims/jobs/{job.job_id}",
         created_at=job.created_at,
+    )
+
+@app.post("/claims/extract-audio", response_model=VoiceAnswer)
+def read_recording(audio: UploadFile = File(), language: Literal["fr", "en", "ar"] | None = Form(default=None)):
+    """Turns a recording into text and finds the claim's fields in it. It saves nothing."""
+    recording = audio.file.read(MAX_FILE_BYTES + 1)
+    if len(recording) > MAX_FILE_BYTES:
+        return error_response(413, [ErrorInfo(code="payload_too_large", message="The recording is bigger than 10 MB.", field="audio")])
+
+    start = perf_counter()
+    try:
+        speech = listen(recording, language)
+    except SpeechError as problem:
+        return error_response(problem.status, [ErrorInfo(code=problem.code, message=problem.message, field="audio")])
+    heard = perf_counter()
+    claim, missing, warnings = read_voice(speech)
+    end = perf_counter()
+    return VoiceAnswer(
+        transcript=speech.text,
+        language=speech.language,
+        extracted_claim=claim,
+        missing_fields=missing,
+        warnings=warnings,
+        timings_ms={
+            "transcription": round((heard - start) * 1000),
+            "extraction": round((end - heard) * 1000),
+            "total": round((end - start) * 1000),
+        },
     )
 
 @app.get("/claims/jobs/{job_id}")

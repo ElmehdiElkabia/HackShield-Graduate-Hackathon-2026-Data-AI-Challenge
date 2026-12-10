@@ -89,7 +89,7 @@ def consistency_signals(store: EvidenceStore) -> list[Signal]:
 def early_claim(store: EvidenceStore) -> Signal | None:
     incident = store.get("ev-form-incident-date")
     period = store.get("ev-policy-period")
-    if incident is None or period is None:
+    if incident is None or period is None or period.attributes["effective_from"] is None:
         return None
 
     started = date.fromisoformat(period.attributes["effective_from"])

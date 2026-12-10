@@ -37,6 +37,7 @@ out/
 *.safetensors
 *.pt
 *.onnx
+apps/agents/models/
 
 # Saved answers of the vision model
 .cache/

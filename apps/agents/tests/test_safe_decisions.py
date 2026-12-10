@@ -325,3 +325,21 @@ def test_kit_case_004_is_still_refused():
     assert answer(result) == "not_covered automatic"
     assert (result["fraud_score"], result["fraud_risk"]) == (0.0, "low")
     assert clauses(result) == {"C-02"}
+
+@pytest.mark.parametrize("files", [
+    ["damage-left-side.svg", "repair-estimate.txt"],
+    ["damage-left-side.svg", "damage-front-bumper.svg", "damage-rear-view.svg", "repair-estimate.txt"],
+    ["damage-front-bumper.svg"],
+    [],
+])
+def test_a_policy_without_dates_is_never_paid(files):
+    result = analyse(1, [SAMPLE_DIR / name for name in files], policy_id="POL-SYN-001")
+
+    assert_a_person_looks(result)
+    assert "The policy has no dates" in result["explanation"]
+
+def test_a_policy_without_dates_still_refuses_a_breakdown():
+    result = analyse(1, policy_id="POL-SYN-001", type="engine_failure", description="The engine stopped on the motorway.")
+
+    assert answer(result) == "not_covered automatic"
+    assert "C-02" in clauses(result)

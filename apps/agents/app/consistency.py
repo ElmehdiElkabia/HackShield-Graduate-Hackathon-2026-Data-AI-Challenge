@@ -326,6 +326,16 @@ def severity_mismatch(store: EvidenceStore) -> Issue | None:
         )
     return None
 
+def missing_policy_dates(store: EvidenceStore) -> Issue | None:
+    if store.get("ev-policy-period") and attribute(store, "ev-policy-period", "incident_in_period") is None:
+        return Issue(
+            code="missing_evidence",
+            message="The policy has no dates, so we cannot tell if it was active on the day of the incident.",
+            evidence_ids=["ev-policy-period"],
+            contradiction=False,
+        )
+    return None
+
 def missing_quote(store: EvidenceStore) -> Issue | None:
     asked = attribute(store, "ev-form-estimated-amount", "amount_eur")
     if asked is not None and store.get("ev-pdf-estimate-amount") is None:
@@ -397,6 +407,7 @@ CHECKS = [
     declared_side_mismatch,
     no_visible_damage,
     severity_mismatch,
+    missing_policy_dates,
     missing_quote,
     incomplete_quote,
     different_quotes,
