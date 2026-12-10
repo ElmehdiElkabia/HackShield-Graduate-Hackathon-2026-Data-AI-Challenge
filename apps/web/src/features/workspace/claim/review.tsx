@@ -41,7 +41,7 @@ function waited(since: string, now: number) {
   return days < 1 ? "Today" : days === 1 ? "1 day" : days + " days";
 }
 
-function Case({ mode, row, r }: { mode: Mode; row: Row; r: ClaimResult }) {
+function Case({ mode, row, r, onReopen }: { mode: Mode; row: Row; r: ClaimResult; onReopen: () => void }) {
   const id = row.claim.claim_id,
     runId = row.runId ?? null;
   const reviewQ = useReviewState(id, runId),
@@ -230,7 +230,7 @@ function Case({ mode, row, r }: { mode: Mode; row: Row; r: ClaimResult }) {
             {state && runId && (
               <>
                 <StartReview claimId={id} runId={runId} type={typeOf(mode)} state={state} />
-                <OutcomePanel claimId={id} runId={runId} type={typeOf(mode)} r={r} state={state} />
+                <OutcomePanel claimId={id} runId={runId} type={typeOf(mode)} r={r} state={state} onReopen={onReopen} />
               </>
             )}
           </section>
@@ -410,7 +410,7 @@ export function ReviewConsole({ mode }: { mode: Mode }) {
           )}
         </aside>
         {current ? (
-          <Case key={current.claim.claim_id + (current.runId ?? "")} mode={mode} row={current} r={current.result!} />
+          <Case key={current.claim.claim_id + (current.runId ?? "")} mode={mode} row={current} r={current.result!} onReopen={() => setPicked(current.claim.claim_id)} />
         ) : (
           <section className="vc-card">
             <EmptyState icon={Inbox} title="Nothing selected">Pick a claim from the queue to review it.</EmptyState>

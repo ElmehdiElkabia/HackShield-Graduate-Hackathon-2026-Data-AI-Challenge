@@ -1029,6 +1029,16 @@
 .vc-evalgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .vc-chart { width: 100%; min-width: 0; }
 .vc-chart .recharts-surface:focus { outline: none; }
+.vc-confusion td.is-diag { background: var(--tint-success); color: var(--success-strong); font-weight: 600; }
+.vc-confusion td.is-off { background: var(--tint-warning); font-weight: 600; }
+.vc-confusion td.is-failed { background: var(--tint-risk); color: var(--risk-strong); font-weight: 600; }
+.vc-confusion caption { caption-side: bottom; text-align: left; padding-top: 6px; }
+.vc-evalform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
+.vc-evalform .vc-field { min-width: 200px; }
+.vc-evalprogress { width: 100%; height: 10px; accent-color: var(--navy); }
+.vc-stresscmp tr.is-changed th, .vc-stresscmp tr.is-changed td { background: var(--tint-accent); }
+.vc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 1100px) { .vc-evalgrid { grid-template-columns: minmax(0, 1fr); } }
 
 /* ───────────── Audit ───────────── */
 .vc-actioncode { font-size: 12px; padding: 2px 6px; border-radius: 6px; background: var(--track); color: var(--navy); }
@@ -1077,7 +1087,7 @@
   .vc-metric:nth-child(n + 4) { border-top: 1px solid var(--border); }
 }
 @media (max-width: 1100px) {
-  .vc-evalgrid { grid-template-columns: 1fr; }
+  .vc-evalgrid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .vc-metrics { grid-template-columns: 1fr 1fr; }

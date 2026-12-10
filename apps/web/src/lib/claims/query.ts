@@ -17,9 +17,15 @@ export const scopeWhere: Record<Scope, Where> = {
   not_covered: { coverageDecision: "NOT_COVERED" },
 };
 
+/**
+ * Business claims only. Evaluation-only claims (benchmark cases and stress tests, Task 12) stay
+ * reachable by URL for inspection but never enter claim lists or dashboard statistics.
+ */
+export const businessClaims: Where = { purpose: "WORKSPACE" };
+
 /** Filters shared by the rows and the tab counts (everything except the scope tab). */
 export function listFilters(actor: Actor, q: ListQuery): Where[] {
-  const and: Where[] = [claimWhere(actor)];
+  const and: Where[] = [claimWhere(actor), businessClaims];
   if (q.archived === "exclude") and.push({ archivedAt: null });
   if (q.archived === "only") and.push({ archivedAt: { not: null } });
   if (q.q)

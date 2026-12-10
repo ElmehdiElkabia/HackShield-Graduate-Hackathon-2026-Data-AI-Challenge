@@ -391,7 +391,7 @@ const actionsFor: Record<ReviewTypeName, Action[]> = {
 };
 
 /** Human decision controls and the AI-versus-human comparison. */
-export function OutcomePanel({ claimId, runId, type, r, state }: { claimId: string; runId: string; type: ReviewTypeName; r: ClaimResult; state: ReviewState }) {
+export function OutcomePanel({ claimId, runId, type, r, state, onReopen }: { claimId: string; runId: string; type: ReviewTypeName; r: ClaimResult; state: ReviewState; onReopen: () => void }) {
   const can = useCan();
   const task = state.tasks.find((t) => t.type === type);
   const [note, setNote] = useState(""),
@@ -431,11 +431,20 @@ export function OutcomePanel({ claimId, runId, type, r, state }: { claimId: stri
           {task.status === "EVIDENCE_REQUESTED" && (
             <Notice>Add the requested files to the claim and run a new analysis. The new run gets its own review; nothing from this run is carried over.</Notice>
           )}
+          <ReviewExports claimId={claimId} runId={runId} type={type} />
+          {task.status === "COMPLETED" && state.latest && can(type === "FRAUD" ? "review:fraud" : "review:human") && <ReopenReview claimId={claimId} runId={runId} task={task} onOpen={onReopen} />}
+          <RevisionHistory task={task} />
         </div>
       ) : !state.latest ? (
         <Notice>Earlier runs are read-only.</Notice>
       ) : (
         <>
+          {task.revision > 0 && (
+            <Notice tone="warning">
+              Reopened review (revision {task.revision}). It does not count as a final decision until it is completed again.
+            </Notice>
+          )}
+          <RevisionHistory task={task} />
           <label className="vc-field">
             <span>Justification (required)</span>
             <textarea rows={4} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you check, and why this outcome?" />
@@ -525,6 +534,7 @@ export function LetterReview({ claimId, runId, r, state }: { claimId: string; ru
   const task = state.tasks.find((t) => t.humanDecision && t.humanDecision !== "UNDETERMINED") ?? state.tasks.at(-1);
   const [text, setText] = useState(task?.letter.text ?? r.letter.text);
   const { run, busy, error } = useSave(claimId, runId);
+  const canApprove = task?.status === "COMPLETED" && !!task.humanDecision && task.humanDecision !== "UNDETERMINED";
   const status = task?.letter.status ?? "NOT_REVIEWED";
   const editable = !!task && state.latest && can(task.type === "FRAUD" ? "review:fraud" : "review:human");
   return (
@@ -549,11 +559,12 @@ export function LetterReview({ claimId, runId, r, state }: { claimId: string; ru
             <button type="button" className="vc-btn vc-btn-outline vc-btn-sm" disabled={busy} onClick={() => void run("/letter", "PUT", { type: task!.type, status: "REQUIRES_REVISION", text, version: task!.version })}>
               Save as needing revision
             </button>
-            <button type="button" className="vc-btn vc-btn-primary vc-btn-sm" disabled={busy} onClick={() => void run("/letter", "PUT", { type: task!.type, status: "REVIEWED", text, version: task!.version })}>
+            <button type="button" className="vc-btn vc-btn-primary vc-btn-sm" disabled={busy || !canApprove} onClick={() => void run("/letter", "PUT", { type: task!.type, status: "REVIEWED", text, version: task!.version })}>
               Approve reviewed letter
             </button>
           </div>
           <small className="vc-muted">Approval requires a final human decision. Letters are never sent from this workspace.</small>
+          <LetterExports claimId={claimId} runId={runId} type={task!.type} />
         </>
       ) : task?.letter.text ? (
         <article className="vc-letter">
@@ -562,6 +573,107 @@ export function LetterReview({ claimId, runId, r, state }: { claimId: string; ru
       ) : (
         <p className="vc-muted vc-small">No human-reviewed version yet. {task ? "" : "Start a review to edit the letter."}</p>
       )}
+      {!editable && task && <LetterExports claimId={claimId} runId={runId} type={task.type} />}
     </div>
+  );
+}
+
+/* ------------------------------------------------------ reopening and exports */
+
+const exportUrl = (claimId: string, runId: string, path: string, q: Record<string, string>) => reviewUrl(claimId, runId) + path + "?" + new URLSearchParams(q);
+
+function LetterExports({ claimId, runId, type }: { claimId: string; runId: string; type: ReviewTypeName }) {
+  return (
+    <p className="vc-chiprow vc-small">
+      <a className="vc-link" href={exportUrl(claimId, runId, "/letter/export", { type, format: "html" })} target="_blank" rel="noopener">
+        Printable letter
+      </a>
+      <a className="vc-link" href={exportUrl(claimId, runId, "/letter/export", { type, format: "txt" })}>
+        Download as text
+      </a>
+      <span className="vc-muted">Synthetic prototype output. Exports are recorded in the audit log; nothing is sent.</span>
+    </p>
+  );
+}
+
+function ReviewExports({ claimId, runId, type }: { claimId: string; runId: string; type: ReviewTypeName }) {
+  return (
+    <p className="vc-chiprow">
+      <a className="vc-link" href={exportUrl(claimId, runId, "/export", { type })}>
+        Export review record (JSON)
+      </a>
+      <a className="vc-link" href={exportUrl(claimId, runId, "/export", { type, format: "html" })} target="_blank" rel="noopener">
+        Printable review record
+      </a>
+    </p>
+  );
+}
+
+/** Reopens a completed review with a justification; the closed state is kept as a revision. */
+function ReopenReview({ claimId, runId, task, onOpen }: { claimId: string; runId: string; task: ReviewTaskView; onOpen: () => void }) {
+  const [open, setOpen] = useState(false),
+    [reason, setReason] = useState("");
+  const { run, busy, error } = useSave(claimId, runId);
+  if (!open)
+    return (
+      <button type="button" className="vc-btn vc-btn-outline vc-btn-sm" onClick={() => { onOpen(); setOpen(true); }}>
+        Reopen review
+      </button>
+    );
+  return (
+    <div className="vc-colstack">
+      <label className="vc-field">
+        <span>Why is this review reopened? (required)</span>
+        <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={4000} />
+      </label>
+      <small className="vc-muted">
+        The current decision, justification, references and reviewed letter are kept in the revision history. The claim returns to its review queue, and a
+        verified letter must be verified again.
+      </small>
+      {error && (
+        <div className="vc-notice is-risk" role="alert">
+          {error}
+        </div>
+      )}
+      <div className="vc-pagehead-actions">
+        <button type="button" className="vc-btn vc-btn-ghost vc-btn-sm" onClick={() => setOpen(false)} disabled={busy}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="vc-btn vc-btn-primary vc-btn-sm"
+          disabled={busy || reason.trim().length < 10}
+          onClick={async () => {
+            if (await run("/reopen", "POST", { type: task.type, justification: reason, version: task.version })) setOpen(false);
+          }}
+        >
+          Reopen
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function RevisionHistory({ task }: { task: ReviewTaskView }) {
+  if (!task.revisions.length) return null;
+  return (
+    <details className="vc-small">
+      <summary>Revision history ({task.revisions.length})</summary>
+      <ol className="vc-timeline">
+        {[...task.revisions].reverse().map((r) => (
+          <li key={r.revision}>
+            <span>
+              <b>{r.humanDecision ? humanDecisionText[r.humanDecision] : taskStatusText[r.status].label}</b> by {r.completedBy ?? "—"}
+              {r.completedAt && <> · {r.completedAt.replace("T", " ").slice(0, 16)}</>}
+              {r.justification && <blockquote className="vc-assess-note">{r.justification}</blockquote>}
+              <span className="vc-muted">
+                Letter: {letterText[r.letterStatus][0]}. Reopened by {r.reopenedBy}: {r.reopenReason}
+              </span>
+            </span>
+            <time dateTime={r.reopenedAt}>{r.reopenedAt.replace("T", " ").slice(0, 16)}</time>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }

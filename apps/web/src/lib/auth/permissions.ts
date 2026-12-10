@@ -21,6 +21,7 @@ export const permissions = [
   "claims:escalate", // send a claim to fraud review
   "review:fraud", // fraud investigation decisions and notes
   "evaluation:read",
+  "evaluation:run", // benchmarks, stress tests, dataset imports and evaluation exports
   "audit:read",
   "users:manage",
   "settings:manage",

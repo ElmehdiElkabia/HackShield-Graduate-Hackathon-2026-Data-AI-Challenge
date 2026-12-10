@@ -5,6 +5,8 @@ import type { DashboardCounts, Rate } from "./query";
 /** API shapes for claim management. Amounts are decimal strings ("1850.00"), never floats. */
 export type ClaimSummary = {
   id: string; // public claim ID, e.g. CLM-2026-000001 or CLM-SYN-001
+  /** "evaluation" and "stress_test" claims exist only for the evaluation laboratory. */
+  purpose: "workspace" | "evaluation" | "stress_test";
   policyId: string;
   incident: { date: string; type: string; description: string | null };
   estimatedAmountEur: string | null;
@@ -142,6 +144,26 @@ export type ReviewTaskView = {
   completedAt: string | null;
   version: number;
   letter: { status: "NOT_REVIEWED" | "REQUIRES_REVISION" | "REVIEWED"; text: string | null; reviewedBy: string | null; reviewedAt: string | null };
+  /** Times this review was reopened; each earlier closed state is kept in `revisions` (oldest first). */
+  revision: number;
+  revisions: ReviewRevisionView[];
+};
+/** A closed review state captured when the review was reopened. */
+export type ReviewRevisionView = {
+  revision: number;
+  status: ReviewTaskView["status"];
+  humanDecision: ReviewTaskView["humanDecision"];
+  justification: string | null;
+  evidenceIds: string[];
+  clauseIds: string[];
+  completedBy: string | null;
+  completedAt: string | null;
+  letterStatus: ReviewTaskView["letter"]["status"];
+  reviewedLetter: string | null;
+  letterReviewedAt: string | null;
+  reopenedBy: string;
+  reopenReason: string;
+  reopenedAt: string;
 };
 export type AssessmentView = {
   id: string;

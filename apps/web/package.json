@@ -12,13 +12,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --conditions=react-server --test --test-isolation=none src/lib/ai/*.test.ts src/lib/auth/*.test.ts src/lib/claims/*.test.ts src/lib/files/*.test.ts src/lib/analysis/*.test.ts",
+    "test": "node --conditions=react-server --test --test-isolation=none src/lib/ai/*.test.ts src/lib/auth/*.test.ts src/lib/claims/*.test.ts src/lib/files/*.test.ts src/lib/analysis/*.test.ts src/lib/evaluation/*.test.ts",
     "test:claims-db": "node tests/claims-db.mjs",
     "test:auth-db": "node tests/auth-db.mjs",
     "test:claim-management-db": "node --test tests/claim-management-db.mjs",
     "test:files-db": "node --test --test-concurrency=1 tests/files-db.mjs",
     "test:analysis-db": "node --test --test-concurrency=1 tests/analysis-db.mjs",
     "test:review-db": "node --test --test-concurrency=1 tests/review-db.mjs",
+    "test:evaluation-db": "node --test --test-concurrency=1 tests/evaluation-db.mjs",
     "seed:dev-users": "node prisma/seed-dev-users.mts"
   },
   "dependencies": {

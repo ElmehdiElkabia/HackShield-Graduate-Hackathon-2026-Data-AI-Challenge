@@ -216,6 +216,13 @@ export function Detail() {
           </>
         }
       />
+      {detail.claim.purpose !== "workspace" && (
+        <Notice tone="warning">
+          <b>Evaluation-only claim.</b> Created by the evaluation laboratory ({detail.claim.purpose === "stress_test" ? "stress test" : "benchmark"}
+          {detail.claim.sourceReference ? <> of dataset case <code>{detail.claim.sourceReference}</code></> : null}). It is excluded from the claims list,
+          queues and dashboard, and is not a customer claim.
+        </Notice>
+      )}
       {view && <ProvenanceNotice view={view} />}
       {view && !view.run.latest && (
         <Notice tone="accent">

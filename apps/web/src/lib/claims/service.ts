@@ -12,7 +12,7 @@ import { safeMetadata } from "@/lib/auth/audit";
 import { ClaimError, forbidden, notFound } from "./errors";
 import { attachSampleFiles } from "@/lib/files/service";
 import { archiveClaimSchema, createClaimSchema, listQuerySchema, updateClaimSchema, type CreateClaim } from "./schema";
-import { dashboardCounts, listFilters, listOrderBy, listWhere, pageWindow, scopeCounts, type Group } from "./query";
+import { businessClaims, dashboardCounts, listFilters, listOrderBy, listWhere, pageWindow, scopeCounts, type Group } from "./query";
 import { canStartAnalysis, isArchivable, isEditable } from "./state";
 import type { AnalysisRunSummary, ClaimDetail, ClaimList, ClaimSummary, DashboardStats, HistoryEntry } from "./types";
 
@@ -29,6 +29,7 @@ const where = (w: Record<string, unknown>) => w as Prisma.ClaimWhereInput;
 const summarySelect = {
   id: true,
   reference: true,
+  purpose: true,
   sourceReference: true,
   intakeMethod: true,
   attachmentReferences: true,
@@ -89,6 +90,7 @@ function originOf(d: CreateClaim) {
 export function toSummary(c: SummaryRecord): ClaimSummary {
   return {
     id: c.reference,
+    purpose: c.purpose.toLowerCase() as ClaimSummary["purpose"],
     policyId: c.policyReference,
     incident: { date: c.incidentDate.toISOString().slice(0, 10), type: c.incidentType, description: c.description || null },
     estimatedAmountEur: money(c.estimatedAmountEur),
@@ -181,7 +183,7 @@ function manifestUrls(reference: string, manifest: unknown) {
 /** Rows for a set of accessible claims with their latest run, in two queries (no N+1). */
 export async function loadRows(actor: Actor, filter: Record<string, unknown>, take: number): Promise<Row[]> {
   const claims = await db().claim.findMany({
-    where: where({ AND: [claimWhere(actor), { archivedAt: null }, filter] }),
+    where: where({ AND: [claimWhere(actor), businessClaims, { archivedAt: null }, filter] }),
     select: summarySelect,
     orderBy: { updatedAt: "desc" },
     take,
@@ -215,7 +217,7 @@ const sameFacts = (c: SummaryRecord, d: CreateClaim) =>
  * Creates a claim owned by the actor. An Idempotency-Key makes repeated submissions return the
  * first claim instead of creating duplicates; reusing a key with different facts is a 409.
  */
-export async function createClaim(actor: Actor, input: unknown, idempotencyKey?: string | null) {
+export async function createClaim(actor: Actor, input: unknown, idempotencyKey?: string | null, opts: { purpose?: "WORKSPACE" | "EVALUATION" | "STRESS_TEST" } = {}) {
   if (!can(actor.role, "claims:create")) throw forbidden();
   const data = createClaimSchema.parse(input);
   if (idempotencyKey != null && !/^[\w-]{8,128}$/.test(idempotencyKey))
@@ -239,6 +241,7 @@ export async function createClaim(actor: Actor, input: unknown, idempotencyKey?:
         data: {
           ...origin,
           reference: await nextReference(tx),
+          purpose: opts.purpose ?? "WORKSPACE",
           policyReference: data.policy_id,
           declaredAt: new Date(),
           incidentDate: new Date(data.incident.date),
@@ -464,10 +467,10 @@ export async function getClaimHistory(actor: Actor, reference: string, limit = 1
 export async function dashboardStats(actor: Actor, days: number | null): Promise<DashboardStats> {
   if (!can(actor.role, "claims:read")) throw forbidden();
   const since = days ? new Date(Date.now() - days * 86_400_000) : null;
-  const active = { AND: [claimWhere(actor), { archivedAt: null }, ...(since ? [{ createdAt: { gte: since } }] : [])] };
+  const active = { AND: [claimWhere(actor), businessClaims, { archivedAt: null }, ...(since ? [{ createdAt: { gte: since } }] : [])] };
   const [groups, archived, latency, recent, attention, activity, liveClaim] = await Promise.all([
     db().claim.groupBy({ by: ["status", "coverageDecision", "reviewRoute", "queue"], where: where(active), _count: { _all: true } }),
-    db().claim.count({ where: where({ AND: [claimWhere(actor), { archivedAt: { not: null } }] }) }),
+    db().claim.count({ where: where({ AND: [claimWhere(actor), businessClaims, { archivedAt: { not: null } }] }) }),
     db().analysisRun.aggregate({
       where: { status: "SUCCEEDED", engineMode: "live", latencyMs: { not: null }, claim: where(active) },
       _avg: { latencyMs: true },

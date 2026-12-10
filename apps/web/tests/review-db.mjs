@@ -303,3 +303,70 @@ test("review data is reported with mock provenance and never as live inference",
   assert.equal(row.engineMode, "mock");
   assert.deepEqual(row.reviewTasks, []); // latest run is the re-analysed one: no review yet
 });
+
+test("a completed review can be reopened with a justification, preserving its closed state", async () => {
+  const c = await analysedClaim("CLM-SYN-002");
+  await admin.json(c.base, "POST", { type: "HUMAN" });
+  const ev = evId(c.r);
+  for (let i = 0; i < c.r.assertions.length; i++) await admin.json(c.base + "/assertions", "POST", { index: i, verdict: "SUPPORTED", evidence_ids: [ev], expected: null });
+  let task = (await state(admin, c.base)).tasks[0];
+  const reopen = (body) => admin.json(c.base + "/reopen", "POST", { type: "HUMAN", version: task.version, ...body });
+  assert.equal((await reopen({ justification: "Reopening an unfinished review." })).status, 409, "only completed reviews");
+  await admin.json(c.base + "/outcome", "POST", { type: "HUMAN", outcome: "CONFIRM_COVERAGE", justification: "All assertions verified against the photo and clause C-03.", evidence_ids: [ev], clause_ids: ["C-03"], version: task.version });
+  task = (await state(admin, c.base)).tasks[0];
+  const letter = "Dear customer, after human review your claim is covered under clause C-03.";
+  assert.equal((await admin.json(c.base + "/letter", "PUT", { type: "HUMAN", status: "REVIEWED", text: letter, version: task.version })).status, 200);
+  task = (await state(admin, c.base)).tasks[0];
+  assert.equal(task.letter.status, "REVIEWED");
+  const before = await snapshot(c.runId);
+
+  // Letter and record export of the completed review.
+  const html = await admin(c.base + "/letter/export?type=HUMAN&format=html");
+  assert.equal(html.status, 200);
+  assert.match(html.headers.get("content-security-policy"), /default-src 'none'/);
+  const body = await html.text();
+  assert.match(body, /Synthetic hackathon prototype output/);
+  assert.match(body, /Verified/);
+  assert.ok(body.includes(c.r.letter.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;")), "original AI draft preserved");
+  const rec = await (await admin(c.base + "/export?type=HUMAN")).json();
+  assert.equal(rec.review.human_decision, "CONFIRM_COVERAGE");
+  assert.doesNotMatch(JSON.stringify(rec), /storageKey|\/home\/|passwordHash|DATABASE_URL/);
+  assert.equal((await admin(c.base + "/export?type=HUMAN&format=html")).status, 200);
+
+  assert.equal((await reopen({ justification: "short" })).status, 422);
+  assert.equal((await reopen({ justification: "Stale version reopening attempt.", version: task.version + 3 })).status, 409);
+  const res = await reopen({ justification: "New repair invoice contradicts the estimate." });
+  assert.equal(res.status, 200, await res.clone().text());
+  const s = await state(admin, c.base);
+  const t = s.tasks[0];
+  assert.equal(t.status, "IN_PROGRESS");
+  assert.equal(t.humanDecision, null);
+  assert.equal(t.revision, 1);
+  assert.equal(t.letter.status, "REQUIRES_REVISION", "letter must be verified again");
+  assert.equal(t.letter.text, letter, "working copy kept");
+  assert.equal(t.revisions.length, 1);
+  assert.equal(t.revisions[0].humanDecision, "CONFIRM_COVERAGE");
+  assert.equal(t.revisions[0].letterStatus, "REVIEWED");
+  assert.equal(t.revisions[0].reviewedLetter, letter);
+  assert.equal(t.revisions[0].reopenReason, "New repair invoice contradicts the estimate.");
+  assert.equal(s.metrics.supported, c.r.assertions.length, "assessments untouched");
+  assert.deepEqual(await claimRow(c.id), { status: "AWAITING_REVIEW", queue: "HUMAN_REVIEW", decisionStatus: "PENDING", coverageDecision: "UNDETERMINED" });
+  assert.deepEqual(await snapshot(c.runId), before, "the AI result is never modified");
+  assert.equal((await audits(c.id, "review.reopened")).length, 1);
+  // Revisions are append-only in the database.
+  await assert.rejects(db.query('UPDATE "ReviewTaskRevision" SET "reopenReason"=$1 WHERE "reviewTaskId"=$2', ["x", t.id]), /append-only/);
+  // A reopened letter export is a draft, not verified.
+  assert.match(await (await admin(c.base + "/letter/export?type=HUMAN&format=txt")).text(), /DRAFT, NOT VERIFIED/);
+  assert.ok((await audits(c.id, "letter.exported")).length >= 2);
+  const exportFormats = (await audits(c.id, "review.exported")).map(event => event.format).sort();
+  assert.deepEqual(exportFormats, ["html", "json"]);
+
+  // Completing again finalizes it; the claim decision is restored by the new completion.
+  const again = await admin.json(c.base + "/outcome", "POST", { type: "HUMAN", outcome: "DECLINE_COVERAGE", justification: "The new invoice shows damage outside clause C-03.", evidence_ids: [ev], clause_ids: ["C-03"], version: t.version });
+  assert.equal(again.status, 200, await again.clone().text());
+  const done = (await state(admin, c.base)).tasks[0];
+  assert.equal(done.status, "COMPLETED");
+  assert.equal(done.humanDecision, "DECLINE_COVERAGE");
+  assert.equal(done.revisions.length, 1);
+  assert.equal((await claimRow(c.id)).decisionStatus, "DECLINED");
+});

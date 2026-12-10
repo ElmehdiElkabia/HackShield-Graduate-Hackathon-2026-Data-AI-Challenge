@@ -4,7 +4,7 @@ import { getPrisma } from "../prisma";
 import { AiError } from "./errors.ts";
 import { getAiClient } from "./index.ts";
 import { ackSchema, parseJob } from "./validation.ts";
-import type { ClaimInput, Job } from "./types.ts";
+import type { AiClient, ClaimInput, Job } from "./types.ts";
 import type { Prisma } from "../../generated/prisma/client";
 import { z } from "zod";
 import { canAnalyseClaim, queueAfterRoute, type Actor } from "../auth/access.ts";
@@ -31,9 +31,10 @@ const manifestSchema = z.array(
  * fileManifest, with their SHA-256). Earlier runs and their results are kept; a run in flight blocks
  * a new one. Re-analysis needs no new upload.
  */
-export async function submit(reference: string, attempt: string, actor: Actor) {
+export async function submit(reference: string, attempt: string, actor: Actor, opts: { client?: AiClient } = {}) {
   const db = getPrisma(),
-    client = getAiClient(),
+    // `client` is for the evaluation laboratory's simulated outage only; requests always use the configured engine.
+    client = opts.client ?? getAiClient(),
     mode = process.env.AI_ENGINE_MODE!;
   const record = await db.claim.findUnique({ where: { reference } });
   // A claim the user cannot access is reported as missing, never appended to.

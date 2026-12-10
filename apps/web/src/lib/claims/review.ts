@@ -9,7 +9,8 @@ import { jobSchema } from "@/lib/ai/validation";
 import type { ClaimResult } from "@/lib/ai/types";
 import { checkAnnotationBody, checkAssessment, checkLetter, checkOutcome, checkTarget, humanDecisionOf, isOverride, semanticMetrics, type Outcome } from "@/lib/analysis/semantic";
 import { ClaimError, forbidden, notFound } from "./errors";
-import type { AnnotationView, AssessmentView, ReviewState, ReviewTaskView, ReviewTypeName } from "./types";
+import { provenanceOf } from "./runs";
+import type { AnnotationView, AssessmentView, ReviewRevisionView, ReviewState, ReviewTaskView, ReviewTypeName } from "./types";
 
 const db = () => getPrisma();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -55,9 +56,14 @@ const lock = (tx: Prisma.TransactionClient, runId: string) => tx.$executeRaw`SEL
 const audit = (tx: Prisma.TransactionClient, actor: Actor, claimId: string, action: string, metadata: Record<string, unknown>) =>
   tx.auditLog.create({ data: { claimId, actorId: actor.id, action, metadata: { outcome: "success", ...metadata } as Prisma.InputJsonValue } });
 
-const taskInclude = { startedBy: { select: { name: true } }, completedBy: { select: { name: true } }, letterReviewedBy: { select: { name: true } } } as const;
+const taskInclude = {
+  startedBy: { select: { name: true } },
+  completedBy: { select: { name: true } },
+  letterReviewedBy: { select: { name: true } },
+  revisions: { orderBy: { revision: "asc" }, include: { reopenedBy: { select: { name: true } } } },
+} as const;
 type TaskRecord = Prisma.ReviewTaskGetPayload<{ include: typeof taskInclude }>;
-function taskView(t: TaskRecord): ReviewTaskView {
+function taskView(t: TaskRecord, names: Map<string, string> = new Map()): ReviewTaskView {
   return {
     id: t.id,
     type: t.type,
@@ -74,7 +80,34 @@ function taskView(t: TaskRecord): ReviewTaskView {
     completedAt: t.completedAt?.toISOString() ?? null,
     version: t.version,
     letter: { status: t.letterStatus, text: t.reviewedLetter, reviewedBy: t.letterReviewedBy?.name ?? null, reviewedAt: t.letterReviewedAt?.toISOString() ?? null },
+    revision: t.revision,
+    revisions: t.revisions.map(
+      (r): ReviewRevisionView => ({
+        revision: r.revision,
+        status: r.status,
+        humanDecision: r.humanDecision,
+        justification: r.justification,
+        evidenceIds: r.evidenceIds,
+        clauseIds: r.clauseIds,
+        completedBy: r.completedById ? (names.get(r.completedById) ?? null) : null,
+        completedAt: r.completedAt?.toISOString() ?? null,
+        letterStatus: r.letterStatus,
+        reviewedLetter: r.reviewedLetter,
+        letterReviewedAt: r.letterReviewedAt?.toISOString() ?? null,
+        reopenedBy: r.reopenedBy.name,
+        reopenReason: r.reopenReason,
+        reopenedAt: r.createdAt.toISOString(),
+      }),
+    ),
   };
+}
+
+/** Names of the users who completed earlier revisions (revisions store IDs only). */
+async function revisionNames(tasks: TaskRecord[]) {
+  const ids = [...new Set(tasks.flatMap((t) => t.revisions.flatMap((r) => (r.completedById ? [r.completedById] : []))))];
+  if (!ids.length) return new Map<string, string>();
+  const users = await db().user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
+  return new Map(users.map((u) => [u.id, u.name]));
 }
 
 export async function getReviewState(actor: Actor, reference: string, runId: string): Promise<ReviewState> {
@@ -103,7 +136,8 @@ export async function getReviewState(actor: Actor, reference: string, runId: str
   const seen = new Set<number>();
   const current = valid.filter((a) => !seen.has(a.assertionIndex) && !!seen.add(a.assertionIndex));
   const latestIds = new Set(current.map((a) => a.id));
-  const views = tasks.map(taskView);
+  const names = await revisionNames(tasks);
+  const views = tasks.map((t) => taskView(t, names));
   return {
     runId: c.run.id,
     latest: c.latest,
@@ -388,4 +422,220 @@ export async function recordLegacyDecision(actor: Actor, reference: string, inpu
   const { task } = await startReview(actor, reference, run.id, { type });
   const outcome = ({ APPROVE: "CONFIRM_COVERAGE", DECLINE: "DECLINE_COVERAGE", REQUEST_INFORMATION: "REQUEST_EVIDENCE", ESCALATE: "ESCALATE" } as const)[body.decision];
   return recordOutcome(actor, reference, run.id, { type, outcome, justification: body.rationale, version: task.version });
+}
+
+/* ------------------------------------------------------------------ reopening */
+
+const reopenSchema = z.object({ type: z.enum(["HUMAN", "FRAUD"]), justification: z.string().max(4000), version: z.number().int().min(0) });
+
+/**
+ * Reopens a completed review. The closed state (decision, justification, references, reviewed letter,
+ * reviewer and timestamps) is first copied into an append-only revision; the task then returns to
+ * IN_PROGRESS without a decision, so it no longer counts as a finalized decision until completed
+ * again. A letter that had been verified must be verified again. The AI analysis, assertion
+ * assessments and annotations are never modified.
+ */
+export async function reopenReview(actor: Actor, reference: string, runId: string, input: unknown) {
+  const body = reopenSchema.parse(input);
+  if (!can(actor.role, typePermission(body.type))) throw forbidden();
+  const reason = body.justification.trim();
+  if (reason.length < 10) throw invalid(["Explain why the review is reopened (at least 10 characters)."], "justification");
+  return db().$transaction(async (tx) => {
+    const c = await context(actor, reference, runId, tx);
+    writable(c);
+    await lock(tx, c.run.id);
+    const task = await tx.reviewTask.findUnique({ where: { analysisRunId_type: { analysisRunId: c.run.id, type: body.type } } });
+    if (!task) throw state("There is no review to reopen.");
+    if (task.status !== "COMPLETED") throw state("Only a completed review can be reopened.");
+    if (task.version !== body.version) throw conflict();
+    const revision = task.revision + 1;
+    await tx.reviewTaskRevision.create({
+      data: {
+        reviewTaskId: task.id,
+        revision,
+        status: task.status,
+        humanDecision: task.humanDecision,
+        justification: task.justification,
+        evidenceIds: task.evidenceIds,
+        clauseIds: task.clauseIds,
+        completedById: task.completedById,
+        completedAt: task.completedAt,
+        letterStatus: task.letterStatus,
+        reviewedLetter: task.reviewedLetter,
+        letterReviewedById: task.letterReviewedById,
+        letterReviewedAt: task.letterReviewedAt,
+        reopenedById: actor.id,
+        reopenReason: reason,
+      },
+    });
+    await tx.reviewTask.update({
+      where: { id: task.id },
+      data: {
+        status: "IN_PROGRESS",
+        humanDecision: null,
+        justification: null,
+        evidenceIds: [],
+        clauseIds: [],
+        completedAt: null,
+        completedById: null,
+        revision,
+        version: { increment: 1 },
+        // The reviewed letter text stays as a working copy but is no longer verified.
+        ...(task.letterStatus === "REVIEWED" ? { letterStatus: "REQUIRES_REVISION" as const } : {}),
+      },
+    });
+    await tx.claim.update({
+      where: { id: c.claim.id },
+      data: { status: "AWAITING_REVIEW", queue: queueOf(body.type), decisionStatus: "PENDING", version: { increment: 1 } },
+    });
+    await audit(tx, actor, c.claim.id, "review.reopened", {
+      analysis_run_id: c.run.id,
+      review_task_id: task.id,
+      review_type: body.type,
+      revision,
+      previous_decision: task.humanDecision,
+      letter_needs_reverification: task.letterStatus === "REVIEWED",
+      reason: reason.slice(0, 500),
+    });
+    return { taskId: task.id, revision, version: task.version + 1 };
+  });
+}
+
+/* --------------------------------------------------------------------- exports */
+
+const PROTOTYPE_NOTICE = "Synthetic hackathon prototype output (VeriClaim, AXA HackShield). Not a real insurance decision and never sent to a customer.";
+
+async function exportContext(actor: Actor, reference: string, runId: string, type: ReviewTypeName) {
+  const c = await context(actor, reference, runId);
+  if (!c.result) throw state("This analysis run has no valid result.");
+  const claim = await db().claim.findUniqueOrThrow({ where: { id: c.claim.id }, select: { policyReference: true, purpose: true } });
+  const state_ = await getReviewState(actor, reference, runId);
+  const task = state_.tasks.find((t) => t.type === type);
+  if (!task) throw new ClaimError(404, "review_not_found", "This run has no review of that type.");
+  return { c, r: c.result, claim, state: state_, task, provenance: provenanceOf(c.run.engineMode) };
+}
+
+/** Machine-readable review record: AI result summary, human decision, assessments, annotations and history. No storage keys or paths. */
+export async function reviewRecord(actor: Actor, reference: string, runId: string, type: ReviewTypeName, format: "json" | "html" = "json") {
+  if (!can(actor.role, "evaluation:run") && !can(actor.role, typePermission(type))) throw forbidden();
+  const x = await exportContext(actor, reference, runId, type);
+  const annotationIds = x.state.annotations.map((a) => a.id);
+  const [revisions, auditTrail] = await Promise.all([
+    db().evidenceAnnotationRevision.findMany({ where: { annotationId: { in: annotationIds } }, orderBy: [{ annotationId: "asc" }, { version: "asc" }] }),
+    db().auditLog.findMany({
+      where: { claimId: x.c.claim.id, action: { startsWith: "review." } },
+      orderBy: { createdAt: "asc" },
+      select: { action: true, createdAt: true, actor: { select: { name: true } }, metadata: true },
+    }),
+  ]);
+  await db().auditLog.create({ data: { claimId: x.c.claim.id, actorId: actor.id, action: "review.exported", metadata: { analysis_run_id: runId, review_task_id: x.task.id, format, outcome: "success" } } });
+  return {
+    format: "vericlaim-review-record/1",
+    notice: PROTOTYPE_NOTICE,
+    generated_at: new Date().toISOString(),
+    claim_id: x.c.claim.reference,
+    claim_purpose: x.claim.purpose.toLowerCase(),
+    policy_id: x.claim.policyReference,
+    analysis_run_id: x.c.run.id,
+    analysis_provenance: x.provenance,
+    ai: {
+      decision: x.r.decision,
+      route: x.r.route,
+      fraud_score: x.r.fraud_score,
+      fraud_risk: x.r.fraud_risk,
+      fraud_signals: x.r.fraud_signals,
+      confidence: x.r.confidence,
+      citations: x.r.citations,
+      assertions: x.r.assertions,
+      produced_by: x.r.produced_by,
+    },
+    review: {
+      type: x.task.type,
+      status: x.task.status,
+      human_decision: x.task.humanDecision,
+      overrides_ai: x.task.override,
+      justification: x.task.justification,
+      evidence_ids: x.task.evidenceIds,
+      clause_ids: x.task.clauseIds,
+      started_by: x.task.startedBy,
+      completed_by: x.task.completedBy,
+      started_at: x.task.createdAt,
+      completed_at: x.task.completedAt,
+      revision: x.task.revision,
+      letter: { status: x.task.letter.status, reviewed_by: x.task.letter.reviewedBy, reviewed_at: x.task.letter.reviewedAt },
+    },
+    revision_history: x.task.revisions,
+    assertion_assessments: { current: x.state.assessments, earlier: x.state.history, metrics: x.state.metrics },
+    evidence_annotations: x.state.annotations.map((a) => ({
+      ...a,
+      earlier_versions: revisions.filter((r) => r.annotationId === a.id).map((r) => ({ version: r.version, category: r.category, body: r.body, saved_at: r.createdAt.toISOString() })),
+    })),
+    review_events: auditTrail.map((l) => ({ action: l.action, at: l.createdAt.toISOString(), by: l.actor?.name ?? "System" })),
+  };
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
+const humanLabel: Record<string, string> = { CONFIRM_COVERAGE: "Coverage confirmed", DECLINE_COVERAGE: "Coverage declined", UNDETERMINED: "Undetermined" };
+
+/** Printable reviewed decision letter (HTML, escaped) or plain text. The original AI draft is appended, never replaced. */
+export async function letterExport(actor: Actor, reference: string, runId: string, type: ReviewTypeName, format: "html" | "txt") {
+  if (!can(actor.role, typePermission(type))) throw forbidden();
+  const x = await exportContext(actor, reference, runId, type);
+  const verified = x.task.letter.status === "REVIEWED" && x.task.status === "COMPLETED";
+  const clauseText = (id: string) => x.r.evidence_store.evidences.find((e) => e.source_type === "contract" && (e.attributes as { clause_id?: string } | undefined)?.clause_id === id)?.claim ?? null;
+  const clauses = [...new Set(x.task.clauseIds.length ? x.task.clauseIds : x.r.assertions.flatMap((a) => a.clause_ids))];
+  const fields: [string, string][] = [
+    ["Claim reference", x.c.claim.reference],
+    ["Policy reference", x.claim.policyReference],
+    ["Human-reviewed decision", x.task.humanDecision ? humanLabel[x.task.humanDecision] : "No final human decision yet"],
+    ["AI decision", x.r.decision],
+    ["Review completed", x.task.completedAt ?? "Not completed"],
+    ["Letter status", verified ? "Verified by a reviewer" : "Draft: requires verification"],
+    ["Analysis provenance", x.provenance],
+  ];
+  const letter = x.task.letter.text ?? null;
+  await db().auditLog.create({ data: { claimId: x.c.claim.id, actorId: actor.id, action: "letter.exported", metadata: { analysis_run_id: runId, review_task_id: x.task.id, format, verified, outcome: "success" } } });
+  if (format === "txt") {
+    const lines = [
+      PROTOTYPE_NOTICE,
+      "",
+      ...fields.map(([k, v]) => `${k}: ${v}`),
+      "",
+      "Applicable clauses:",
+      ...clauses.map((c) => `- ${c}${clauseText(c) ? ": " + clauseText(c) : ""}`),
+      "",
+      verified ? "REVIEWED LETTER" : "LETTER (DRAFT, NOT VERIFIED)",
+      letter ?? "(No reviewed letter has been saved.)",
+      "",
+      "ORIGINAL AI-GENERATED DRAFT (unchanged)",
+      x.r.letter.text,
+    ];
+    return { body: lines.join("\n") + "\n", type: "text/plain; charset=utf-8", name: `letter-${x.c.claim.reference}.txt` };
+  }
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Decision letter ${esc(x.c.claim.reference)}</title>
+<style>body{font:15px/1.55 system-ui,sans-serif;color:#0f172a;max-width:760px;margin:32px auto;padding:0 24px}h1{font-size:22px;margin:0 0 4px}
+.notice{border:1px solid #f59e0b;background:#fffbeb;padding:10px 14px;border-radius:8px;font-size:13px}.status{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;background:${verified ? "#dcfce7;color:#166534" : "#fef3c7;color:#92400e"}}
+dl{display:grid;grid-template-columns:200px 1fr;gap:6px 16px;margin:20px 0}dt{color:#64748b}dd{margin:0}pre{white-space:pre-wrap;font:inherit;border:1px solid #e2e8f0;border-radius:8px;padding:14px}
+h2{font-size:16px;margin:28px 0 8px}.draft{color:#475569}@media print{.notice{break-inside:avoid}}</style></head><body>
+<p class="notice"><strong>${esc(PROTOTYPE_NOTICE)}</strong></p>
+<h1>Claim decision letter</h1><span class="status">${verified ? "Verified" : "Draft: requires verification"}</span>
+<dl>${fields.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+<h2>Applicable contract clauses</h2><ul>${clauses.map((c) => `<li><strong>${esc(c)}</strong>${clauseText(c) ? " — " + esc(clauseText(c)!) : ""}</li>`).join("") || "<li>None cited.</li>"}</ul>
+<h2>${verified ? "Reviewed letter" : "Letter (draft, not verified)"}</h2><pre>${esc(letter ?? "No reviewed letter has been saved.")}</pre>
+<h2 class="draft">Original AI-generated draft (unchanged)</h2><pre class="draft">${esc(x.r.letter.text)}</pre>
+</body></html>`;
+  return { body: html, type: "text/html; charset=utf-8", name: `letter-${x.c.claim.reference}.html` };
+}
+
+/** Printable version of the review record (HTML, escaped). */
+export function reviewRecordHtml(rec: Awaited<ReturnType<typeof reviewRecord>>) {
+  const row = (k: string, v: unknown) => `<tr><th>${esc(k)}</th><td>${esc(v == null ? "—" : Array.isArray(v) ? v.join(", ") : String(v))}</td></tr>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Review record ${esc(rec.claim_id)}</title>
+<style>body{font:14px/1.5 system-ui,sans-serif;color:#0f172a;max-width:900px;margin:28px auto;padding:0 24px}table{border-collapse:collapse;width:100%;margin:8px 0 20px}th,td{border:1px solid #e2e8f0;padding:6px 10px;text-align:left;vertical-align:top}th{width:220px;background:#f8fafc;font-weight:600}.notice{border:1px solid #f59e0b;background:#fffbeb;padding:10px 14px;border-radius:8px}h2{font-size:16px;margin-top:24px}</style></head><body>
+<p class="notice"><strong>${esc(rec.notice)}</strong></p><h1>Review record ${esc(rec.claim_id)}</h1>
+<table>${row("Policy", rec.policy_id)}${row("Analysis run", rec.analysis_run_id)}${row("Analysis provenance", rec.analysis_provenance)}${row("AI decision", rec.ai.decision)}${row("AI route", rec.ai.route)}${row("Fraud score", rec.ai.fraud_score)}${row("Human decision", rec.review.human_decision)}${row("Overrides AI", rec.review.overrides_ai)}${row("Review status", rec.review.status)}${row("Justification", rec.review.justification)}${row("Evidence relied on", rec.review.evidence_ids)}${row("Clauses relied on", rec.review.clause_ids)}${row("Started by", rec.review.started_by)}${row("Completed by", rec.review.completed_by)}${row("Completed at", rec.review.completed_at)}${row("Revision", rec.review.revision)}</table>
+<h2>Assertion assessments</h2><table>${rec.assertion_assessments.current.map((a) => row(`Assertion ${a.index + 1}`, `${a.verdict} by ${a.reviewer} (${a.date})${a.justification ? ": " + a.justification : ""}`)).join("") || row("Assessments", "None recorded")}</table>
+<h2>Evidence annotations</h2><table>${rec.evidence_annotations.map((a) => row(`${a.target} (${a.category})`, `${a.body} — ${a.author}, ${a.createdAt}`)).join("") || row("Annotations", "None")}</table>
+<h2>Revision history</h2><table>${rec.revision_history.map((r) => row(`Revision ${r.revision}`, `${r.humanDecision ?? "no decision"} by ${r.completedBy ?? "—"} (${r.completedAt ?? "—"}); reopened by ${r.reopenedBy} on ${r.reopenedAt}: ${r.reopenReason}`)).join("") || row("Revisions", "Never reopened")}</table>
+<h2>Review events</h2><table>${rec.review_events.map((e) => row(e.action, `${e.by}, ${e.at}`)).join("")}</table></body></html>`;
 }

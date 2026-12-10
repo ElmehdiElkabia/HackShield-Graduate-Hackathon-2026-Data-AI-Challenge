@@ -1,4 +1,5 @@
 import "server-only";
+import { BUNDLED_ATTACHMENTS } from "@/lib/evaluation/dataset";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -274,6 +275,15 @@ const SAMPLE_DIR = path.join(/* turbopackIgnore: true */ process.cwd(), "public"
  * into private storage, through the same validation as uploads. Names come from the allowlist above,
  * never from the request; names the analyst removed are simply not copied (missing evidence stays visible).
  */
+/**
+ * Bytes of one bundled synthetic sample file, for evaluation datasets. Only allow-listed names are
+ * read, from the bundled sample directory; dataset entries never carry paths.
+ */
+export async function bundledSampleFile(name: string) {
+  if (!(BUNDLED_ATTACHMENTS as readonly string[]).includes(name)) throw new ClaimError(422, "invalid_input", "Unknown bundled sample file.");
+  return new Uint8Array(await readFile(path.join(/* turbopackIgnore: true */ SAMPLE_DIR, path.basename(name))));
+}
+
 export async function attachSampleFiles(actor: Actor, reference: string, sampleId: string, declared: string[]) {
   const allowed = SAMPLE_FILES.get(sampleId);
   if (!allowed) throw new ClaimError(422, "invalid_input", "Unknown sample dossier.", "intake.source_id");

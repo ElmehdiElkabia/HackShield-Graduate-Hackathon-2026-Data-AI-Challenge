@@ -172,6 +172,10 @@ model User {
   assertionReviews     AssertionReview[]    @relation("AssertionReviewer")
   annotations          EvidenceAnnotation[] @relation("AnnotationAuthor")
   editedAnnotations    EvidenceAnnotation[] @relation("AnnotationEditor")
+  reopenedReviews      ReviewTaskRevision[] @relation("ReviewReopener")
+  importedDatasets     EvaluationDataset[]  @relation("DatasetImporter")
+  benchmarkRuns        BenchmarkRun[]       @relation("BenchmarkStarter")
+  stressTests          StressTestRun[]      @relation("StressStarter")
 }
 
 enum PolicySource {
@@ -201,6 +205,9 @@ model Claim {
   id                   String               @id @default(uuid()) @db.Uuid
   reference            String               @unique
   domain               String               @default("auto")
+  /// Business claim, or an evaluation-only claim created by the benchmark runner or stress laboratory.
+  /// Evaluation-only claims are excluded from claim lists and dashboard statistics.
+  purpose              ClaimPurpose         @default(WORKSPACE)
   policyReference      String
   policy               Policy               @relation(fields: [policyReference], references: [id], onDelete: Restrict)
   intakeMethod         IntakeMethod?
@@ -259,6 +266,7 @@ model Claim {
   @@index([incidentDate])
   @@index([policyReference])
   @@index([sourceReference])
+  @@index([purpose])
 }
 
 model ClaimFile {
@@ -299,22 +307,25 @@ model AnalysisRun {
   jobSnapshot     Json?
   acknowledgement Json?
 
-  id               String               @id @default(uuid()) @db.Uuid
-  claimId          String               @db.Uuid
-  claim            Claim                @relation(fields: [claimId], references: [id], onDelete: Restrict)
-  status           AnalysisRunStatus    @default(QUEUED)
+  id               String                @id @default(uuid()) @db.Uuid
+  claimId          String                @db.Uuid
+  claim            Claim                 @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  status           AnalysisRunStatus     @default(QUEUED)
   // Stores the complete payload defined by contracts/evidence-store.schema.json.
-  evidenceStore    Json?                @db.JsonB
+  evidenceStore    Json?                 @db.JsonB
   /// Engine-reported total processing time of a completed run (result.timings_ms.total).
   latencyMs        Int?
   errorCode        String?
-  createdAt        DateTime             @default(now()) @db.Timestamptz(3)
-  startedAt        DateTime?            @db.Timestamptz(3)
-  finishedAt       DateTime?            @db.Timestamptz(3)
+  createdAt        DateTime              @default(now()) @db.Timestamptz(3)
+  startedAt        DateTime?             @db.Timestamptz(3)
+  finishedAt       DateTime?             @db.Timestamptz(3)
   reviews          Review[]
   reviewTasks      ReviewTask[]
   assertionReviews AssertionReview[]
   annotations      EvidenceAnnotation[]
+  benchmarkCases   BenchmarkCaseResult[]
+  stressTests      StressTestRun[]       @relation("StressPerturbedRun")
+  stressBaselines  StressTestRun[]       @relation("StressBaselineRun")
 
   @@unique([claimId, id])
   @@index([claimId, createdAt])
@@ -358,36 +369,39 @@ model AuditLog {
 /// One review of one analysis run, per queue. Never modifies the run: the AI decision is copied
 /// only to show it beside the human decision. Re-analysis creates a new run and a new task.
 model ReviewTask {
-  id                 String             @id @default(uuid()) @db.Uuid
-  claimId            String             @db.Uuid
-  claim              Claim              @relation(fields: [claimId], references: [id], onDelete: Restrict)
-  analysisRunId      String             @db.Uuid
-  analysisRun        AnalysisRun        @relation(fields: [claimId, analysisRunId], references: [claimId, id], onDelete: Restrict)
+  id                 String               @id @default(uuid()) @db.Uuid
+  claimId            String               @db.Uuid
+  claim              Claim                @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  analysisRunId      String               @db.Uuid
+  analysisRun        AnalysisRun          @relation(fields: [claimId, analysisRunId], references: [claimId, id], onDelete: Restrict)
   type               ReviewType
-  status             ReviewTaskStatus   @default(IN_PROGRESS)
+  status             ReviewTaskStatus     @default(IN_PROGRESS)
   /// AI coverage decision of the reviewed run, as returned (covered / not_covered / undetermined).
   aiDecision         String
   humanDecision      HumanDecision?
   justification      String?
   /// Evidence and clause references the reviewer relied on for the outcome; validated against the run.
-  evidenceIds        String[]           @default([])
-  clauseIds          String[]           @default([])
-  startedById        String             @db.Uuid
-  startedBy          User               @relation("ReviewTaskStarter", fields: [startedById], references: [id], onDelete: Restrict)
-  completedById      String?            @db.Uuid
-  completedBy        User?              @relation("ReviewTaskCompleter", fields: [completedById], references: [id], onDelete: Restrict)
-  letterStatus       LetterReviewStatus @default(NOT_REVIEWED)
+  evidenceIds        String[]             @default([])
+  clauseIds          String[]             @default([])
+  startedById        String               @db.Uuid
+  startedBy          User                 @relation("ReviewTaskStarter", fields: [startedById], references: [id], onDelete: Restrict)
+  completedById      String?              @db.Uuid
+  completedBy        User?                @relation("ReviewTaskCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+  letterStatus       LetterReviewStatus   @default(NOT_REVIEWED)
   /// Human-reviewed letter. The AI draft in the run is never edited.
   reviewedLetter     String?
-  letterReviewedById String?            @db.Uuid
-  letterReviewedBy   User?              @relation("LetterReviewer", fields: [letterReviewedById], references: [id], onDelete: Restrict)
-  letterReviewedAt   DateTime?          @db.Timestamptz(3)
+  letterReviewedById String?              @db.Uuid
+  letterReviewedBy   User?                @relation("LetterReviewer", fields: [letterReviewedById], references: [id], onDelete: Restrict)
+  letterReviewedAt   DateTime?            @db.Timestamptz(3)
   /// Optimistic concurrency token, incremented on every change.
-  version            Int                @default(0)
-  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
-  completedAt        DateTime?          @db.Timestamptz(3)
-  updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
+  version            Int                  @default(0)
+  /// Number of times this review was reopened. Each reopening snapshots the closed state first.
+  revision           Int                  @default(0)
+  createdAt          DateTime             @default(now()) @db.Timestamptz(3)
+  completedAt        DateTime?            @db.Timestamptz(3)
+  updatedAt          DateTime             @updatedAt @db.Timestamptz(3)
   outcomes           Review[]
+  revisions          ReviewTaskRevision[]
 
   @@unique([analysisRunId, type])
   @@index([claimId, createdAt])
@@ -458,4 +472,182 @@ model EvidenceAnnotationRevision {
   createdAt    DateTime           @default(now()) @db.Timestamptz(3)
 
   @@unique([annotationId, version])
+}
+
+/// Why a claim exists. Only WORKSPACE claims appear in business lists and dashboards.
+enum ClaimPurpose {
+  WORKSPACE
+  EVALUATION
+  STRESS_TEST
+}
+
+/// Closed state of a review task, captured when an administrator reopens it. Append-only.
+model ReviewTaskRevision {
+  id                 String             @id @default(uuid()) @db.Uuid
+  reviewTaskId       String             @db.Uuid
+  reviewTask         ReviewTask         @relation(fields: [reviewTaskId], references: [id], onDelete: Restrict)
+  /// 1 for the state closed before the first reopening, 2 before the second, …
+  revision           Int
+  status             ReviewTaskStatus
+  humanDecision      HumanDecision?
+  justification      String?
+  evidenceIds        String[]           @default([])
+  clauseIds          String[]           @default([])
+  completedById      String?            @db.Uuid
+  completedAt        DateTime?          @db.Timestamptz(3)
+  letterStatus       LetterReviewStatus
+  reviewedLetter     String?
+  letterReviewedById String?            @db.Uuid
+  letterReviewedAt   DateTime?          @db.Timestamptz(3)
+  reopenedById       String             @db.Uuid
+  reopenedBy         User               @relation("ReviewReopener", fields: [reopenedById], references: [id], onDelete: Restrict)
+  reopenReason       String
+  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
+
+  @@unique([reviewTaskId, revision])
+}
+
+/// Which part of the evaluation protocol a dataset belongs to. Held-out cases are never used to tune rules or prompts.
+enum DatasetSplit {
+  OFFICIAL_DEVELOPMENT
+  ADDITIONAL_DEVELOPMENT
+  HELD_OUT
+}
+
+/// An immutable, versioned evaluation dataset. Inputs and ground-truth labels are stored separately:
+/// only `cases` is ever used to build analysis inputs; `labels` are read only to score results.
+model EvaluationDataset {
+  id            String         @id @default(uuid()) @db.Uuid
+  key           String
+  version       String
+  name          String
+  split         DatasetSplit
+  /// "bundled" (shipped in data/synthetic-dataset) or "imported" by an administrator.
+  origin        String
+  description   String?
+  /// SHA-256 of the canonical cases and labels, so a dataset version can be reproduced and compared.
+  contentSha256 String         @db.Char(64)
+  caseCount     Int
+  cases         Json           @db.JsonB
+  labels        Json           @db.JsonB
+  importedById  String?        @db.Uuid
+  importedBy    User?          @relation("DatasetImporter", fields: [importedById], references: [id], onDelete: Restrict)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  benchmarks    BenchmarkRun[]
+
+  @@unique([key, version])
+}
+
+enum BenchmarkStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  /// Finished, but at least one case failed. Partial results are kept.
+  PARTIAL
+  FAILED
+}
+
+/// How the analysis results of a run were produced. MOCK results validate the workflow only;
+/// LIVE_CONFIRMED is reserved for the provenance mechanism still to be agreed with the AI team.
+enum EngineProvenance {
+  MOCK
+  UNKNOWN
+  LIVE_CONFIRMED
+}
+
+/// One execution of a dataset through the normal analysis pipeline. Never updated after it finishes.
+model BenchmarkRun {
+  id           String                @id @default(uuid()) @db.Uuid
+  datasetId    String                @db.Uuid
+  dataset      EvaluationDataset     @relation(fields: [datasetId], references: [id], onDelete: Restrict)
+  status       BenchmarkStatus       @default(QUEUED)
+  provenance   EngineProvenance
+  engineMode   String
+  /// Engine and runner settings used (mode, concurrency, timeouts, engine identifiers reported).
+  engineConfig Json                  @db.JsonB
+  appVersion   String?
+  modelVersion String?
+  caseIds      String[]
+  concurrency  Int
+  /// Aggregate metrics computed once when the run finishes (see src/lib/evaluation/metrics.ts).
+  metrics      Json?                 @db.JsonB
+  errorDetails Json?                 @db.JsonB
+  limitations  String[]              @default([])
+  startedById  String                @db.Uuid
+  startedBy    User                  @relation("BenchmarkStarter", fields: [startedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime              @default(now()) @db.Timestamptz(3)
+  startedAt    DateTime?             @db.Timestamptz(3)
+  finishedAt   DateTime?             @db.Timestamptz(3)
+  heartbeatAt  DateTime?             @db.Timestamptz(3)
+  durationMs   Int?
+  cases        BenchmarkCaseResult[]
+
+  @@index([createdAt])
+  @@index([status])
+}
+
+enum CaseRunStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+/// Expected vs actual for one case of one benchmark run, linked to the AnalysisRun that produced it.
+model BenchmarkCaseResult {
+  id             String        @id @default(uuid()) @db.Uuid
+  benchmarkRunId String        @db.Uuid
+  benchmarkRun   BenchmarkRun  @relation(fields: [benchmarkRunId], references: [id], onDelete: Restrict)
+  caseId         String
+  status         CaseRunStatus @default(PENDING)
+  /// Evaluation-only claim created for this case (purpose EVALUATION).
+  claimId        String?       @db.Uuid
+  claimReference String?
+  analysisRunId  String?       @db.Uuid
+  analysisRun    AnalysisRun?  @relation(fields: [analysisRunId], references: [id], onDelete: Restrict)
+  /// Ground-truth label copied from the dataset at run time (never sent to the engine).
+  expected       Json          @db.JsonB
+  /// Scoring of the actual result against `expected` (see src/lib/evaluation/compare.ts).
+  outcome        Json?         @db.JsonB
+  /// End-to-end wall-clock time measured by the runner, from submission to a terminal job state.
+  wallMs         Int?
+  errorCode      String?
+  errorMessage   String?
+  startedAt      DateTime?     @db.Timestamptz(3)
+  finishedAt     DateTime?     @db.Timestamptz(3)
+
+  @@unique([benchmarkRunId, caseId])
+  @@index([analysisRunId])
+}
+
+/// One perturbation test: a baseline copy and a modified copy of a dataset case, each analysed as its
+/// own evaluation-only claim. The original dossier and existing claims are never modified.
+model StressTestRun {
+  id                     String           @id @default(uuid()) @db.Uuid
+  datasetId              String           @db.Uuid
+  baseCaseId             String
+  perturbation           String
+  parameters             Json             @db.JsonB
+  modifiedFields         String[]         @default([])
+  /// { removed: string[], added: string[] } attachment names.
+  changedAttachments     Json             @db.JsonB
+  expectedBehavior       String?
+  status                 BenchmarkStatus  @default(QUEUED)
+  provenance             EngineProvenance
+  engineMode             String
+  baselineClaimId        String?          @db.Uuid
+  baselineAnalysisRunId  String?          @db.Uuid
+  baselineAnalysisRun    AnalysisRun?     @relation("StressBaselineRun", fields: [baselineAnalysisRunId], references: [id], onDelete: Restrict)
+  perturbedClaimId       String?          @db.Uuid
+  perturbedAnalysisRunId String?          @db.Uuid
+  perturbedAnalysisRun   AnalysisRun?     @relation("StressPerturbedRun", fields: [perturbedAnalysisRunId], references: [id], onDelete: Restrict)
+  /// Side-by-side comparison computed when both analyses finish (see src/lib/evaluation/stress.ts).
+  comparison             Json?            @db.JsonB
+  errorDetails           Json?            @db.JsonB
+  startedById            String           @db.Uuid
+  startedBy              User             @relation("StressStarter", fields: [startedById], references: [id], onDelete: Restrict)
+  createdAt              DateTime         @default(now()) @db.Timestamptz(3)
+  finishedAt             DateTime?        @db.Timestamptz(3)
+
+  @@index([createdAt])
 }
