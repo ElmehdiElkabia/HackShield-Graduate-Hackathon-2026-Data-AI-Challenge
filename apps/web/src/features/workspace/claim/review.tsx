@@ -151,7 +151,7 @@ function Case({ mode, row, r, decision }: { mode: Mode; row: Row; r: ClaimResult
       </header>
 
       <div className="vc-split">
-        <div className="vc-stack">
+        <div className="vc-colstack">
           {mode === "fraud" && (
             <section className="vc-card vc-card-pad">
               <SectionHeader title="Risk assessment" aside={<small>Fraud score from the engine</small>} />
@@ -250,7 +250,7 @@ function Case({ mode, row, r, decision }: { mode: Mode; row: Row; r: ClaimResult
           </section>
         </div>
 
-        <div className="vc-stack">
+        <div className="vc-colstack">
           <section className="vc-card vc-card-pad vc-decide">
             <SectionHeader
               title="Reviewer decision"

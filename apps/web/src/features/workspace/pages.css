@@ -449,7 +449,7 @@
   align-items: start;
 }
 .vc-split-wide { grid-template-columns: minmax(0, 2fr) minmax(280px, 0.9fr); }
-.vc-stack { display: grid; gap: 14px; min-width: 0; }
+.vc-colstack { display: grid; gap: 14px; min-width: 0; align-content: start; }
 .vc-tabpanel { min-width: 0; }
 .vc-gap { margin-top: 12px; }
 .vc-lede { margin: 0; font-size: 15px; line-height: 1.6; color: var(--foreground); }

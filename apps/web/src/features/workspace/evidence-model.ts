@@ -82,9 +82,12 @@ export function allEvidence(rows: Row[]): EvidenceEntry[] {
   );
 }
 
-/** Public sample bytes exist only for the synthetic fixtures (`row.originals`). */
+/**
+ * Preview of an analysed file: the authorized stored copy the analysis used, or for the unsaved
+ * synthetic fixtures the bundled sample. Rendered only through <img> or links, never inlined.
+ */
 export const previewUrl = (row: Row, filename: string) =>
-  row.originals?.includes(filename) ? "/sample/" + encodeURIComponent(filename) : null;
+  row.fileUrls?.[filename] ?? (row.originals?.includes(filename) ? "/sample/" + encodeURIComponent(filename) : null);
 
 export const isImage = (name: string) => /\.(png|jpe?g|webp|svg)$/i.test(name);
 

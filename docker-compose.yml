@@ -18,3 +18,7 @@ services:
 
 volumes:
   postgres_data:
+  # Private evidence files (FILE_STORAGE_ROOT). Mount it into the web container when it is containerized,
+  # for example `vericlaim_files:/var/lib/vericlaim/files` with FILE_STORAGE_ROOT=/var/lib/vericlaim/files.
+  # Never mount it under the app's public/ directory or a web server root.
+  vericlaim_files:

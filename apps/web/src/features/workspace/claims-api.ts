@@ -77,3 +77,12 @@ export function useDashboardStats(days: string) {
 }
 
 export { claimUrl };
+
+export function useClaimFiles(id: string) {
+  return useQuery({
+    queryKey: ["claim", id, "files"],
+    queryFn: () => api<import("@/lib/files/types").ClaimFiles>(claimUrl(id) + "/files"),
+    enabled: !!id,
+    retry: false,
+  });
+}

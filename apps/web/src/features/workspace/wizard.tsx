@@ -18,6 +18,7 @@ import {
 import { createClaimSchema } from "@/lib/claims/schema";
 import type { ClaimSummary } from "@/lib/claims/types";
 import { ApiError, api, claimUrl, sendJson } from "./claims-api";
+import type { StoredFileInfo } from "@/lib/files/types";
 import { label, money } from "./model";
 import { PageHeader, KeyValues } from "./kit/page";
 import { Notice } from "./kit/states";
@@ -54,6 +55,31 @@ function friendly(i: { code: string; message: string; path: PropertyKey[]; input
   if (i.code === "too_small") return "Must be zero or more.";
   if (i.code === "too_big") return "Amount is too large.";
   return i.message;
+}
+
+type Upload = { state: "uploading" | "stored" | "failed"; error?: string; info?: StoredFileInfo };
+
+/** Shows only what the server confirmed: nothing is "stored" until the upload response says so. */
+function UploadStatus({ upload, sample, onRetry }: { upload?: Upload; sample: boolean; onRetry?: () => void }) {
+  if (!upload)
+    return <small className="vc-muted">{sample ? "Official sample file · copied to private storage on save" : "Selected · uploads when you save"}</small>;
+  if (upload.state === "uploading") return <small role="status">Uploading…</small>;
+  if (upload.state === "stored")
+    return (
+      <small className="text-success" role="status">
+        Stored{upload.info ? ` · verified ${upload.info.mime}` : ""}
+      </small>
+    );
+  return (
+    <small className="text-risk" role="alert">
+      Not stored: {upload.error}{" "}
+      {onRetry && (
+        <button type="button" className="vc-link" onClick={onRetry}>
+          Retry
+        </button>
+      )}
+    </small>
+  );
 }
 
 /** Image thumbnail from a data URL. SVG is rendered through <img>, which never executes embedded script. */
@@ -156,6 +182,8 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
     // One key per wizard visit: a double click or retry returns the same saved claim, never a duplicate.
     idempotencyKey = useRef<string | null>(null),
     [saved, setSaved] = useState<string | null>(null),
+    // Server-confirmed upload state per selected file; "stored" only after the server persisted it.
+    [uploads, setUploads] = useState<Map<File, Upload>>(new Map()),
     router = useRouter();
   const values = useWatch({ control: form.control }) as Partial<ClaimForm>;
   const hasEdits = form.formState.isDirty;
@@ -187,6 +215,28 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
     setFieldErrors(errs);
     return { parsed, ok: !Object.keys(errs).length };
   }
+  /** Sample originals are copied server-side from the allowlisted samples; everything else is uploaded. */
+  const needsUpload = (f: File) => !(intake.method === "sample" && intake.files.includes(f));
+  const setUpload = (f: File, u: Upload) => setUploads((m) => new Map(m).set(f, u));
+  async function uploadOne(id: string, f: File) {
+    setUpload(f, { state: "uploading" });
+    const body = new FormData();
+    body.append("files", f);
+    try {
+      const res = await api<{ files: StoredFileInfo[] }>(claimUrl(id) + "/files", { method: "POST", body });
+      setUpload(f, { state: "stored", info: res.files[0] });
+      return true;
+    } catch (e) {
+      setUpload(f, { state: "failed", error: (e as Error).message });
+      return false;
+    }
+  }
+  /** Uploads one file per request, in order, so each file gets its own status and retry. */
+  async function uploadPending(id: string) {
+    let failed = 0;
+    for (const f of files) if (needsUpload(f) && uploads.get(f)?.state !== "stored" && !(await uploadOne(id, f))) failed++;
+    return failed;
+  }
   async function next(analyse = false) {
     if (lock.current) return;
     E("");
@@ -209,22 +259,30 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
         const submission = {
           ...parsed.data,
           intake: { method: intake.method, source_id: source?.sourceId },
-          attachment_references: [...new Set([...(source?.expected ?? []), ...files.map(f => f.name)])],
+          // Imports keep every declared reference so missing files stay visible; samples declare what the analyst kept.
+          attachment_references: [...new Set([...(intake.method === "sample" ? [] : (source?.expected ?? [])), ...files.map(f => f.name)])],
         };
-        const res = await sendJson<{ claim: ClaimSummary }>("/api/claims", "POST", submission, { "Idempotency-Key": idempotencyKey.current });
+        const res = await sendJson<{ claim: ClaimSummary; sampleFiles?: { attached: number; error?: string } }>("/api/claims", "POST", submission, { "Idempotency-Key": idempotencyKey.current });
         id = res.claim.id;
         setSaved(id);
+        if (res.sampleFiles?.error) throw new ApiError(500, "sample_files", "The sample files could not be stored: " + res.sampleFiles.error, undefined);
+        files.filter((f) => !needsUpload(f)).forEach((f) => setUpload(f, { state: "stored" }));
+      }
+      const failed = await uploadPending(id);
+      if (failed) {
+        E(`Claim ${id} is saved, but ${failed} ${failed === 1 ? "file was" : "files were"} not stored. Retry, or open the claim and add evidence there.`);
+        B(false);
+        lock.current = false;
+        return;
       }
       if (!analyse) {
         router.push("/claims/" + encodeURIComponent(id));
         return;
       }
-      const body = new FormData();
-      files.forEach((f) => body.append("files", f));
+      // The engine receives the claim's stored files; nothing is re-sent from the browser.
       const ack = await api<{ job_id: string; polling: { interval: number; deadline: number } }>(claimUrl(id) + "/analyses", {
         method: "POST",
         headers: { "Idempotency-Key": idempotencyKey.current ?? id },
-        body,
       });
       router.push(
         "/claims/" + encodeURIComponent(id) + "/analysis?job=" + encodeURIComponent(ack.job_id) + "&interval=" + ack.polling.interval + "&deadline=" + ack.polling.deadline,
@@ -368,6 +426,7 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
             {step === 2 && (
               <>
                 <label
+                  hidden={!!saved}
                   className={"vc-dropzone" + (dragging ? " is-dragging" : "") + (files.length >= MAX_FILES ? " is-full" : "")}
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -409,7 +468,7 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
                   <span>
                     {files.length} of {MAX_FILES} files · {bytes(files.reduce((n, f) => n + f.size, 0))}
                   </span>
-                  <small>Order is preserved: the first file becomes f1.</small>
+                  <small>{saved ? "Saved claim: add or remove evidence from the claim page." : "Files are stored in this order when you save; the first becomes f1."}</small>
                 </div>
                 <ul className="vc-filelist">
                   {files.map((f, i) => (
@@ -421,8 +480,9 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
                           f{i + 1} · {isImage(f.name) ? "Image" : "Document"} · {f.type || f.name.split(".").pop()?.toUpperCase()} · {bytes(f.size)}
                         </small>
                         {!isImage(f.name) && <DocumentPreview file={f} />}
+                        <UploadStatus upload={uploads.get(f)} sample={!needsUpload(f)} onRetry={saved && needsUpload(f) ? () => void uploadOne(saved, f) : undefined} />
                       </div>
-                      <div className="vc-rowactions">
+                      <div className="vc-rowactions" hidden={!!saved}>
                         <button type="button" className="vc-iconbtn" aria-label={"Move " + f.name + " up"} disabled={!i} onClick={() => F(files.map((x, j) => (j === i - 1 ? f : j === i ? files[i - 1] : x)))}>
                           <ArrowUp size={16} />
                         </button>

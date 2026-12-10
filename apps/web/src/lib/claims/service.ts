@@ -10,6 +10,7 @@ import { can } from "@/lib/auth/permissions";
 import { canAccessClaim, claimWhere, type Actor } from "@/lib/auth/access";
 import { safeMetadata } from "@/lib/auth/audit";
 import { ClaimError, forbidden, notFound } from "./errors";
+import { attachSampleFiles } from "@/lib/files/service";
 import { archiveClaimSchema, createClaimSchema, listQuerySchema, updateClaimSchema, type CreateClaim } from "./schema";
 import { dashboardCounts, listFilters, listOrderBy, listWhere, pageWindow, scopeCounts, type Group } from "./query";
 import { canStartAnalysis, isArchivable, isEditable } from "./state";
@@ -118,6 +119,7 @@ const runSelect = {
   createdAt: true,
   finishedAt: true,
   jobSnapshot: true,
+  fileManifest: true,
   reviews: { orderBy: { createdAt: "desc" }, take: 1, select: { decision: true, createdAt: true, reviewer: { select: { name: true } } } },
 } satisfies Prisma.AnalysisRunSelect;
 type RunRecord = Prisma.AnalysisRunGetPayload<{ select: typeof runSelect }>;
@@ -149,7 +151,18 @@ export function toRow(c: SummaryRecord, runs: RunRecord[]): Row {
       ? { decision: run.reviews[0].decision, date: run.reviews[0].createdAt.toISOString(), reviewer: run.reviews[0].reviewer.name }
       : undefined,
     history: runs.map((a) => ({ status: a.status, date: a.createdAt.toISOString() })),
+    fileUrls: manifestUrls(c.reference, run?.fileManifest),
   };
+}
+
+/** f1…fN of a run point at ClaimFile records; expose them as authorized URLs keyed by file name. */
+function manifestUrls(reference: string, manifest: unknown) {
+  if (!Array.isArray(manifest)) return undefined;
+  const urls: Record<string, string> = {};
+  for (const m of manifest)
+    if (m && typeof m.filename === "string" && typeof m.claim_file_id === "string" && /^[0-9a-f-]{36}$/.test(m.claim_file_id))
+      urls[m.filename] = `/api/claims/${encodeURIComponent(reference)}/files/${m.claim_file_id}`;
+  return urls;
 }
 
 /** Rows for a set of accessible claims with their latest run, in two queries (no N+1). */
@@ -242,7 +255,17 @@ export async function createClaim(actor: Actor, input: unknown, idempotencyKey?:
       }
       return claim;
     });
-    return { claim: toSummary(created), replayed: false };
+    // Official sample dossiers: copy their declared files from the bundled samples into private storage.
+    // A failure leaves the claim saved with its evidence visibly missing, never half-stored.
+    let sampleFiles: { attached: number; error?: string } | undefined;
+    if (data.intake?.method === "sample") {
+      try {
+        sampleFiles = { attached: (await attachSampleFiles(actor, created.reference, data.intake.source_id, data.attachment_references ?? [])).files.length };
+      } catch (e) {
+        sampleFiles = { attached: 0, error: e instanceof ClaimError ? e.message : "The sample files could not be stored." };
+      }
+    }
+    return { claim: toSummary(created), replayed: false, sampleFiles };
   } catch (e) {
     // A concurrent duplicate with the same key lost the race: return the winner.
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {

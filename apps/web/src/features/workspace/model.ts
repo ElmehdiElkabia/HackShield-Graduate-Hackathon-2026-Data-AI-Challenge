@@ -10,6 +10,8 @@ export type Row = {
   review?: { decision: string; date: string; reviewer: string };
   history: { status: string; date: string }[];
   originals?: string[];
+  /** Authorized URLs of the stored files the latest analysis used, by original file name. */
+  fileUrls?: Record<string, string>;
   /** The latest result is a seeded synthetic fixture, not live inference. */
   synthetic?: boolean;
 };

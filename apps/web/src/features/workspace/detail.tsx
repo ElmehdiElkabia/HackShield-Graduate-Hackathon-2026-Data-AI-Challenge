@@ -18,6 +18,7 @@ import type { ClaimResult, Evidence } from "@/lib/ai/types";
 import { State } from "./shared";
 import { useClaim } from "./claim/use-claim";
 import { ClaimHistory, ClaimRecord } from "./claim/record";
+import { ClaimEvidence } from "./claim/evidence-files";
 import { label, money, link, type Row } from "./model";
 import { PageHeader, SectionHeader, KeyValues } from "./kit/page";
 import { StatusBadge, Confidence, statusLabel } from "./kit/status";
@@ -207,8 +208,9 @@ export function Detail() {
       )}
       {!r ? (
         <div className="vc-split">
-          <div className="vc-stack">
+          <div className="vc-colstack">
             <ClaimRecord detail={detail} />
+            <ClaimEvidence id={claim.claim_id} />
         <section className="vc-card">
           <EmptyState
             icon={Workflow}
@@ -250,7 +252,7 @@ export function Detail() {
           <div role="tabpanel" aria-label={tab} className="vc-tabpanel">
             {tab === "overview" && (
               <div className="vc-split">
-                <div className="vc-stack">
+                <div className="vc-colstack">
                   <section className="vc-card vc-card-pad">
                     <SectionHeader title="Decision explanation" />
                     <p className="vc-lede">{r.explanation}</p>
@@ -266,7 +268,7 @@ export function Detail() {
                     <Assertions r={r} onOpen={setInspect} />
                   </section>
                 </div>
-                <div className="vc-stack">
+                <div className="vc-colstack">
                   <section className="vc-card vc-card-pad">
                     <SectionHeader title="Contract clauses applied" />
                     <ClauseList r={r} onOpen={setInspect} />
@@ -312,7 +314,10 @@ export function Detail() {
             )}
             {tab === "record" && (
               <div className="vc-split">
-                <ClaimRecord detail={detail} />
+                <div className="vc-colstack">
+                  <ClaimRecord detail={detail} />
+                  <ClaimEvidence id={claim.claim_id} />
+                </div>
                 <ClaimHistory id={claim.claim_id} />
               </div>
             )}
@@ -349,7 +354,7 @@ export function Detail() {
                       </article>
                     );
                   })}
-                  {!row.originals && <Notice>Original upload bytes are not retained after submission; only engine metadata is shown.</Notice>}
+                  {!row.originals && !row.fileUrls && <Notice>This analysis ran before evidence storage existed; only engine metadata is shown.</Notice>}
                 </div>
               ) : (
                 <section className="vc-card">

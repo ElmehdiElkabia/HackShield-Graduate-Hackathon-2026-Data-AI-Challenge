@@ -10,6 +10,7 @@ import { z } from "zod";
 import { canAnalyseClaim, queueAfterRoute, type Actor } from "../auth/access.ts";
 import { canStartAnalysis, statusAfterRun } from "../claims/state.ts";
 import { claimSchema } from "./validation.ts";
+import { filesForAnalysis } from "../files/service";
 
 const json = (value: unknown): Prisma.InputJsonValue =>
   JSON.parse(JSON.stringify(value));
@@ -19,19 +20,18 @@ const manifestSchema = z.array(
     filename: z.string(),
     size_bytes: z.number(),
     claim_file_id: z.string(),
+    sha256: z.string().optional(),
+    content_type: z.string().optional(),
   }),
 );
 /**
  * Starts a new analysis run for an existing, accessible claim. The claim sent to the engine is
- * rebuilt from the persisted record (API_README claim shape), never taken from the browser.
- * Earlier runs and their results are kept; a run already in flight blocks a new one.
+ * rebuilt from the persisted record (API_README claim shape), never taken from the browser, and the
+ * files are the dossier's stored files in upload order (f1, f2, … map to ClaimFile IDs in the run's
+ * fileManifest, with their SHA-256). Earlier runs and their results are kept; a run in flight blocks
+ * a new one. Re-analysis needs no new upload.
  */
-export async function submit(
-  reference: string,
-  files: File[],
-  attempt: string,
-  actor: Actor,
-) {
+export async function submit(reference: string, attempt: string, actor: Actor) {
   const db = getPrisma(),
     client = getAiClient(),
     mode = process.env.AI_ENGINE_MODE!;
@@ -52,13 +52,9 @@ export async function submit(
       : {}),
     ...(record.reportedBy ? { reported_by: record.reportedBy } : {}),
   });
-  const hashes = await Promise.all(
-    files.map(async (f) =>
-      createHash("sha256")
-        .update(new Uint8Array(await f.arrayBuffer()))
-        .digest("hex"),
-    ),
-  );
+  const stored = await filesForAnalysis(record.id);
+  const files = stored.map((s) => s.file);
+  const hashes = stored.map((s) => s.record.sha256!.trim());
   const key = createHash("sha256")
     .update(
       JSON.stringify([
@@ -75,6 +71,11 @@ export async function submit(
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${claim.claim_id}, 0))`;
     const prior = await tx.analysisRun.findUnique({ where: { submissionKey: key } });
     if (prior) return prior;
+    // Hold the dossier's file lock too, so the evidence cannot change between reading and reserving.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"files:" + record.id}, 0))`;
+    const live = await tx.claimFile.findMany({ where: { claimId: record.id, status: "STORED" }, select: { id: true } });
+    if (live.length !== stored.length || live.some((f) => !stored.some((s) => s.record.id === f.id)))
+      throw new AiError("invalid_state", "The claim's evidence changed. Try again.", false, 409);
     const current = await tx.claim.findUniqueOrThrow({ where: { id: record.id } });
     if (!canStartAnalysis(current))
       throw new AiError(
@@ -97,25 +98,14 @@ export async function submit(
       },
     });
     if (reserved.id !== runId) return reserved;
-    const manifest = [];
-    for (const [i, file] of files.entries()) {
-      const fileId = "f" + (i + 1);
-      const stored = await tx.claimFile.create({
-        data: {
-          claimId: record.id,
-          type: /\.(pdf|txt)$/i.test(file.name) ? "PDF" : "IMAGE",
-          fileName: file.name,
-          storageKey: runId + "/" + fileId,
-          contentType: file.type,
-        },
-      });
-      manifest.push({
-        file_id: fileId,
-        claim_file_id: stored.id,
-        filename: file.name,
-        size_bytes: file.size,
-      });
-    }
+    const manifest = stored.map(({ record: f }, i) => ({
+      file_id: "f" + (i + 1),
+      claim_file_id: f.id,
+      filename: f.fileName,
+      size_bytes: f.sizeBytes!,
+      sha256: f.sha256!.trim(),
+      content_type: f.contentType,
+    }));
     await tx.claim.update({
       where: { id: record.id },
       data: { status: "QUEUED" },
@@ -125,7 +115,7 @@ export async function submit(
         claimId: record.id,
         actorId: actor.id,
         action: "analysis.submitting",
-        metadata: { run_id: runId, from_status: current.status, to_status: "QUEUED" },
+        metadata: { run_id: runId, from_status: current.status, to_status: "QUEUED", files: manifest.length },
       },
     });
     return tx.analysisRun.update({

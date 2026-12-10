@@ -2,18 +2,15 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { Archive, History, Pencil, Play, UploadCloud } from "lucide-react";
+import { Archive, History, Pencil, Play } from "lucide-react";
 import type { ClaimDetail } from "@/lib/claims/types";
-import { ApiError, api, claimUrl, sendJson, useClaimHistory, usePolicies } from "../claims-api";
+import { ApiError, api, claimUrl, sendJson, useClaimFiles, useClaimHistory, usePolicies } from "../claims-api";
 import { label, money } from "../model";
 import { SectionHeader, KeyValues } from "../kit/page";
 import { StatusBadge } from "../kit/status";
 import { Drawer, ConfirmDialog } from "../kit/overlay";
 import { Notice } from "../kit/states";
 
-const MAX_FILES = 6,
-  MAX_BYTES = 10485760,
-  ACCEPT = /\.(png|jpe?g|webp|svg|txt|pdf)$/i;
 const when = (iso: string | null) => (iso ? iso.replace("T", " ").slice(0, 16) + " UTC" : "—");
 const amount = (v: string | null) => (v == null ? "—" : money(Number(v)));
 
@@ -29,6 +26,10 @@ const actions: Record<string, string> = {
   "analysis.rejected": "Engine rejected the submission",
   "analysis.submission_unknown": "Submission outcome unknown",
   "review.recorded": "Review decision recorded",
+  "file.uploaded": "Evidence file stored",
+  "file.removed": "Evidence file removed",
+  "file.rejected": "Evidence file rejected",
+  "file.accessed": "Evidence file opened",
 };
 
 /** Claim facts as stored, with the edit, archive and analyse actions the server allows. */
@@ -249,30 +250,21 @@ function ArchiveClaim({ detail, open, onClose, onDone }: { detail: ClaimDetail; 
   );
 }
 
-/** Sends the saved claim and selected files to the engine. Files are used for this analysis only. */
+/** Starts an analysis with the claim's stored evidence: nothing is re-uploaded. Earlier runs are kept. */
 function AnalyseClaim({ detail, open, onClose }: { detail: ClaimDetail; open: boolean; onClose: () => void }) {
   const router = useRouter();
-  const [files, setFiles] = useState<File[]>([]),
-    [error, setError] = useState(""),
+  const files = useClaimFiles(open ? detail.claim.id : "");
+  const [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  function pick(list: FileList | null) {
-    const chosen = [...(list ?? [])];
-    const bad = chosen.find((f) => !ACCEPT.test(f.name) || f.size > MAX_BYTES);
-    if (bad) return setError(`${bad.name}: use JPG, PNG, WEBP, SVG, PDF or TXT up to 10 MB.`);
-    if (chosen.length > MAX_FILES) return setError("Select at most six files.");
-    setError("");
-    setFiles(chosen);
-  }
+  const stored = files.data?.files.filter((f) => f.status === "STORED") ?? [];
+  const missing = files.data?.declared.filter((d) => d.status === "missing") ?? [];
   async function start() {
     setBusy(true);
     setError("");
     try {
-      const body = new FormData();
-      files.forEach((f) => body.append("files", f));
       const ack = await api<{ job_id: string; polling: { interval: number; deadline: number } }>(claimUrl(detail.claim.id) + "/analyses", {
         method: "POST",
         headers: { "Idempotency-Key": crypto.randomUUID() },
-        body,
       });
       router.push(
         "/claims/" + encodeURIComponent(detail.claim.id) + "/analysis?job=" + encodeURIComponent(ack.job_id) + "&interval=" + ack.polling.interval + "&deadline=" + ack.polling.deadline,
@@ -293,29 +285,30 @@ function AnalyseClaim({ detail, open, onClose }: { detail: ClaimDetail; open: bo
           <button type="button" className="vc-btn vc-btn-outline vc-btn-sm" onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button type="button" className="vc-btn vc-btn-primary vc-btn-sm" onClick={start} disabled={busy}>
+          <button type="button" className="vc-btn vc-btn-primary vc-btn-sm" onClick={start} disabled={busy || !files.data}>
             {busy ? "Starting…" : "Start analysis"}
           </button>
         </>
       }
     >
-      <p className="vc-muted">The engine reads the saved claim details and the files below. Earlier analyses are kept.</p>
-      <label className="vc-dropzone">
-        <UploadCloud size={22} aria-hidden />
-        <span>Choose photos and documents (up to six, 10 MB each)</span>
-        <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.svg,.pdf,.txt" onChange={(e) => pick(e.target.files)} className="sr-only" />
-      </label>
-      <ul className="vc-doclist">
-        {files.map((f) => (
-          <li key={f.name + f.size}>
+      <p className="vc-muted">The engine reads the saved claim details and the stored files below, in this order. Earlier analyses are kept.</p>
+      <ol className="vc-doclist">
+        {stored.map((f, i) => (
+          <li key={f.id}>
             <span>
-              <b>{f.name}</b>
-              <small>{Math.ceil(f.size / 1024)} KB</small>
+              <b>
+                f{i + 1} · {f.name}
+              </b>
+              <small>
+                {f.mime} · {f.size == null ? "—" : Math.ceil(f.size / 1024) + " KB"}
+              </small>
             </span>
           </li>
         ))}
-      </ul>
-      {!files.length && <Notice tone="warning">Without supporting files the engine cannot confirm the damage, and the claim is routed to human review.</Notice>}
+      </ol>
+      {files.data && !stored.length && <Notice tone="warning">No stored files. Without supporting evidence the engine cannot confirm the damage, and the claim is routed to human review.</Notice>}
+      {!!missing.length && <Notice tone="warning">Declared but missing: {missing.map((m) => m.name).join(", ")}.</Notice>}
+      <p className="vc-muted vc-small">Add or remove files in the Supporting evidence section of the claim record.</p>
       {error && (
         <Notice tone="risk">
           <span role="alert">{error}</span>
@@ -344,6 +337,7 @@ export function ClaimHistory({ id }: { id: string }) {
                 {e.actor} · <time dateTime={e.date}>{when(e.date)}</time>
               </small>
               {typeof e.details.fields === "string" && <small>Changed: {e.details.fields.replaceAll("_", " ")}</small>}
+              {typeof e.details.file_name === "string" && <small>File: {e.details.file_name}</small>}
               {typeof e.details.reason === "string" && <small>Reason: {e.details.reason}</small>}
               {typeof e.details.decision === "string" && <small>Decision: {label(e.details.decision)}</small>}
             </li>
