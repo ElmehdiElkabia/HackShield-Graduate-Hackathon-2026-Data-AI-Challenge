@@ -1,75 +1,97 @@
-# VeriClaim Hackathon
+# VeriClaim
 
-VeriClaim est un prototype de tri et d'arbitrage de sinistres d'assurance. Le systeme recoit un dossier de sinistre automobile et produit une decision traceable, un score de risque de fraude et un projet de lettre.
+VeriClaim aide un assureur à traiter un sinistre automobile. Il lit la déclaration, le devis et les photos, puis propose une décision. Chaque raison cite ses preuves, et les cas douteux vont à une personne.
 
-Ce depot est le kit de depart des equipes. Il contient le sujet, le perimetre recommande, les contrats d'echange, un dossier de demonstration et la grille d'evaluation.
+> **Le modèle lit, les règles décident.** Le modèle de vision regarde seulement les photos. La décision vient de règles écrites, donc elle peut toujours être expliquée.
 
-## Demarrage rapide
+## Nos résultats
 
-1. Lire [BRIEF.md](BRIEF.md), puis choisir un niveau d'ambition.
-2. Prendre connaissance du contrat [contracts/evidence-store.schema.json](contracts/evidence-store.schema.json).
-3. Executer la chaine sur [data/sample-claim](data/sample-claim/).
-4. Mesurer le resultat avec [EVALUATION.md](EVALUATION.md).
-5. Pour noter les equipes, suivre [EVALUATOR_GUIDE.md](EVALUATOR_GUIDE.md).
-6. Completer [SUBMISSION.md](SUBMISSION.md) avant la soutenance.
-7. Pour le workflow des branches et les acces directs, suivre [COLLABORATION.md](COLLABORATION.md).
-8. Pour les resultats et metriques a fournir, suivre [RESULTS_EXPECTATIONS.md](RESULTS_EXPECTATIONS.md).
+| Ce que nous avons mesuré | Résultat |
+|---|---|
+| 40 nouveaux dossiers, au premier essai | **36 sur 40 (90 %)** |
+| Les mêmes dossiers, après correction de nos erreurs, avec nos dessins considérés comme sûrs | 40 sur 40 |
+| Les mêmes dossiers, envoyés par l'API comme un vrai client | 24 sur 40, les 16 autres vont à une personne |
+| Les 4 cas du kit | 4 sur 4 |
+| Dossiers suspects envoyés en revue fraude, au premier essai | 8 sur 10 |
+| Clients honnêtes envoyés en revue fraude | 0 sur 20 |
+| Preuves citées qui n'existent pas | 0 sur 357 |
+| Temps d'un dossier sans vraie photo | moins de 0,1 seconde |
+| Temps d'un dossier avec de vraies photos | 12,9 secondes au maximum |
+| Coût par dossier | 0 € d'API : tout tourne sur notre ordinateur |
 
-## Travail demande aux equipes
+Le premier essai est le score honnête. Après correction, nous connaissons déjà les dossiers. Par l'API, un dessin que nous ne connaissons pas n'est jamais cru : une personne regarde, et rien n'est payé ni refusé par erreur. Le détail et toutes nos erreurs sont dans [le rapport de mesures](results/metrics.md).
 
-Construire un prototype qui transforme un dossier de sinistre automobile en decision exploitable et verifiable.
+## Lancer VeriClaim
 
-Le prototype doit au minimum :
+Il faut Python 3.12, 3.13 ou 3.14. Testé sur macOS avec Python 3.14.
 
-- recevoir et valider un dossier de sinistre ;
-- analyser au moins deux modalites, par exemple formulaire + image ou formulaire + document ;
-- produire des conclusions structurees dans l'EvidenceStore ;
-- rechercher les clauses pertinentes du contrat et citer les preuves utilisees ;
-- calculer un score de risque de fraude avec des signaux explicables ;
-- prendre une decision ou orienter le dossier vers une revue humaine ;
-- gerer au moins un fichier manquant, une information contradictoire ou une sortie invalide ;
-- fournir une demonstration, des tests et des mesures ;
-- documenter les choix techniques, les limites, la latence et le cout estime.
-
-Les equipes peuvent choisir le niveau de base, intermediaire ou avance decrit dans [BRIEF.md](BRIEF.md). Elles doivent privilegier une chaine complete et mesuree plutot qu'une couverture superficielle de toutes les modalites.
-
-## Dataset principal recommande
-
-Le projet recommande **VehiDE** pour l'analyse des dommages automobiles. Il contient environ 13 945 photos haute resolution et plus de 32 000 instances annotees. La page du dataset indique une licence Apache 2.0. Les instructions de telechargement reproductibles sont dans [data/vehide/README.md](data/vehide/README.md).
-
-Les images ne sont pas incluses dans GitHub en raison de leur taille ; chaque equipe les telecharge localement.
-
-Le pack de cas synthetiques inclut aussi des declarations, polices, clauses de contrat et resultats attendus pour tester le flux complet : [data/synthetic-dataset/README.md](data/synthetic-dataset/README.md).
-
-
-
-## Principes non negociables
-
-- Les donnees de demonstration sont synthetiques : ne jamais deposer de donnees personnelles reelles.
-- L'arbitre ne lit que l'EvidenceStore, jamais les pieces brutes.
-- Toute affirmation de decision doit citer un `evidence_id` existant.
-- Une sortie invalide doit etre rejetee explicitement et rester observable.
-- Les secrets restent dans un fichier `.env` local et ne sont jamais commites.
-
-## Structure
-
-```text
-BRIEF.md                 Sujet et objectifs
-ARCHITECTURE.md          Architecture cible et flux de demo
-DATASETS.md              Donnees autorisees et regles de confidentialite
-EVALUATION.md            Mesures et grille de notation
-SUBMISSION.md            Checklist de rendu des equipes
-EVALUATOR_GUIDE.md       Procedure de notation commune
-contracts/               Contrats JSON de l'interface entre agents
-data/sample-claim/       Dossier synthetique de demonstration
-data/synthetic-dataset/  Cas, polices et contrat synthetiques
-data/vehide/             Instructions pour le dataset image principal
+```bash
+cd apps/agents
+python3.14 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+pytest
+python -m app.cli
 ```
 
-## Services optionnels
+`pytest` lance les tests. `python -m app.cli` traite les 4 cas du kit et doit finir par :
 
-Une implementation locale est acceptable. Les services suivants sont facultatifs : un fournisseur LLM, Supabase pour la persistance et Langfuse pour la tracabilite. Les equipes doivent documenter leurs choix et les limites de leur prototype.
+```text
+4 of 4 kit cases match the expected results.
+```
 
-## Licence des donnees
+Pour voir un dossier en entier, avec les preuves, la décision et la lettre :
 
-Chaque equipe doit verifier la licence des jeux de donnees externes utilises et l'indiquer dans sa presentation. Le dossier `data/sample-claim` est synthetique et fourni uniquement pour la demonstration.
+```bash
+python -m app.cli 1
+```
+
+Le modèle de vision n'est pas nécessaire pour ces commandes. Pour lire de vraies photos ou lancer l'API, voir [le guide du service](apps/agents/README.md).
+
+## Comment ça marche
+
+1. **Lire.** Des agents lisent la déclaration, le devis et les photos.
+2. **Noter.** Chaque fait est noté dans l'EvidenceStore, avec un identifiant et sa source.
+3. **Comparer.** VeriClaim cherche les contradictions et calcule un risque de fraude.
+4. **Décider.** L'arbitre applique le contrat. Il ne voit que l'EvidenceStore, jamais les pièces.
+5. **Vérifier.** Une décision qui cite une preuve inexistante est rejetée.
+6. **Écrire.** VeriClaim prépare une lettre pour le client.
+
+Les règles, les choix techniques et les erreurs sont expliqués dans [l'architecture](apps/agents/ARCHITECTURE.md) (en anglais).
+
+## Nos limites
+
+- Les photos du kit sont des dessins avec du texte, donc faciles à lire.
+- Le modèle peut voir un dégât qui n'existe pas : sur 4 photos sur 30 au premier essai, sur 1 photo sur 59 avec une meilleure question. Une personne vérifie donc toujours avant de payer.
+- Nous ne savons pas si une photo montre bien la voiture du client.
+- Nous ne voyons pas si le même dossier est envoyé deux fois.
+- Nos tests sont petits, et nous les avons écrits nous-mêmes.
+
+La liste complète est dans [l'architecture](apps/agents/ARCHITECTURE.md#limits).
+
+## Les dossiers
+
+| Dossier | Contenu |
+|---|---|
+| [`apps/agents/`](apps/agents) | Le service d'IA : agents, règles, API, tests |
+| [`apps/web/`](apps/web) | L'application web |
+| [`results/`](results) | Nos mesures et un exemple de décision |
+| [`contracts/`](contracts) | Le schéma de l'EvidenceStore |
+| [`data/`](data) | Les données du kit |
+| [`hackshield/`](hackshield) | Notre premier prototype, remplacé par `apps/agents/` |
+
+## Pour le jury
+
+[La checklist de rendu](SUBMISSION.md) donne nos réponses et les liens vers les preuves. [La présentation](PRESENTATION.md) donne le texte de notre passage et la démo.
+
+Les documents du kit : [sujet](BRIEF.md), [architecture demandée](ARCHITECTURE.md), [grille de notation](EVALUATION.md), [guide de notation](EVALUATOR_GUIDE.md), [résultats attendus](RESULTS_EXPECTATIONS.md), [données](DATASETS.md), [organisation](COLLABORATION.md).
+
+## Données et licences
+
+Tous les dossiers de ce dépôt sont inventés. Il ne contient aucune photo de voiture.
+
+| Source | Utilisation | Licence indiquée |
+|---|---|---|
+| [COCO Car Damage](https://www.kaggle.com/datasets/lplenka/coco-car-damage-detection-dataset) | Photos de voitures abîmées, pour tester le modèle | CC0 sur Kaggle |
+| [Voitures d'occasion](https://www.kaggle.com/datasets/boulahchichenadir/algerian-used-cars) | Photos de voitures sans dégât, pour tester le modèle | CC0 sur Kaggle |
+| [Qwen3-VL-2B](https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF) | Modèle de vision | Apache 2.0 |

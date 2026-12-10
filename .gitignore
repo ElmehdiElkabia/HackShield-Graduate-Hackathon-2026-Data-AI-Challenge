@@ -35,6 +35,9 @@ out/
 *.pt
 *.onnx
 
+# Saved answers of the vision model
+.cache/
+
 # Training outputs
 runs/
 

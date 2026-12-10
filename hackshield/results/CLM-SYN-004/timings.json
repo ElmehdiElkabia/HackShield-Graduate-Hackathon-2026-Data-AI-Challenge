@@ -1,0 +1,14 @@
+{
+  "total_ms": 0.896,
+  "steps_ms": {
+    "validation": 0.015,
+    "form_agent": 0.02,
+    "attachment_agents": 0.14,
+    "contract_reasoner": 0.274,
+    "consistency_auditor": 0.028,
+    "fraud_aggregator": 0.004,
+    "schema_check": 0.31,
+    "arbiter": 0.101,
+    "letter": 0.004
+  }
+}

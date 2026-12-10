@@ -1,0 +1,60 @@
+{
+  "claim_id": "CLM-SYN-004",
+  "decision": "not_covered",
+  "route": "automatic",
+  "fraud_score": 0.0,
+  "fraud_risk": "low",
+  "fraud_signals": [
+    "Not assessed: the contract excludes this claim, so no payment is at stake. Consistency issues stay logged for audit."
+  ],
+  "eligible_amount_eur": null,
+  "citations": [
+    "ev-form-incident-type",
+    "ev-policy-coverage",
+    "ev-contract-coverage-check",
+    "C-02",
+    "ev-form-declared-amount",
+    "ev-form-incident-date",
+    "ev-pdf-repair-estimate-amount",
+    "ev-pdf-repair-estimate-date",
+    "ev-pdf-repair-estimate-zone"
+  ],
+  "confidence": 0.95,
+  "needs_human_review": false,
+  "explanation": "The declared incident type is mechanical_failure. Policy POL-SYN-AUTO-004 covers: third_party_liability. Incident type 'mechanical_failure' is excluded by the contract. Clause C-02 applies. Audit note: 3 consistency issue(s) logged (amount_mismatch, estimate_before_incident, estimate_incident_mismatch); not scored because no payment is due.",
+  "reasons": [
+    {
+      "statement": "The declared incident type is mechanical_failure.",
+      "citations": [
+        "ev-form-incident-type"
+      ]
+    },
+    {
+      "statement": "Policy POL-SYN-AUTO-004 covers: third_party_liability.",
+      "citations": [
+        "ev-policy-coverage"
+      ]
+    },
+    {
+      "statement": "Incident type 'mechanical_failure' is excluded by the contract. Clause C-02 applies.",
+      "citations": [
+        "ev-contract-coverage-check",
+        "C-02"
+      ]
+    },
+    {
+      "statement": "Audit note: 3 consistency issue(s) logged (amount_mismatch, estimate_before_incident, estimate_incident_mismatch); not scored because no payment is due.",
+      "citations": [
+        "ev-form-declared-amount",
+        "ev-form-incident-date",
+        "ev-form-incident-type",
+        "ev-pdf-repair-estimate-amount",
+        "ev-pdf-repair-estimate-date",
+        "ev-pdf-repair-estimate-zone"
+      ]
+    }
+  ],
+  "amounts": {},
+  "errors": [],
+  "produced_by": "rule-arbiter"
+}

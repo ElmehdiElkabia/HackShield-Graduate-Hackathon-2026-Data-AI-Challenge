@@ -1,0 +1,274 @@
+{
+  "claim_id": "CLM-SYN-002",
+  "domain": "auto",
+  "evidences": [
+    {
+      "evidence_id": "ev-form-incident-date",
+      "source_type": "form",
+      "source_ref": "claim#/incident/date",
+      "claim": "The declared incident date is 2026-11-20.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "incident_date",
+        "value": "2026-11-20"
+      }
+    },
+    {
+      "evidence_id": "ev-form-incident-type",
+      "source_type": "form",
+      "source_ref": "claim#/incident/type",
+      "claim": "The declared incident type is collision.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "incident_type",
+        "value": "collision",
+        "inferred": false
+      }
+    },
+    {
+      "evidence_id": "ev-form-incident-description",
+      "source_type": "form",
+      "source_ref": "claim#/incident/description",
+      "claim": "The policyholder describes: \"Front impact at low speed.\"",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "incident_description",
+        "value": "Front impact at low speed.",
+        "sides": [
+          "front"
+        ],
+        "declared_severity": null
+      }
+    },
+    {
+      "evidence_id": "ev-form-declared-amount",
+      "source_type": "form",
+      "source_ref": "claim#/estimated_amount_eur",
+      "claim": "The declared estimated amount is 4200 EUR.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "declared_amount",
+        "value": 4200.0
+      }
+    },
+    {
+      "evidence_id": "ev-image-damage-front-bumper",
+      "source_type": "image",
+      "source_ref": "damage-front-bumper.svg#pare-chocs-avant",
+      "claim": "The image shows no notable damage on: Pare-chocs avant.",
+      "confidence": 0.9,
+      "attributes": {
+        "kind": "image_damage",
+        "zone": "Pare-chocs avant",
+        "damage": false,
+        "severity": "none",
+        "sides": [
+          "front"
+        ],
+        "backend": "svg-annotations"
+      }
+    },
+    {
+      "evidence_id": "ev-form-missing-repair-estimate",
+      "source_type": "form",
+      "source_ref": "claim#/attachments",
+      "claim": "The claim file contains no usable repair estimate.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "missing_attachment",
+        "value": "repair_estimate"
+      }
+    },
+    {
+      "evidence_id": "ev-policy-coverage",
+      "source_type": "contract",
+      "source_ref": "policy:POL-SYN-AUTO-002#coverage",
+      "claim": "Policy POL-SYN-AUTO-002 covers: collision_damage, theft, glass.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "policy_coverage",
+        "value": [
+          "collision_damage",
+          "theft",
+          "glass"
+        ]
+      }
+    },
+    {
+      "evidence_id": "ev-policy-period",
+      "source_type": "contract",
+      "source_ref": "policy:POL-SYN-AUTO-002#period",
+      "claim": "Policy POL-SYN-AUTO-002 is effective from 2026-01-01 to 2026-12-31.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "policy_period",
+        "from": "2026-01-01",
+        "to": "2026-12-31"
+      }
+    },
+    {
+      "evidence_id": "ev-policy-deductible",
+      "source_type": "contract",
+      "source_ref": "policy:POL-SYN-AUTO-002#deductible",
+      "claim": "The policy deductible is 500 EUR.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "policy_deductible",
+        "value": 500.0
+      }
+    },
+    {
+      "evidence_id": "ev-contract-coverage-check",
+      "source_type": "contract",
+      "source_ref": "policy:POL-SYN-AUTO-002#coverage-check",
+      "claim": "collision_damage is part of the policy and the incident date is within the policy period.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "coverage_check",
+        "covered": true,
+        "reason_code": "covered",
+        "clause_id": "C-01",
+        "required_coverage": "collision_damage",
+        "incident_type": "collision"
+      }
+    },
+    {
+      "evidence_id": "ev-contract-c-01",
+      "source_type": "contract",
+      "source_ref": "auto-policy-synthetic.md#C-01",
+      "claim": "Clause C-01 (Collision damage): Collision damage is covered when the incident occurs between the policy effective dates and the reported damage is consistent with the declared event.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "clause",
+        "clause_id": "C-01",
+        "title": "Collision damage",
+        "found_by": [
+          "bm25",
+          "rule"
+        ],
+        "queries": [
+          "incident"
+        ],
+        "bm25_score": 1.23
+      }
+    },
+    {
+      "evidence_id": "ev-contract-c-02",
+      "source_type": "contract",
+      "source_ref": "auto-policy-synthetic.md#C-02",
+      "claim": "Clause C-02 (Mechanical failure): Mechanical failure without an insured collision is excluded from `collision_damage` coverage.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "clause",
+        "clause_id": "C-02",
+        "title": "Mechanical failure",
+        "found_by": [
+          "bm25"
+        ],
+        "queries": [
+          "incident"
+        ],
+        "bm25_score": 1.373
+      }
+    },
+    {
+      "evidence_id": "ev-contract-c-03",
+      "source_type": "contract",
+      "source_ref": "auto-policy-synthetic.md#C-03",
+      "claim": "Clause C-03 (Evidence requirement): The claimant must provide a description of the incident and reasonable evidence of the damage. Missing evidence does not prove fraud; it requires human review.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "clause",
+        "clause_id": "C-03",
+        "title": "Evidence requirement",
+        "found_by": [
+          "bm25"
+        ],
+        "queries": [
+          "evidence"
+        ],
+        "bm25_score": 9.541
+      }
+    },
+    {
+      "evidence_id": "ev-contract-c-04",
+      "source_type": "contract",
+      "source_ref": "auto-policy-synthetic.md#C-04",
+      "claim": "Clause C-04 (Fraud review): Material contradictions between the declared date, the damage description, the repair estimate and available history require a fraud review. A fraud signal is not, by itself, proof of fraud.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "clause",
+        "clause_id": "C-04",
+        "title": "Fraud review",
+        "found_by": [
+          "bm25"
+        ],
+        "queries": [
+          "fraud"
+        ],
+        "bm25_score": 8.381
+      }
+    },
+    {
+      "evidence_id": "ev-contract-c-05",
+      "source_type": "contract",
+      "source_ref": "auto-policy-synthetic.md#C-05",
+      "claim": "Clause C-05 (Deductible): When a covered claim is accepted, the deductible stated in the policy is subtracted from the eligible repair amount.",
+      "confidence": 1.0,
+      "attributes": {
+        "kind": "clause",
+        "clause_id": "C-05",
+        "title": "Deductible",
+        "found_by": [
+          "bm25"
+        ],
+        "queries": [
+          "deductible"
+        ],
+        "bm25_score": 7.923
+      }
+    }
+  ],
+  "fraud": {
+    "score": 0.288,
+    "signals": [
+      "zone_mismatch (+0.25): The declared impact side (front) shows no notable damage on the images. This is a signal, not proof of fraud."
+    ],
+    "risk": "unknown",
+    "assessed": "partial",
+    "signal_codes": [
+      "zone_mismatch"
+    ],
+    "evidence_ids": [
+      "ev-form-incident-description",
+      "ev-image-damage-front-bumper"
+    ]
+  },
+  "consistency": {
+    "status": "inconsistent",
+    "issues": [
+      "zone_mismatch: The declared impact side (front) shows no notable damage on the images.",
+      "missing_evidence: The claim file contains no usable repair estimate."
+    ],
+    "details": [
+      {
+        "code": "zone_mismatch",
+        "message": "The declared impact side (front) shows no notable damage on the images.",
+        "evidence_ids": [
+          "ev-form-incident-description",
+          "ev-image-damage-front-bumper"
+        ],
+        "value": null
+      },
+      {
+        "code": "missing_evidence",
+        "message": "The claim file contains no usable repair estimate.",
+        "evidence_ids": [
+          "ev-form-missing-repair-estimate"
+        ],
+        "value": null
+      }
+    ]
+  },
+  "errors": []
+}

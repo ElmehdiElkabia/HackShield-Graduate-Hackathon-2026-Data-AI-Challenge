@@ -1,0 +1,2093 @@
+{
+  "date": "2026-12-10",
+  "photos": [
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/62.jpg",
+      "parts": [
+        "door",
+        "fender"
+      ],
+      "severities": [
+        "minor"
+      ],
+      "said": {
+        "damage": true,
+        "part": "door",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/55.jpg",
+      "parts": [
+        "door"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "door",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/53.jpg",
+      "parts": [
+        "door"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "door",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/39.jpg",
+      "parts": [
+        "door"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "door",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/52.jpg",
+      "parts": [
+        "hood",
+        "front_bumper"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "hood",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/56.jpg",
+      "parts": [
+        "hood"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "hood",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/27.jpg",
+      "parts": [
+        "hood"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "hood",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/50.jpg",
+      "parts": [
+        "hood"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "hood",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/26.jpg",
+      "parts": [
+        "hood",
+        "front_bumper"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "hood",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/43.jpg",
+      "parts": [
+        "front_bumper",
+        "headlamp"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/8.jpg",
+      "parts": [
+        "front_bumper",
+        "fender"
+      ],
+      "severities": [
+        "moderate",
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/6.jpg",
+      "parts": [
+        "front_bumper"
+      ],
+      "severities": [
+        "moderate"
+      ],
+      "said": {
+        "damage": true,
+        "part": "fender",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/71.jpg",
+      "parts": [
+        "front_bumper"
+      ],
+      "severities": [
+        "moderate",
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/76.jpg",
+      "parts": [
+        "front_bumper"
+      ],
+      "severities": [
+        "minor"
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/21.jpg",
+      "parts": [
+        "rear_bumper",
+        "fender"
+      ],
+      "severities": [
+        "moderate"
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/57.jpg",
+      "parts": [
+        "rear_bumper"
+      ],
+      "severities": [
+        "moderate",
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/2.jpg",
+      "parts": [
+        "rear_bumper",
+        "fender"
+      ],
+      "severities": [
+        "moderate"
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/36.jpg",
+      "parts": [
+        "rear_bumper",
+        "trunk"
+      ],
+      "severities": [
+        "moderate",
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "trunk",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/38.jpg",
+      "parts": [
+        "rear_bumper",
+        "trunk"
+      ],
+      "severities": [
+        "moderate"
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged",
+      "photo": "coco-car-damage/img/80.jpg",
+      "parts": [
+        "rear_bumper"
+      ],
+      "severities": [
+        "minor",
+        "moderate"
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/sandero/car1214.jpg",
+      "said": {
+        "damage": false,
+        "part": "front_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/hyundai tucson/car651.jpg",
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/polo/car1158.jpg",
+      "said": {
+        "damage": false,
+        "part": "front_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/mercedes class a/car896.jpg",
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/toyota corolla/car1435.jpg",
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/megane/car783.jpg",
+      "said": {
+        "damage": false,
+        "part": "front_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/megane/car873.jpg",
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/mercedes class a/car903.jpg",
+      "said": {
+        "damage": false,
+        "part": "front_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/megane/car859.jpg",
+      "said": {
+        "damage": false,
+        "part": "front_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/bmw serie 1/car17.jpg",
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/symbol/car1382.jpg",
+      "said": {
+        "damage": false,
+        "part": "front_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/clio/car213.jpg",
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/sandero/car1303.jpg",
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/toyota corolla/car1456.jpg",
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/megane/car750.jpg",
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/picanto/car1076.jpg",
+      "said": {
+        "damage": false,
+        "part": "front_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/Golf/car475.jpg",
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/polo/car1148.jpg",
+      "said": {
+        "damage": false,
+        "part": "front_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/chevrolet spark/car80.jpg",
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "whole car",
+      "photo": "used-cars/megane/car820.jpg",
+      "said": {
+        "damage": false,
+        "part": "front_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "close-up",
+      "photo": "coco-car-damage/img/54.jpg",
+      "box": [
+        544,
+        544,
+        864,
+        864
+      ],
+      "said": {
+        "damage": false,
+        "part": "headlamp",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "close-up",
+      "photo": "coco-car-damage/img/22.jpg",
+      "box": [
+        0,
+        480,
+        448,
+        928
+      ],
+      "said": {
+        "damage": false,
+        "part": "fender",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "close-up",
+      "photo": "coco-car-damage/img/37.jpg",
+      "box": [
+        128,
+        544,
+        608,
+        1024
+      ],
+      "said": {
+        "damage": false,
+        "part": "rear_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "close-up",
+      "photo": "coco-car-damage/img/75.jpg",
+      "box": [
+        64,
+        160,
+        480,
+        576
+      ],
+      "said": {
+        "damage": false,
+        "part": "hood",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "close-up",
+      "photo": "coco-car-damage/img/23.jpg",
+      "box": [
+        128,
+        160,
+        640,
+        672
+      ],
+      "said": {
+        "damage": false,
+        "part": "hood",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "close-up",
+      "photo": "coco-car-damage/img/27.jpg",
+      "box": [
+        160,
+        576,
+        480,
+        896
+      ],
+      "said": {
+        "damage": false,
+        "part": "front_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "close-up",
+      "photo": "coco-car-damage/img/56.jpg",
+      "box": [
+        288,
+        576,
+        608,
+        896
+      ],
+      "said": {
+        "damage": false,
+        "part": "front_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "close-up",
+      "photo": "coco-car-damage/img/76.jpg",
+      "box": [
+        704,
+        64,
+        1024,
+        384
+      ],
+      "said": {
+        "damage": false,
+        "part": "headlamp",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "close-up",
+      "photo": "coco-car-damage/img/24.jpg",
+      "box": [
+        576,
+        320,
+        928,
+        672
+      ],
+      "said": {
+        "damage": false,
+        "part": "door",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "close-up",
+      "photo": "coco-car-damage/img/26.jpg",
+      "box": [
+        32,
+        544,
+        352,
+        864
+      ],
+      "said": {
+        "damage": false,
+        "part": "front_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/62.jpg",
+      "parts": [
+        "door",
+        "fender"
+      ],
+      "severities": [
+        "minor"
+      ],
+      "said": {
+        "damage": true,
+        "part": "door",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/55.jpg",
+      "parts": [
+        "door"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/53.jpg",
+      "parts": [
+        "door"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "door",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/39.jpg",
+      "parts": [
+        "door"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "door",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/52.jpg",
+      "parts": [
+        "hood",
+        "front_bumper"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/56.jpg",
+      "parts": [
+        "hood"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": false,
+        "part": "hood",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/27.jpg",
+      "parts": [
+        "hood"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "hood",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/50.jpg",
+      "parts": [
+        "hood"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "hood",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/26.jpg",
+      "parts": [
+        "hood",
+        "front_bumper"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "hood",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/43.jpg",
+      "parts": [
+        "front_bumper",
+        "headlamp"
+      ],
+      "severities": [
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/8.jpg",
+      "parts": [
+        "front_bumper",
+        "fender"
+      ],
+      "severities": [
+        "moderate",
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/6.jpg",
+      "parts": [
+        "front_bumper"
+      ],
+      "severities": [
+        "moderate"
+      ],
+      "said": {
+        "damage": true,
+        "part": "fender",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/71.jpg",
+      "parts": [
+        "front_bumper"
+      ],
+      "severities": [
+        "moderate",
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/76.jpg",
+      "parts": [
+        "front_bumper"
+      ],
+      "severities": [
+        "minor"
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/21.jpg",
+      "parts": [
+        "rear_bumper",
+        "fender"
+      ],
+      "severities": [
+        "moderate"
+      ],
+      "said": {
+        "damage": true,
+        "part": "fender",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/57.jpg",
+      "parts": [
+        "rear_bumper"
+      ],
+      "severities": [
+        "moderate",
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/2.jpg",
+      "parts": [
+        "rear_bumper",
+        "fender"
+      ],
+      "severities": [
+        "moderate"
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/36.jpg",
+      "parts": [
+        "rear_bumper",
+        "trunk"
+      ],
+      "severities": [
+        "moderate",
+        "severe"
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/38.jpg",
+      "parts": [
+        "rear_bumper",
+        "trunk"
+      ],
+      "severities": [
+        "moderate"
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "damaged, tiny",
+      "photo": "coco-car-damage/img/80.jpg",
+      "parts": [
+        "rear_bumper"
+      ],
+      "severities": [
+        "minor",
+        "moderate"
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/1.jpg",
+      "box": [
+        0,
+        160,
+        330,
+        490
+      ],
+      "said": {
+        "problem": "the photo is too blurry"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/10.jpg",
+      "box": [
+        640,
+        128,
+        1024,
+        512
+      ],
+      "said": {
+        "damage": false,
+        "part": "door",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/14.jpg",
+      "box": [
+        0,
+        0,
+        460,
+        460
+      ],
+      "said": {
+        "problem": "the photo is too blurry"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/16.jpg",
+      "box": [
+        0,
+        330,
+        384,
+        714
+      ],
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/16.jpg",
+      "box": [
+        600,
+        50,
+        984,
+        434
+      ],
+      "said": {
+        "damage": false,
+        "part": "fender",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/18.jpg",
+      "box": [
+        650,
+        400,
+        1000,
+        750
+      ],
+      "said": {
+        "damage": false,
+        "part": "door",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/33.jpg",
+      "box": [
+        0,
+        20,
+        440,
+        460
+      ],
+      "said": {
+        "damage": false,
+        "part": "door",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/49.jpg",
+      "box": [
+        260,
+        60,
+        600,
+        400
+      ],
+      "said": {
+        "damage": false,
+        "part": "rear_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/49.jpg",
+      "box": [
+        580,
+        60,
+        1000,
+        480
+      ],
+      "said": {
+        "damage": false,
+        "part": "trunk",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/61.jpg",
+      "box": [
+        150,
+        220,
+        490,
+        560
+      ],
+      "said": {
+        "damage": false,
+        "part": "rear_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/64.jpg",
+      "box": [
+        520,
+        335,
+        1000,
+        815
+      ],
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/69.jpg",
+      "box": [
+        60,
+        330,
+        440,
+        710
+      ],
+      "said": {
+        "damage": false,
+        "part": "trunk",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/73.jpg",
+      "box": [
+        560,
+        20,
+        900,
+        360
+      ],
+      "said": {
+        "damage": false,
+        "part": "rear_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "practice",
+      "photo": "coco-car-damage/img/77.jpg",
+      "box": [
+        720,
+        100,
+        1024,
+        404
+      ],
+      "said": {
+        "damage": false,
+        "part": "door",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/3.jpg",
+      "box": [
+        128,
+        0,
+        512,
+        384
+      ],
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/9.jpg",
+      "box": [
+        500,
+        220,
+        884,
+        604
+      ],
+      "said": {
+        "damage": false,
+        "part": "fender",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/15.jpg",
+      "box": [
+        560,
+        0,
+        1000,
+        440
+      ],
+      "said": {
+        "damage": true,
+        "part": "trunk",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/17.jpg",
+      "box": [
+        160,
+        60,
+        480,
+        380
+      ],
+      "said": {
+        "damage": false,
+        "part": "door",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/32.jpg",
+      "box": [
+        60,
+        60,
+        380,
+        380
+      ],
+      "said": {
+        "damage": false,
+        "part": "trunk",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/34.jpg",
+      "box": [
+        100,
+        0,
+        478,
+        378
+      ],
+      "said": {
+        "damage": false,
+        "part": "hood",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/34.jpg",
+      "box": [
+        660,
+        60,
+        1000,
+        400
+      ],
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/41.jpg",
+      "box": [
+        565,
+        200,
+        949,
+        584
+      ],
+      "said": {
+        "damage": false,
+        "part": "door",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/44.jpg",
+      "box": [
+        170,
+        200,
+        554,
+        584
+      ],
+      "said": {
+        "damage": false,
+        "part": "door",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/51.jpg",
+      "box": [
+        370,
+        470,
+        754,
+        854
+      ],
+      "said": {
+        "damage": false,
+        "part": "headlamp",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/51.jpg",
+      "box": [
+        384,
+        100,
+        768,
+        484
+      ],
+      "said": {
+        "damage": false,
+        "part": "hood",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/59.jpg",
+      "box": [
+        0,
+        20,
+        290,
+        310
+      ],
+      "said": {
+        "damage": false,
+        "part": "hood",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/68.jpg",
+      "box": [
+        230,
+        140,
+        620,
+        530
+      ],
+      "said": {
+        "damage": false,
+        "part": "other",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/70.jpg",
+      "box": [
+        0,
+        300,
+        380,
+        680
+      ],
+      "said": {
+        "damage": false,
+        "part": "door",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new close-up",
+      "half": "check",
+      "photo": "coco-car-damage/img/74.jpg",
+      "box": [
+        0,
+        420,
+        400,
+        820
+      ],
+      "said": {
+        "problem": "the photo is too blurry"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/1.jpg",
+      "box": [
+        116,
+        45,
+        802,
+        731
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/4.jpg",
+      "box": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/7.jpg",
+      "box": [
+        181,
+        145,
+        533,
+        497
+      ],
+      "said": {
+        "damage": true,
+        "part": "door",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/10.jpg",
+      "box": [
+        244,
+        400,
+        732,
+        888
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/14.jpg",
+      "box": [
+        234,
+        270,
+        988,
+        1024
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/16.jpg",
+      "box": [
+        285,
+        287,
+        770,
+        772
+      ],
+      "said": {
+        "damage": true,
+        "part": "door",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/18.jpg",
+      "box": [
+        235,
+        262,
+        555,
+        582
+      ],
+      "said": {
+        "damage": true,
+        "part": "door",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/20.jpg",
+      "box": [
+        254,
+        196,
+        674,
+        616
+      ],
+      "said": {
+        "damage": true,
+        "part": "fender",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/29.jpg",
+      "box": [
+        0,
+        156,
+        400,
+        556
+      ],
+      "said": {
+        "damage": true,
+        "part": "hood",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/31.jpg",
+      "box": [
+        86,
+        89,
+        1021,
+        1024
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/33.jpg",
+      "box": [
+        554,
+        422,
+        1024,
+        892
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/40.jpg",
+      "box": [
+        0,
+        14,
+        1010,
+        1024
+      ],
+      "said": {
+        "damage": true,
+        "part": "fender",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/42.jpg",
+      "box": [
+        241,
+        366,
+        677,
+        802
+      ],
+      "said": {
+        "damage": true,
+        "part": "fender",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/46.jpg",
+      "box": [
+        594,
+        481,
+        914,
+        801
+      ],
+      "said": {
+        "damage": true,
+        "part": "headlamp",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/49.jpg",
+      "box": [
+        257,
+        429,
+        577,
+        749
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/58.jpg",
+      "box": [
+        0,
+        9,
+        496,
+        505
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/61.jpg",
+      "box": [
+        167,
+        288,
+        903,
+        1024
+      ],
+      "said": {
+        "damage": true,
+        "part": "trunk",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/64.jpg",
+      "box": [
+        297,
+        121,
+        617,
+        441
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/69.jpg",
+      "box": [
+        371,
+        553,
+        691,
+        873
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/73.jpg",
+      "box": [
+        202,
+        434,
+        790,
+        1022
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "practice",
+      "photo": "coco-car-damage/img/77.jpg",
+      "box": [
+        293,
+        319,
+        794,
+        820
+      ],
+      "said": {
+        "damage": true,
+        "part": "fender",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/3.jpg",
+      "box": [
+        154,
+        368,
+        474,
+        688
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/5.jpg",
+      "box": [
+        161,
+        169,
+        750,
+        758
+      ],
+      "said": {
+        "damage": true,
+        "part": "hood",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/9.jpg",
+      "box": [
+        2,
+        502,
+        524,
+        1024
+      ],
+      "said": {
+        "damage": true,
+        "part": "fender",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/13.jpg",
+      "box": [
+        119,
+        66,
+        869,
+        816
+      ],
+      "said": {
+        "damage": true,
+        "part": "trunk",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/15.jpg",
+      "box": [
+        136,
+        66,
+        456,
+        386
+      ],
+      "said": {
+        "damage": true,
+        "part": "trunk",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/17.jpg",
+      "box": [
+        166,
+        302,
+        707,
+        843
+      ],
+      "said": {
+        "damage": true,
+        "part": "door",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/19.jpg",
+      "box": [
+        410,
+        447,
+        730,
+        767
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "minor"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/25.jpg",
+      "box": [
+        229,
+        529,
+        660,
+        960
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/30.jpg",
+      "box": [
+        336,
+        157,
+        863,
+        684
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/32.jpg",
+      "box": [
+        335,
+        153,
+        909,
+        727
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/34.jpg",
+      "box": [
+        0,
+        137,
+        887,
+        1024
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/41.jpg",
+      "box": [
+        0,
+        154,
+        870,
+        1024
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/44.jpg",
+      "box": [
+        477,
+        344,
+        842,
+        709
+      ],
+      "said": {
+        "damage": true,
+        "part": "trunk",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/47.jpg",
+      "box": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "said": {
+        "damage": true,
+        "part": "hood",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/51.jpg",
+      "box": [
+        54,
+        244,
+        381,
+        571
+      ],
+      "said": {
+        "damage": true,
+        "part": "front_bumper",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/59.jpg",
+      "box": [
+        269,
+        364,
+        929,
+        1024
+      ],
+      "said": {
+        "damage": true,
+        "part": "fender",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/63.jpg",
+      "box": [
+        92,
+        275,
+        775,
+        958
+      ],
+      "said": {
+        "damage": true,
+        "part": "rear_bumper",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/68.jpg",
+      "box": [
+        269,
+        465,
+        763,
+        959
+      ],
+      "said": {
+        "damage": true,
+        "part": "fender",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/70.jpg",
+      "box": [
+        704,
+        514,
+        1024,
+        834
+      ],
+      "said": {
+        "damage": true,
+        "part": "headlamp",
+        "severity": "severe"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/74.jpg",
+      "box": [
+        305,
+        205,
+        888,
+        788
+      ],
+      "said": {
+        "damage": true,
+        "part": "fender",
+        "severity": "moderate"
+      }
+    },
+    {
+      "group": "new damage",
+      "half": "check",
+      "photo": "coco-car-damage/img/78.jpg",
+      "box": [
+        96,
+        381,
+        475,
+        760
+      ],
+      "said": {
+        "damage": true,
+        "part": "headlamp",
+        "severity": "severe"
+      }
+    }
+  ]
+}
