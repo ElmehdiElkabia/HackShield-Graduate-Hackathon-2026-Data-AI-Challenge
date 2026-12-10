@@ -1,8 +1,10 @@
-"""Reads the kit files: the policies, the 4 synthetic claims and the contract clauses."""
+"""Reads the kit files: the policies, the 4 synthetic claims, the drawings and the contract clauses."""
 
+import hashlib
 import json
 import re
 from functools import cache
+from pathlib import Path
 
 from app.config import DATA_DIR
 from app.models import Clause, Policy
@@ -29,6 +31,15 @@ def load_kit_claims() -> list[dict]:
 def load_expected_results() -> list[dict]:
     """The right answer for each kit claim, in the same order as the claims."""
     return json.loads((DATASET_DIR / "expected-results.json").read_text(encoding="utf-8"))
+
+@cache
+def kit_drawings() -> frozenset[str]:
+    """The fingerprints of the kit's drawings, the only drawings we trust."""
+    return frozenset(fingerprint(path) for path in (DATA_DIR / "sample-claim").glob("*.svg"))
+
+def fingerprint(path: Path) -> str:
+    """Different as soon as the file is different. Windows line endings don't count."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 @cache
 def load_clauses() -> tuple[Clause, ...]:

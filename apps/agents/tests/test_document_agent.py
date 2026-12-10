@@ -298,3 +298,22 @@ def test_broken_pdf(tmp_path):
 
     assert facts == []
     assert [e.code for e in errors] == ["extraction_failed"]
+
+@pytest.mark.parametrize("day, zone, different, message", [
+    ("2026-11-18", "pare-choc avant", [], None),
+    ("2026-01-03", "pare-choc avant", ["date"], "Another repair quote has a different date."),
+    ("2026-11-18", "pare-choc arriere", ["zone"], "Another repair quote has a different zone."),
+    ("2026-01-03", "pare-choc arriere", ["date", "zone"], "Another repair quote has a different date and zone."),
+])
+def test_another_quote_with_the_same_total(tmp_path, day, zone, different, message):
+    files = []
+    for name, when, where in [("a.txt", "2026-11-18", "pare-choc avant"), ("b.txt", day, zone)]:
+        path = tmp_path / name
+        path.write_text(f"Zone: {where}\nMontant total TTC: 1850 EUR\nDate du devis: {when}\n", encoding="utf-8")
+        files.append(path)
+
+    facts, _ = read_documents(check_claim(kit_claim(1), files))
+
+    other = by_id(facts).get("ev-pdf-other-quote-f2")
+    assert (other.attributes["different"] if other else []) == different
+    assert (other.claim if other else None) == message

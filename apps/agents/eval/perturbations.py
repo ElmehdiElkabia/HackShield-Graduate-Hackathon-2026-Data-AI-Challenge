@@ -261,11 +261,11 @@ def run_changes(cases: list[Case], kit: int = 1) -> Outcome:
             sent.append(path)
         return run_draft(draft.form, sent)
 
-def run_draft(claim: dict, files: list[Path]) -> Outcome:
+def run_draft(claim: dict, files: list[Path], trust_drawings: bool = False) -> Outcome:
     start = perf_counter()
     try:
         with patch("app.agents.form.today", return_value=TODAY):
-            result = run_claim(claim, files)
+            result = run_claim(claim, files, trust_drawings=trust_drawings)
     except InvalidClaim:
         return Outcome(INVALID, perf_counter() - start)
     except Exception as error:

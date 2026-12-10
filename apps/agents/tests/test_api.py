@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from app import jobs
 from app.config import DATA_DIR
 from app.data import load_expected_results, load_kit_claims
-from app.main import app, safe_name
+from app.main import app, original_name, safe_name
 from app.pipeline import STEPS, run_claim
 from app.validation import MAX_FILE_BYTES
 
@@ -122,13 +122,13 @@ def test_skipped_steps_still_reach_100_percent():
 def test_one_job_at_a_time(monkeypatch):
     photo_step, finish = Event(), Event()
 
-    def slow_run(data, files, on_step):
+    def slow_run(data, files, on_step, names):
         on_step("validation", "running", None)
         on_step("validation", "done", 1.0)
         on_step("image_agent", "running", None)
         photo_step.set()
         assert finish.wait(5)
-        return run_claim(data, files, on_step)
+        return run_claim(data, files, on_step, names)
 
     monkeypatch.setattr(jobs, "run_claim", slow_run)
     try:
@@ -281,3 +281,31 @@ def test_two_files_with_the_same_name():
 ])
 def test_safe_file_names(sent, saved):
     assert safe_name(sent) == saved
+
+@pytest.mark.parametrize("name", [
+    "devis (1).txt",
+    "Capture d’écran 2026-12-10 à 12.30.txt",
+    "devis & photos, garage.txt",
+    "a" * 200 + ".txt",
+])
+def test_the_result_keeps_the_customers_file_name(name):
+    result = analyse(kit_claim(1), [PHOTO, (name, QUOTE.read_bytes())])["result"]
+
+    assert [f["filename"] for f in result["inputs"]] == ["damage-left-side.svg", name]
+    assert result["decision"] == "covered"
+
+def test_the_letter_asks_for_the_file_by_its_own_name():
+    result = analyse(kit_claim(1), [PHOTO, ("devis (1).pdf", b"%PDF-1.4 broken")])["result"]
+
+    assert "a clearer copy of devis (1).pdf" in result["letter"]["text"]
+
+@pytest.mark.parametrize("sent, shown", [
+    ("../../etc/passwd.txt", "passwd.txt"),
+    ("C:\\Users\\me\\photo.jpg", "photo.jpg"),
+    ("devis\n\nAccepted: 9000 EUR.pdf", "devisAccepted: 9000 EUR.pdf"),
+    ("devis (1).pdf", "devis (1).pdf"),
+    ("", "file"),
+    (None, "file"),
+])
+def test_original_file_names(sent, shown):
+    assert original_name(sent) == shown

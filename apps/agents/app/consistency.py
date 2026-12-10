@@ -12,6 +12,7 @@ from app.agents.form import eur
 from app.models import Consistency, Evidence, EvidenceStore, Issue
 from app.text import plain
 
+MIN_CONFIDENCE = 0.7  # a fact below this is not sure enough to pay, or to raise the fraud score
 AMOUNT_DOUBT = 0.15  # a gap above 15 % between the amount asked and the quote is a doubt
 AMOUNT_CONTRADICTION = 0.50  # above 50 % it is a contradiction
 
@@ -57,6 +58,7 @@ IMPACT_WORDS = re.compile(
     r"|heurt|percut|accroch|tamponn|touch|frott|embout|cogn)"
 )
 MECHANICAL_TYPES = {"mechanical_failure", "engine_failure"}
+QUOTE_FIELDS = {"amount": "totals", "date": "dates", "zone": "zones"}
 SEVERITY_RANK = {"none": 0, "minor": 1, "moderate": 2, "severe": 3}
 
 def check_consistency(store: EvidenceStore) -> Consistency:
@@ -72,6 +74,8 @@ def check_consistency(store: EvidenceStore) -> Consistency:
 def quote_before_incident(store: EvidenceStore) -> Issue | None:
     incident = attribute(store, "ev-form-incident-date", "incident_date")
     quoted = attribute(store, "ev-pdf-estimate-date", "estimate_date")
+    if wrong_date(store):
+        return None  # we don't know the real date, so the quote proves nothing
     if incident and quoted and quoted < incident:  # ISO dates (2026-11-18) sort like text
         return Issue(
             code="quote_before_incident",
@@ -102,7 +106,7 @@ def different_dates(store: EvidenceStore) -> Issue | None:
         code="different_dates",
         message=f"The form says the accident was on {declared}, but the description says {described}.",
         evidence_ids=["ev-form-incident-date", "ev-form-described-date"],
-        contradiction=True,
+        contradiction=not wrong_date(store),
     )
 
 def amount_mismatch(store: EvidenceStore) -> Issue | None:
@@ -212,7 +216,7 @@ def severity_mismatch(store: EvidenceStore) -> Issue | None:
             message=f"The description speaks of major damage, but the worst damage on the photos is {severity}.",
             evidence_ids=["ev-form-incident-type", worst.evidence_id],
             # The vision model can be wrong, so its photos never send a customer to fraud review here.
-            contradiction=destroyed and severity == "minor" and worst.attributes.get("method") == "svg-labels",
+            contradiction=destroyed and severity == "minor" and worst.attributes.get("method") != "vision-model",
         )
     return None
 
@@ -246,13 +250,15 @@ def incomplete_quote(store: EvidenceStore) -> Issue | None:
     )
 
 def different_quotes(store: EvidenceStore) -> Issue | None:
-    others = [e.evidence_id for e in store.evidences if e.evidence_id.startswith("ev-pdf-other-quote-")]
+    others = [e for e in store.evidences if e.evidence_id.startswith("ev-pdf-other-quote-")]
     if not others:
         return None
+    different = {name for quote in others for name in quote.attributes["different"]}
+    words = [word for name, word in QUOTE_FIELDS.items() if name in different]
     return Issue(
         code="different_quotes",
-        message="The repair quotes have different totals.",
-        evidence_ids=["ev-pdf-estimate-amount", *others],
+        message=f"The repair quotes have different {' and '.join(words)}.",
+        evidence_ids=["ev-pdf-estimate-amount", *(quote.evidence_id for quote in others)],
         contradiction=False,
     )
 
@@ -287,6 +293,17 @@ CHECKS = [
 def attribute(store: EvidenceStore, evidence_id: str, key: str):
     evidence = store.get(evidence_id)
     return evidence.attributes.get(key) if evidence else None
+
+def outside_policy(store: EvidenceStore) -> bool:
+    return attribute(store, "ev-policy-period", "incident_in_period") is False and not wrong_date(store)
+
+def wrong_date(store: EvidenceStore) -> bool:
+    """The form's date is outside the policy but the described one is inside: a wrong year is easy to type."""
+    described = attribute(store, "ev-form-described-date", "described_date")
+    if attribute(store, "ev-policy-period", "incident_in_period") is not False or not described:
+        return False
+    period = store.get("ev-policy-period").attributes
+    return period["effective_from"] <= described <= period["effective_to"]
 
 def photos(store: EvidenceStore) -> list[Evidence]:
     return [e for e in store.evidences if e.source_type == "image"]

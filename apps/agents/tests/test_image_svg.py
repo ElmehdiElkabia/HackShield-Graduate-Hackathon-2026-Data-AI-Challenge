@@ -157,3 +157,36 @@ def test_two_photos_with_the_same_name(tmp_path):
 
     assert errors == []
     assert [f.evidence_id for f in facts] == ["ev-image-photo-damage", "ev-image-photo-damage-f2"]
+
+@pytest.mark.parametrize("name", KIT_DRAWINGS)
+def test_the_kit_drawings_are_trusted(name):
+    [fact], _ = read(SAMPLE_DIR / name)
+
+    assert fact.confidence == 0.9
+    assert fact.attributes["method"] == "svg-labels"
+
+def test_a_drawing_we_do_not_know_is_not_trusted(tmp_path):
+    [fact], errors = read(make_svg(tmp_path / "photo.svg", "Zone : portiere avant gauche", "Dommage visible"))
+
+    assert errors == []
+    assert fact.claim == "A drawing we don't know shows moderate damage on the portiere avant gauche."
+    assert fact.confidence == 0.6
+    assert fact.attributes["method"] == "unknown-svg-labels"
+
+def test_one_changed_letter_is_enough(tmp_path):
+    kit = (SAMPLE_DIR / "damage-left-side.svg").read_text(encoding="utf-8")
+    copy = tmp_path / "damage-left-side.svg"
+    copy.write_text(kit, encoding="utf-8")
+    [same], _ = read(copy)
+    copy.write_text(kit.replace("<svg ", "<svg  "), encoding="utf-8")
+    [changed], _ = read(copy)
+
+    assert (same.confidence, changed.confidence) == (0.9, 0.6)
+
+def test_windows_line_endings_do_not_matter(tmp_path):
+    copy = tmp_path / "photo.svg"
+    copy.write_bytes((SAMPLE_DIR / "damage-left-side.svg").read_bytes().replace(b"\n", b"\r\n"))
+
+    [fact], _ = read(copy)
+
+    assert fact.confidence == 0.9

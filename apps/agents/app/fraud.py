@@ -5,11 +5,12 @@ A high score means "a person must look at this", never "this is fraud" (clause C
 The weights are set by hand, not learned: the kit has no labelled fraud data.
 Facts that contradict each other are never below "medium".
 A claim we refuse is not scored, because nothing will be paid (case 004).
+A fact we are not sure about, like what the model saw on a photo, never raises the score.
 """
 
 from datetime import date
 
-from app.consistency import attribute
+from app.consistency import MIN_CONFIDENCE, attribute, outside_policy
 from app.models import EvidenceStore, Fraud, FraudRisk, Signal
 
 BASE_RISK = 0.05
@@ -67,7 +68,7 @@ def nothing_to_pay(store: EvidenceStore) -> str | None:
         return f"the contract excludes this claim ({coverage.attributes['excluded_by']})"
     if coverage and coverage.attributes["guarantee"] and not coverage.attributes["in_policy"]:
         return f"the policy does not include {coverage.attributes['guarantee']}"
-    if attribute(store, "ev-policy-period", "incident_in_period") is False:
+    if outside_policy(store):
         return "the incident is outside the policy dates"
     return None
 
@@ -77,10 +78,16 @@ def consistency_signals(store: EvidenceStore) -> list[Signal]:
         weight = WEIGHTS.get(issue.code)
         if weight is None:
             continue  # missing evidence is never a fraud signal (clause C-03)
+        if not all(is_sure(store, i) for i in issue.evidence_ids):
+            continue
         if issue.code == "amount_mismatch" and not issue.contradiction:
             weight = SMALL_AMOUNT_GAP_WEIGHT
         signals.append(Signal(code=issue.code, weight=weight, message=issue.message, evidence_ids=issue.evidence_ids))
     return signals
+
+def is_sure(store: EvidenceStore, evidence_id: str) -> bool:
+    evidence = store.get(evidence_id)
+    return evidence is None or evidence.confidence >= MIN_CONFIDENCE
 
 def early_claim(store: EvidenceStore) -> Signal | None:
     incident = store.get("ev-form-incident-date")

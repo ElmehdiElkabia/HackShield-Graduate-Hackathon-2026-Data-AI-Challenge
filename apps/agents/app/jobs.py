@@ -67,14 +67,14 @@ class JobList:
         self._lock = Lock()  # the worker and the API read and write the jobs at the same time
         self._worker = ThreadPoolExecutor(max_workers=1)
 
-    def start(self, data: dict, files: list[Path], folder: Path) -> Job:
+    def start(self, data: dict, files: list[Path], names: list[str], folder: Path) -> Job:
         """Puts a claim in the queue. Its `folder` of files is deleted when the job ends."""
         job = Job(job_id=f"job-{secrets.token_hex(8)}", claim_id=data["claim_id"], created_at=now())
         answer = job.model_copy()  # the worker may change the job before the caller reads it
         with self._lock:
             self._forget_old_jobs()
             self._jobs[job.job_id] = job
-        self._worker.submit(self._run, job, data, files, folder)
+        self._worker.submit(self._run, job, data, files, names, folder)
         return answer
 
     def get(self, job_id: str) -> dict | None:
@@ -84,7 +84,7 @@ class JobList:
             job = self._jobs.get(job_id)
             return job.model_dump(mode="json") if job else None
 
-    def _run(self, job: Job, data: dict, files: list[Path], folder: Path) -> None:
+    def _run(self, job: Job, data: dict, files: list[Path], names: list[str], folder: Path) -> None:
         def on_step(name: str, status: str, ms: float | None) -> None:
             with self._lock:
                 job.progress.update(name, status, ms)
@@ -95,7 +95,7 @@ class JobList:
 
         result = None
         try:
-            result = run_claim(data, files, on_step)
+            result = run_claim(data, files, on_step, names)
         except Exception:
             logger.exception("%s failed", job.job_id)  # the details stay in our log
         finally:

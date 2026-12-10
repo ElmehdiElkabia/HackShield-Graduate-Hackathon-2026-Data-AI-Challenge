@@ -61,7 +61,8 @@ def send_claim(claim: str = Form(), files: list[UploadFile] = File(default=[])):
     folder = Path(tempfile.mkdtemp(prefix="vericlaim-"))
     try:
         paths = save_files(files, folder)
-        check_claim(data, paths)
+        names = [original_name(file.filename) for file in files]
+        check_claim(data, paths, names)
     except InvalidClaim as problem:
         shutil.rmtree(folder, ignore_errors=True)
         return error_response(422, problem.errors, claim_id)
@@ -69,7 +70,7 @@ def send_claim(claim: str = Form(), files: list[UploadFile] = File(default=[])):
         shutil.rmtree(folder, ignore_errors=True)
         raise
 
-    job = jobs.start(data, paths, folder)
+    job = jobs.start(data, paths, names, folder)
     return JobStarted(
         job_id=job.job_id,
         claim_id=job.claim_id,
@@ -114,8 +115,13 @@ def save_files(files: list[UploadFile], folder: Path) -> list[Path]:
         paths.append(path)
     return paths
 
+def original_name(filename: str | None) -> str:
+    """The customer's name for the file, as the web app expects it back in the result."""
+    name = (filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+    return re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]", "", name) or "file"
+
 def safe_name(filename: str | None) -> str:
-    """Keeps the file name readable, without anything that could point outside its folder."""
+    """The name we save the file under, without anything that could point outside its folder."""
     name = (filename or "").replace("\\", "/").rsplit("/", 1)[-1]
     name = re.sub(r"[^\w.\- ]", "_", name).lstrip(". ")
     path = Path(name or "file")

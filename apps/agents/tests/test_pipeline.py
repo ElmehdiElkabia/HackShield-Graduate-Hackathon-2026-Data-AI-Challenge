@@ -2,8 +2,10 @@ from time import perf_counter
 
 import pytest
 
+from app.citations import BrokenStore
 from app.config import DATA_DIR
 from app.data import load_kit_claims
+from app.models import Consistency, Issue
 from app.pipeline import STEPS, run_claim
 from app.validation import InvalidClaim
 
@@ -126,3 +128,55 @@ def test_the_4_cases_take_less_than_a_second():
         run_claim(claim)
 
     assert perf_counter() - start < 1
+
+def test_a_fake_drawing_is_never_paid(tmp_path):
+    photo = tmp_path / "photo.svg"
+    photo.write_text("<svg><text>Portiere avant gauche : dommage visible</text></svg>", encoding="utf-8")
+
+    result = run_claim(kit_claim(1), [photo, QUOTE])
+
+    assert (result.decision, result.route) == ("undetermined", "human_review")
+    assert result.eligible_amount_eur is None
+    assert "A drawing we don't know" in result.explanation
+
+def test_our_own_test_drawings_can_be_trusted(tmp_path):
+    photo = tmp_path / "photo.svg"
+    photo.write_text("<svg><text>Portiere avant gauche : dommage visible</text></svg>", encoding="utf-8")
+
+    result = run_claim(kit_claim(1), [photo, QUOTE], trust_drawings=True)
+
+    assert (result.decision, result.eligible_amount_eur) == ("covered", 1550)
+
+def test_a_wrong_format_stops_the_claim(monkeypatch):
+    monkeypatch.setattr("app.citations.schema_errors", lambda store: ["evidences: wrong"])
+
+    with pytest.raises(BrokenStore, match="evidences: wrong"):
+        run_claim(kit_claim(1))
+
+def test_a_fake_proof_in_the_checks_stops_the_claim(monkeypatch):
+    def fake(store):
+        issue = Issue(code="test", message="Test.", evidence_ids=["ev-fake"], contradiction=False)
+        return Consistency(status="ambiguous", details=[issue])
+
+    monkeypatch.setattr("app.pipeline.check_consistency", fake)
+
+    with pytest.raises(BrokenStore, match="test cites ev-fake, which is not in the evidence"):
+        run_claim(kit_claim(1))
+
+def test_a_wrong_year_in_the_form_is_not_refused():
+    data = kit_claim(1)
+    data["incident"] |= {"date": "2025-11-17", "description": "The accident happened on 17 November 2026."}
+
+    result = run_claim(data)
+
+    assert (result.decision, result.route) == ("undetermined", "human_review")
+    assert {"ev-form-incident-date", "ev-form-described-date"} <= set(result.citations)
+    assert "the correct date of the incident" in result.letter.text
+
+def test_both_dates_outside_the_policy_are_refused():
+    data = kit_claim(1)
+    data["incident"] |= {"date": "2025-11-17", "description": "The accident happened on 12 November 2025."}
+
+    result = run_claim(data)
+
+    assert (result.decision, result.route) == ("not_covered", "automatic")

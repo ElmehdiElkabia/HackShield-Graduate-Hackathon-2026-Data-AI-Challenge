@@ -154,3 +154,40 @@ def test_second_try_only_gets_the_time_left(model):
     first, second = model.timeouts
     assert first <= 0.3
     assert second <= 0.1
+
+def test_answers_that_cannot_be_saved_are_still_used(model, tmp_path, monkeypatch):
+    blocked = tmp_path / "not-a-folder"
+    blocked.write_text("a file is in the way", encoding="utf-8")
+    monkeypatch.setattr(llm_client, "CACHE_DIR", blocked / "saved-answers")
+    model.answers = [GOOD]
+
+    assert ask().color == "red"
+    assert ask().color == "red"
+    assert len(model.requests) == 2
+
+def test_full_disk(model, monkeypatch):
+    def full(*args, **kwargs):
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr("pathlib.Path.write_text", full)
+    model.answers = [GOOD]
+
+    assert ask().color == "red"
+    assert saved_files() == []
+
+def test_saved_answer_with_broken_bytes(model):
+    model.answers = [GOOD]
+    ask()
+    saved_files()[0].write_bytes(b"\xff\xfe\x00")
+
+    assert ask().color == "red"
+    assert len(model.requests) == 2
+
+def test_saved_answer_is_a_folder(model):
+    model.answers = [GOOD]
+    ask()
+    saved = saved_files()[0]
+    saved.unlink()
+    saved.mkdir()
+
+    assert ask().color == "red"

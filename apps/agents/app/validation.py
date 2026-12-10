@@ -27,10 +27,11 @@ class InvalidClaim(Exception):
         super().__init__("; ".join(e.message for e in errors))
         self.errors = errors
 
-def check_claim(data: dict, files: list[Path] | None = None) -> CheckedClaim:
+def check_claim(data: dict, files: list[Path] | None = None, names: list[str] | None = None) -> CheckedClaim:
     """Returns the checked claim, or raises InvalidClaim with every problem found.
 
     Without `files`, the claim's own attachments are used (the kit claims list them).
+    `names` are the customer's names for the files, when we saved them under other names.
     """
     if not isinstance(data, dict):
         raise InvalidClaim([invalid("claim", "the claim must be a JSON object")])
@@ -52,20 +53,20 @@ def check_claim(data: dict, files: list[Path] | None = None) -> CheckedClaim:
     if policy_id and policy is None:
         errors.append(invalid("policy_id", f"unknown policy: {policy_id}"))
 
-    attachments, file_errors = check_files(files)
+    attachments, file_errors = check_files(files, names or [path.name for path in files])
     errors += file_errors
 
     if errors:
         raise InvalidClaim(errors)
     return CheckedClaim(claim=claim, policy=policy, attachments=attachments)
 
-def check_files(files: list[Path]) -> tuple[list[Attachment], list[ErrorInfo]]:
+def check_files(files: list[Path], names: list[str]) -> tuple[list[Attachment], list[ErrorInfo]]:
     attachments = []
     errors = []
     if len(files) > MAX_FILES:
         errors.append(invalid("files", f"{len(files)} files sent, the limit is {MAX_FILES}"))
 
-    for number, path in enumerate(files, start=1):
+    for number, (path, name) in enumerate(zip(files, names, strict=True), start=1):
         file_id = f"f{number}"
         suffix = path.suffix.lower()
         if suffix in IMAGE_TYPES:
@@ -73,21 +74,21 @@ def check_files(files: list[Path]) -> tuple[list[Attachment], list[ErrorInfo]]:
         elif suffix in DOCUMENT_TYPES:
             kind = "document"
         else:
-            errors.append(invalid("files", f"{path.name}: this file type is not allowed", file_id))
+            errors.append(invalid("files", f"{name}: this file type is not allowed", file_id))
             continue
 
         if not path.is_file():
-            errors.append(invalid("files", f"{path.name}: file not found", file_id))
+            errors.append(invalid("files", f"{name}: file not found", file_id))
             continue
 
         size = path.stat().st_size
         if size > MAX_FILE_BYTES:
-            errors.append(invalid("files", f"{path.name}: larger than 10 MB", file_id))
+            errors.append(invalid("files", f"{name}: larger than 10 MB", file_id))
             continue
 
         attachments.append(Attachment(
             file_id=file_id,
-            filename=path.name,
+            filename=name,
             kind=kind,
             content_type=mimetypes.guess_type(path.name)[0] or "application/octet-stream",
             size_bytes=size,

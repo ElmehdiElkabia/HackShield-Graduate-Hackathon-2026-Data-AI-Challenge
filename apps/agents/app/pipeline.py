@@ -6,6 +6,7 @@ the evidence alone and never opens a file: that is what makes the arbiter blind.
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 from time import perf_counter
 
@@ -14,7 +15,7 @@ from app.agents.form import read_form
 from app.agents.image_svg import read_images
 from app.agents.image_vlm import read_photos
 from app.arbiter import decide
-from app.citations import apply_citation_check
+from app.citations import apply_citation_check, check_store
 from app.consistency import check_consistency
 from app.contract import read_contract
 from app.fraud import nothing_to_pay, score_fraud
@@ -60,16 +61,23 @@ class Steps:
     def skip(self, name: str) -> None:
         self.listener(name, "skipped", None)
 
-def run_claim(data: dict, files: list[Path] | None = None, listener: StepListener | None = None) -> ClaimResult:
+def run_claim(
+    data: dict,
+    files: list[Path] | None = None,
+    listener: StepListener | None = None,
+    names: list[str] | None = None,
+    trust_drawings: bool = False,
+) -> ClaimResult:
     """Takes one claim from start to finish. Raises InvalidClaim when the claim is not valid.
 
     Without `files`, the claim's own attachments are read, so only use that for the kit claims.
+    `trust_drawings` is for our own test claims. A customer's drawing is never trusted.
     """
     start = perf_counter()
     steps = Steps(listener)
     with steps.run("validation"):
-        checked = check_claim(data, files)
-    store, errors = collect(checked, steps)
+        checked = check_claim(data, files, names)
+    store, errors = collect(checked, steps, trust_drawings)
     decision, letter = judge(store, errors, steps)
 
     return ClaimResult(
@@ -80,16 +88,19 @@ def run_claim(data: dict, files: list[Path] | None = None, listener: StepListene
         timings_ms={"total": ms_since(start), **steps.timings},
     )
 
-def collect(checked: CheckedClaim, steps: Steps) -> tuple[EvidenceStore, list[ErrorInfo]]:
+def collect(
+    checked: CheckedClaim, steps: Steps, trust_drawings: bool = False
+) -> tuple[EvidenceStore, list[ErrorInfo]]:
     """Reads the form, the files and the contract. Returns the facts, and what could not be read."""
     with steps.run("form_agent"):
         facts = read_form(checked)
 
     errors = []
+    read_drawings = partial(read_images, trust_drawings=trust_drawings)
     kinds = {attachment.kind for attachment in checked.attachments}
     for name, kind, agents in [
         ("document_agent", "document", [read_documents]),
-        ("image_agent", "image", [read_images, read_photos]),  # the kit drawings, then real photos
+        ("image_agent", "image", [read_drawings, read_photos]),
     ]:
         if kind not in kinds:
             steps.skip(name)
@@ -117,6 +128,7 @@ def judge(store: EvidenceStore, errors: list[ErrorInfo], steps: Steps) -> tuple[
             store.fraud = score_fraud(store)
 
     with steps.run("arbiter"):
+        check_store(store)
         decision = decide(store, errors)
     with steps.run("citation_check"):
         decision = apply_citation_check(decision, store)

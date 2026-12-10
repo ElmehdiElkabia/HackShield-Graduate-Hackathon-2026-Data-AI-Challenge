@@ -7,7 +7,7 @@ from app.agents.document import read_documents
 from app.agents.form import read_form
 from app.agents.image_svg import read_images
 from app.config import DATA_DIR
-from app.consistency import check_consistency
+from app.consistency import check_consistency, wrong_date
 from app.contract import read_contract
 from app.data import load_kit_claims
 from app.models import EvidenceStore, schema_errors
@@ -296,3 +296,27 @@ def test_the_vision_model_never_accuses_about_severity():
 
     assert issue.code == "severity_mismatch"
     assert issue.contradiction is False
+
+def test_second_quote_with_the_same_total_but_an_old_date(tmp_path):
+    other = change_quote(tmp_path, "2026-11-18", "2026-01-03")
+
+    result = check(kit_claim(1), [LEFT_DOOR_PHOTO, QUOTE, other])
+
+    assert [i.message for i in result.details] == ["The repair quotes have different dates."]
+
+@pytest.mark.parametrize("declared, described, wrong", [
+    ("2025-11-17", "17 November 2026", True),
+    ("2027-11-17", "17 November 2026", True),
+    ("2025-11-17", "10 November 2025", False),  # both outside the policy
+    ("2026-11-17", "17 November 2025", False),  # the form is inside: a contradiction, as before
+])
+def test_wrong_year_in_the_form(declared, described, wrong):
+    data = kit_claim(1)
+    data["incident"] |= {"date": declared, "description": f"The accident happened on {described}."}
+    store = build_store(data)
+    store.consistency = check_consistency(store)
+
+    [issue] = [i for i in store.consistency.details if i.code == "different_dates"]
+
+    assert wrong_date(store) is wrong
+    assert issue.contradiction is not wrong

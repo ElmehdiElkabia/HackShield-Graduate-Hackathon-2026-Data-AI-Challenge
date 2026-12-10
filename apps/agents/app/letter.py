@@ -6,7 +6,7 @@ doesn't say. It never mentions fraud, the score or evidence IDs: a signal is not
 """
 
 from app.agents.form import eur
-from app.consistency import attribute, damaged_photos, photos
+from app.consistency import attribute, damaged_photos, photos, wrong_date
 from app.data import load_clauses
 from app.models import Decision, EvidenceStore
 
@@ -92,7 +92,7 @@ def documents_to_send(decision: Decision, store: EvidenceStore) -> list[str]:
         wanted.append("a repair quote showing the total cost")
     elif store.get("ev-pdf-estimate-date") is None or store.get("ev-pdf-estimate-zone") is None:
         wanted.append("a repair quote showing its date and the damaged zone")
-    if attribute(store, "ev-form-incident-date", "in_future"):
+    if attribute(store, "ev-form-incident-date", "in_future") or wrong_date(store):
         wanted.append("the correct date of the incident")
     if attribute(store, "ev-form-incident-type", "incident_type") == "collision":
         if not photos(store):

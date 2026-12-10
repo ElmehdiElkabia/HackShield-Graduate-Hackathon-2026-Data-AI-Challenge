@@ -79,31 +79,45 @@ def read_documents(checked: CheckedClaim) -> tuple[list[Evidence], list[ErrorInf
             errors.append(problem(attachment, "no total amount found in the quote"))
         facts = build_facts(attachment, fields)
         if "amount" in fields:
-            facts += other_quotes(documents[position:], fields["amount"][1])
+            facts += other_quotes(documents[position:], fields)
         return facts, errors
 
     return [], errors
 
-def other_quotes(documents: list[Attachment], amount: float) -> list[Evidence]:
-    """One fact for each other quote with a different total, so a person can choose."""
+def other_quotes(documents: list[Attachment], first: dict) -> list[Evidence]:
+    """One fact for each other quote with a different total, date or zone, so a person can choose."""
     facts = []
     for attachment in documents:
         try:
             fields = find_fields(read_text(attachment))
         except (OSError, subprocess.SubprocessError):  # unreadable, but we already have a quote
             continue
-        if "amount" not in fields or fields["amount"][1] == amount:
+        if "amount" not in fields:
             continue
-        label, other = fields["amount"]
+        different = [name for name in ("amount", "date", "zone") if not same(name, first, fields)]
+        if not different:
+            continue
+        label, amount = fields["amount"]
+        if "amount" in different:
+            statement = f"Another repair quote has a total of {eur(amount)}."
+        else:
+            statement = f"Another repair quote has a different {' and '.join(different)}."
         facts.append(Evidence(
             evidence_id=f"ev-pdf-other-quote-{attachment.file_id}",
             source_type="pdf",
             source_ref=f"{attachment.file_id}#{label}",
-            claim=f"Another repair quote has a total of {eur(other)}.",
+            claim=statement,
             confidence=confidence(attachment),
-            attributes={"amount_eur": other},
+            attributes={"amount_eur": amount, "different": different},
         ))
     return facts
+
+def same(name: str, first: dict, other: dict) -> bool:
+    """Do both quotes say the same? Yes when one of them doesn't give this field."""
+    if name not in first or name not in other:
+        return True
+    one, two = first[name][1], other[name][1]
+    return set(zone_parts(one)) == set(zone_parts(two)) if name == "zone" else one == two
 
 def read_text(attachment: Attachment) -> str:
     if attachment.path.suffix.lower() == ".pdf":
@@ -227,9 +241,11 @@ def describe(name: str, value) -> tuple[str, dict]:
     if name == "date":
         return f"The repair quote is dated {value}.", {"estimate_date": value.isoformat()}
     if name == "zone":
-        parts = [p.strip() for p in ZONE_SEPARATORS.split(plain(value)) if p.strip()]
-        return f"The repair quote lists the damaged zone: {value}.", {"zone": value, "zone_parts": parts}
+        return f"The repair quote lists the damaged zone: {value}.", {"zone": value, "zone_parts": zone_parts(value)}
     return f"The repair quote reference is {value}.", {"reference": value}
+
+def zone_parts(zone: str) -> list[str]:
+    return [part.strip() for part in ZONE_SEPARATORS.split(plain(zone)) if part.strip()]
 
 def problem(attachment: Attachment, message: str) -> ErrorInfo:
     return ErrorInfo(code="extraction_failed", message=f"{attachment.filename}: {message}", file_id=attachment.file_id)

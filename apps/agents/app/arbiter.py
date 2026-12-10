@@ -6,11 +6,10 @@ matches wins. Rules 1 to 3 mean "nothing to pay", so they come before any fraud 
 """
 
 from app.agents.form import eur
-from app.consistency import attribute, damaged_photos, names, sides_of
+from app.consistency import MIN_CONFIDENCE, attribute, damaged_photos, names, outside_policy, sides_of
 from app.models import Assertion, Decision, DecisionValue, ErrorInfo, EvidenceStore, Route
 
 PAYOUT_LIMIT_EUR = 5000  # a covered claim above this amount still goes to a person
-MIN_CONFIDENCE = 0.7  # a decision based on a fact below this goes to a person
 
 def decide(store: EvidenceStore, errors: list[ErrorInfo] | None = None) -> Decision:
     """Needs the store with the consistency check and the fraud score filled in.
@@ -38,7 +37,7 @@ def decide(store: EvidenceStore, errors: list[ErrorInfo] | None = None) -> Decis
         ])
 
     # 3. The incident happened outside the policy dates.
-    if not attribute(store, "ev-policy-period", "incident_in_period"):
+    if outside_policy(store):
         reason = f"{store.get('ev-policy-period').claim} The claim is not covered."
         return build(store, "not_covered", "automatic", errors, [
             assertion(reason, ["ev-form-incident-date", "ev-policy-period"], clauses),
@@ -105,17 +104,19 @@ def decide(store: EvidenceStore, errors: list[ErrorInfo] | None = None) -> Decis
     reasons.append(amount_reason)
 
     # A payment can't rest on a fact we are not sure about, so a person checks it (clause C-03).
-    doubt = weak_facts(store, reasons)
+    doubt = weak_facts(store)
     if doubt:
         return build(store, "undetermined", "human_review", errors, [doubt])
 
     route = "human_review" if amount > PAYOUT_LIMIT_EUR else "automatic"
     return build(store, "covered", route, errors, reasons, amount)
 
-def weak_facts(store: EvidenceStore, reasons: list[Assertion]) -> Assertion | None:
-    """One assertion about the cited facts we are not sure about, or None when all are solid."""
-    cited = {i for a in reasons for i in a.evidence_ids}
-    weak = [e for e in store.evidences if e.evidence_id in cited and e.confidence < MIN_CONFIDENCE]
+def weak_facts(store: EvidenceStore) -> Assertion | None:
+    """One assertion about the facts we are not sure about, or None when all are solid.
+
+    It looks at every fact, so a photo that shows no damage can't be left out of the reasons.
+    """
+    weak = [e for e in store.evidences if e.confidence < MIN_CONFIDENCE]
     if not weak:
         return None
     statements = " ".join(dict.fromkeys(e.claim for e in weak))  # two photos often say the same

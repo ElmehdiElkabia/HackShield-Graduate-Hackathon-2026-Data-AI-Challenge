@@ -254,3 +254,22 @@ def test_dark_photo_asks_for_a_clearer_one(tmp_path):
 
     assert result.inputs[0].status == "low_quality"
     assert "a clearer copy of dark.jpg" in result.letter.text
+
+def test_a_photo_without_damage_is_not_hidden_by_a_drawing(model, tmp_path):
+    model.answers = [DENT | {"damage": False}]
+
+    result = run_claim(kit_claim(1), [DRAWING, make_photo(tmp_path), QUOTE])
+
+    assert (result.decision, result.route) == ("undetermined", "human_review")
+    assert "ev-photo-f2" in result.citations
+
+def test_a_wrong_reading_never_raises_the_fraud_score(model, tmp_path):
+    data = kit_claim(1) | {"estimated_amount_eur": 2220}
+    scores = []
+    for number, damage in enumerate([True, False]):
+        model.answers = [DENT | {"damage": damage}]
+        result = run_claim(data, [make_photo(tmp_path, f"{number}.jpg"), QUOTE])
+        scores.append((result.fraud_score, result.route))
+
+    assert scores[0] == scores[1]
+    assert scores[0][1] == "human_review"

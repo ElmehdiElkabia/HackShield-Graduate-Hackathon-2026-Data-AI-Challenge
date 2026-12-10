@@ -9,6 +9,7 @@ import base64
 import hashlib
 import json
 import logging
+from pathlib import Path
 from time import monotonic
 
 import httpx
@@ -28,12 +29,9 @@ def fill_form[Form: BaseModel](image: bytes, question: str, form: type[Form], de
     request = build_request(image, question, form)
     # The name depends on everything we send, so a new question never gets an old answer.
     name = hashlib.sha256(json.dumps(request).encode()).hexdigest()
-    saved = CACHE_DIR / f"{name}.json"
-    if saved.is_file():
-        try:
-            return form.model_validate_json(saved.read_text(encoding="utf-8"))
-        except ValidationError:
-            logger.warning("the saved answer %s is damaged, asking the model again", saved.name)
+    path = CACHE_DIR / f"{name}.json"
+    if saved := saved_answer(path, form):
+        return saved
 
     # At temperature 0 the model would repeat the same bad answer, so the second try is higher.
     for temperature in (0, 0.5):
@@ -43,10 +41,29 @@ def fill_form[Form: BaseModel](image: bytes, question: str, form: type[Form], de
         except ValidationError:
             logger.warning("bad answer from the model: %r", text[:200])
             continue
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        saved.write_text(answer.model_dump_json(), encoding="utf-8")
+        save_answer(path, answer)
         return answer
     raise ModelError("the vision model gave a bad answer twice")
+
+def saved_answer[Form: BaseModel](path: Path, form: type[Form]) -> Form | None:
+    """None when there is no saved answer, or when we can't use it: the model is asked again."""
+    try:
+        return form.model_validate_json(path.read_bytes())
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):  # a file we can't open, or with a damaged answer
+        logger.warning("can't use the saved answer %s, asking the model again", path.name)
+        return None
+
+def save_answer(path: Path, answer: BaseModel) -> None:
+    """Saving only makes the next time faster, so a full or locked disk must not stop the claim."""
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        new = path.with_suffix(".new")
+        new.write_text(answer.model_dump_json(), encoding="utf-8")
+        new.replace(path)  # all at once, so nobody reads half an answer
+    except OSError as error:
+        logger.warning("could not save the answer: %r", error)
 
 def build_request(image: bytes, question: str, form: type[BaseModel]) -> dict:
     url = "data:image/jpeg;base64," + base64.b64encode(image).decode()
