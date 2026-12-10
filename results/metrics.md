@@ -11,8 +11,10 @@ Measured on 2026-12-10 with 52 claims, on a MacBook Air M3 with 8 GB of memory.
 | Suspicious claims sent to fraud review, first run | 8 of 10 (80%) |
 | Honest customers sent to fraud review | 0 of 20 |
 | Proofs cited that don't exist | 0 of 353 |
-| Average time per claim | 29 ms |
+| Average time per claim | 27 ms |
 | Slowest claim with real photos | 8.8 s (our limit is 15 s) |
+| Damaged cars the vision model recognised | 20 of 20 (100%) |
+| Undamaged photos where it saw damage | 4 of 30 (13%) |
 | Cost per claim | 0 EUR in API fees: everything runs on our Mac |
 
 ## How we tested
@@ -113,6 +115,36 @@ The files of these claims are text quotes, PDF quotes and drawings. Real photos 
 | Damage on the photo or not | 32 of 32 (100%) |
 | Side of the car on the photo | 30 of 30 (100%) |
 
+## Real photos
+
+We showed 50 photos to the vision model on 2026-12-10. We wrote the right answers before, and this is the first score.
+
+| What the model had to do | Right |
+|---|---|
+| See the damage on a damaged car | 20 of 20 (100%) |
+| Name the damaged part | 19 of 20 (95%) |
+| Say how serious the damage is | 18 of 20 (90%) |
+| See that a whole car has no damage | 20 of 20 (100%) |
+| See that a close-up of a car has no damage | 4 of 10 (40%) |
+
+**The model sometimes sees damage that isn't there**: on 4 of the 30 photos without damage. So a person checks every claim that would be paid on a real photo.
+
+The photos of whole cars are easy: they are clean, and very small. Their size is not why the model sees no damage: with the damaged cars at the same size, it saw the damage on 19 of 20. The close-ups are hard: they are undamaged parts, cut out of our photos of damaged cars. Enlarged, one of them (`54.jpg`) may show a tiny scratch, but we kept our first answer.
+
+50 photos is a small test. And the model can't know if a photo shows the customer's own car.
+
+What the model got wrong:
+
+- `coco-car-damage/img/62.jpg` (damaged): the damage is minor, the model said moderate
+- `coco-car-damage/img/6.jpg` (damaged): the damaged part is the front bumper, the model said fender
+- `coco-car-damage/img/76.jpg` (damaged): the damage is minor, the model said moderate
+- `coco-car-damage/img/54.jpg` (close-up): there is no damage, the model saw minor damage on the headlamp
+- `coco-car-damage/img/75.jpg` (close-up): there is no damage, the model saw minor damage on the hood
+- `coco-car-damage/img/23.jpg` (close-up): not used, the photo is too blurry
+- `coco-car-damage/img/27.jpg` (close-up): there is no damage, the model saw minor damage on the front bumper
+- `coco-car-damage/img/24.jpg` (close-up): there is no damage, the model saw minor damage on the door
+- `coco-car-damage/img/26.jpg` (close-up): not used, the photo is too blurry
+
 ## Proofs
 
 | Check | Result |
@@ -126,7 +158,7 @@ The files of these claims are text quotes, PDF quotes and drawings. Real photos 
 
 | Claims | Average | Middle (p50) | p95 | Slowest |
 |---|---|---|---|---|
-| 40 claims without real photos | 29 ms | 1 ms | 93 ms | 100 ms |
+| 40 claims without real photos | 27 ms | 1 ms | 82 ms | 84 ms |
 | 5 claims with 1 real photo | 2.8 s | 2.8 s | 2.9 s | 2.9 s |
 | 5 claims with 3 real photos | 8.6 s | 8.6 s | 8.8 s | 8.8 s |
 | 5 claims with 5 real photos | 8.1 s | 8.0 s | 8.8 s | 8.8 s |
@@ -134,7 +166,7 @@ The files of these claims are text quotes, PDF quotes and drawings. Real photos 
 
 Our limit is 15 s per claim. Claims above it: **0**. Every photo was new to the model. Photos measured on 2026-12-10.
 
-15 of 15 (100%) of these claims went to a person, on purpose: we don't know yet how often the vision model is right, so we never pay on its word alone.
+15 of 15 (100%) of these claims went to a person, on purpose: we never pay on the word of the vision model alone.
 
 ## Failures
 

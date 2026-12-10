@@ -18,8 +18,8 @@ from app.llm_client import ModelError, fill_form
 from app.models import Attachment, ErrorCode, ErrorInfo, Evidence
 from app.validation import CheckedClaim
 
-# Below the arbiter's limit of 0.7, so a person checks what the model saw. Task T14 measures
-# how often the model is right. Raise this number only after that.
+# Below the arbiter's limit of 0.7, so a person checks what the model saw. Keep it there: in
+# task T14 the model saw damage on 4 of 30 photos of undamaged cars.
 CONFIDENCE = 0.6
 
 # 3 photos at 768 px or 6 at 512 px fit in the time limit. Measured in task T12.

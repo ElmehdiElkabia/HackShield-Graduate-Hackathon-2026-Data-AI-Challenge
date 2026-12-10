@@ -192,6 +192,7 @@ def test_the_report_shows_the_first_score_too(paid):
     assert "None left on these claims." in text
     assert "fixed since:\n\n- EVAL-31" in text
     assert "Real photos are not measured yet." in text
+    assert "The answers of the vision model are not checked yet." in text
 
 def test_the_report_lists_the_mistakes(paid):
     runs = [paid, Run(TESTS["EVAL-39"], paid.outcome), run_test(TESTS["EVAL-21"]), run_test(TESTS["EVAL-14"])]
@@ -231,6 +232,30 @@ def test_photo_speed_is_kept_for_the_next_report(results, two_claims):
     text = (results / "metrics.md").read_text(encoding="utf-8")
     assert "Slowest claim with real photos | 5.5 s" in text
     assert "Claims above it: **0**" in text
+
+def test_the_photo_score_is_in_the_report(results, two_claims):
+    damaged = {"photo": "1.jpg", "parts": ["door"], "severities": ["minor"]}
+    said = {"damage": True, "part": "door", "severity": "severe"}
+    photos = [
+        {**damaged, "group": "damaged", "said": said},
+        {**damaged, "group": "damaged, tiny", "said": said},
+        {"group": "whole car", "photo": "2.jpg", "said": {**said, "damage": False}},
+        {"group": "close-up", "photo": "3.jpg", "said": said},
+    ]
+    (results / "photo-score.json").write_text(json.dumps({"date": "2026-12-10", "photos": photos}))
+
+    main([])
+
+    text = (results / "metrics.md").read_text(encoding="utf-8")
+    assert "We showed 3 photos" in text
+    assert "| Damaged cars the vision model recognised | 1 of 1 (100%) |" in text
+    assert "| Undamaged photos where it saw damage | 1 of 2 (50%) |" in text
+    assert "| Name the damaged part | 1 of 1 (100%) |" in text
+    assert "| Say how serious the damage is | 0 of 1 (0%) |" in text
+    assert "| See that a whole car has no damage | 1 of 1 (100%) |" in text
+    assert "| See that a close-up of a car has no damage | 0 of 1 (0%) |" in text
+    assert text.count("`1.jpg`") == 1  # the tiny copy is not listed again
+    assert "- `3.jpg` (close-up): there is no damage" in text
 
 def test_photos_need_the_vision_model(results, monkeypatch, capsys):
     def off(*args, **options):

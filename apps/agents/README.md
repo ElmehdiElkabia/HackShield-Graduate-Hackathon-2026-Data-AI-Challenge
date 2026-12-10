@@ -55,6 +55,7 @@ The second one needs the vision model, see below. Both write these files in [`re
 | [`example-decision.json`](../../results/example-decision.json) | Case 001, as the API sends it |
 | `first-score.json` | Our first score, never changed |
 | `photo-speed.json` | The last measure with real photos |
+| `photo-score.json` | The first score of the vision model, see [Photo check](#photo-check) |
 
 The 40 claims are in `eval/test_claims.json`. Their right answers come from the contract and were written before the first run. `eval/check_claims.json` has 12 more, written before we fixed the mistakes of the first run. Never change an answer because the code got it wrong.
 
@@ -102,7 +103,32 @@ After 40 photos in a row the model was not slower. It is ready about 10 s after 
 
 The model only fills in a short form (car, damage, part, severity). Its facts have 60 % confidence, so a person checks any claim that would be paid on a real photo. It is never asked for the side of the car, because it often guesses wrong.
 
-The test photos come from the [COCO Car Damage dataset](https://www.kaggle.com/datasets/lplenka/coco-car-damage-detection-dataset) (CC0). They are in `data/raw/`, which Git ignores.
+### Photo check
+
+```bash
+python -m eval.vision_check    # with the model running, about 2 minutes
+```
+
+It shows 50 photos to the model and compares its answers with `eval/photo_labels.json`, which we wrote before the first run. Never change an answer because the model got it wrong.
+
+| What the model had to do | Right |
+|---|---|
+| See the damage on a damaged car | 20 of 20 |
+| Name the damaged part | 19 of 20 |
+| Say how serious the damage is | 18 of 20 |
+| See that a whole car has no damage | 20 of 20 |
+| See that a close-up of a car has no damage | 4 of 10 |
+
+The model sometimes sees small damage that isn't there, so we keep its confidence at 60 %.
+
+The first score is kept in `results/photo-score.json`. To measure a new model, delete that file first, then run `eval.run_eval` to update the report.
+
+The photos are not in Git. They come from two Kaggle datasets, both CC0, and go in `data/raw/`:
+
+| Folder | Dataset |
+|---|---|
+| `coco-car-damage/` | [COCO Car Damage](https://www.kaggle.com/datasets/lplenka/coco-car-damage-detection-dataset), all of it |
+| `used-cars/` | [Cars classification](https://www.kaggle.com/datasets/boulahchichenadir/algerian-used-cars), the folders inside `dataset/DATA/` |
 
 ## Folders
 
@@ -134,7 +160,8 @@ Each file says in its first lines what it does and which task builds it.
 | `scripts/get_model.sh` | Downloads the vision model | T12 |
 | `scripts/start_model.sh` | Starts the vision model | T12 |
 | `eval/model_check.py` | Speed and memory of the vision model | T12 |
-| `eval/vision_check.py` | Photo accuracy check | T14 |
+| `eval/vision_check.py` | Measures how often the vision model is right | T14 |
+| `eval/photo_labels.json` | The right answers for its 50 photos | T14 |
 | `eval/perturbations.py` | Stress tests | T15 |
 | `eval/run_eval.py` | Writes `results/metrics.md` | T16 |
 | `eval/test_claims.json` | The 40 test claims and their right answers | T16 |
