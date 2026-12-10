@@ -19,6 +19,7 @@ from app.models import ClaimResult, CompactModel, ErrorInfo
 from app.pipeline import STEPS, run_claim
 
 JOB_LIFETIME = timedelta(hours=1)
+MAX_WAITING = 20  # about 5 minutes of work, when every claim has photos
 IMAGE_STEP_PERCENT = 55  # reading photos is the slow step; the 9 others count for 5 % each
 OTHER_STEP_PERCENT = 5
 
@@ -67,12 +68,17 @@ class JobList:
         self._lock = Lock()  # the worker and the API read and write the jobs at the same time
         self._worker = ThreadPoolExecutor(max_workers=1)
 
-    def start(self, data: dict, files: list[Path], names: list[str], folder: Path) -> Job:
-        """Puts a claim in the queue. Its `folder` of files is deleted when the job ends."""
+    def start(self, data: dict, files: list[Path], names: list[str], folder: Path) -> Job | None:
+        """Puts a claim in the queue, or returns None when too many are waiting.
+
+        The `folder` with its files is deleted when the job ends.
+        """
         job = Job(job_id=f"job-{secrets.token_hex(8)}", claim_id=data["claim_id"], created_at=now())
         answer = job.model_copy()  # the worker may change the job before the caller reads it
         with self._lock:
             self._forget_old_jobs()
+            if sum(other.status == "queued" for other in self._jobs.values()) >= MAX_WAITING:
+                return None
             self._jobs[job.job_id] = job
         self._worker.submit(self._run, job, data, files, names, folder)
         return answer

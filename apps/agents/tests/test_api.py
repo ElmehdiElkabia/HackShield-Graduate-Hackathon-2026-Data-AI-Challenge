@@ -7,7 +7,7 @@ from threading import Event
 import pytest
 from fastapi.testclient import TestClient
 
-from app import jobs
+from app import jobs, main
 from app.config import DATA_DIR
 from app.data import load_expected_results, load_kit_claims
 from app.main import app, original_name, safe_name
@@ -309,3 +309,39 @@ def test_the_letter_asks_for_the_file_by_its_own_name():
 ])
 def test_original_file_names(sent, shown):
     assert original_name(sent) == shown
+
+def test_too_many_claims_waiting(monkeypatch, upload_dir):
+    started, finish = Event(), Event()
+
+    def slow_run(data, files, on_step, names):
+        started.set()
+        assert finish.wait(5)
+        return run_claim(data, files, on_step, names)
+
+    monkeypatch.setattr(jobs, "run_claim", slow_run)
+    monkeypatch.setattr(jobs, "MAX_WAITING", 2)
+    try:
+        running = send(kit_claim(1)).json()["job_id"]
+        assert started.wait(5)
+        waiting = [send(kit_claim(1)).json()["job_id"] for _ in range(2)]
+        refused = send(kit_claim(1), [PHOTO])
+        folders = len(list(upload_dir.iterdir()))
+    finally:
+        finish.set()
+
+    assert refused.status_code == 503
+    assert refused.json()["status"] == "error"
+    assert "Too many claims are waiting" in refused.json()["error"]["message"]
+    assert folders == 3  # the files of the refused claim are deleted
+    assert all(wait_for(job_id)["status"] == "done" for job_id in [running, *waiting])
+    assert send(kit_claim(1)).status_code == 202
+
+def test_too_many_files_are_refused_before_they_are_saved(monkeypatch):
+    saved = []
+    monkeypatch.setattr(main, "save_files", lambda files, folder: saved.append(files))
+
+    response = send(kit_claim(1), [PHOTO] * 7)
+
+    assert response.status_code == 422
+    assert response.json()["error"]["message"] == "7 files sent, the limit is 6"
+    assert saved == []

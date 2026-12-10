@@ -257,6 +257,27 @@ def test_the_photo_score_is_in_the_report(results, two_claims):
     assert text.count("`1.jpg`") == 1  # the tiny copy is not listed again
     assert "- `3.jpg` (close-up): there is no damage" in text
 
+def test_the_report_shows_both_photo_scores(results, two_claims):
+    def score(seen):
+        said = {"damage": seen, "part": "door", "severity": "minor"}
+        photos = [
+            {"group": "close-up", "photo": "3.jpg", "said": said},
+            {"group": "new close-up", "half": "check", "photo": "4.jpg", "said": said},
+            {"group": "new damage", "half": "practice", "photo": "5.jpg", "said": said},
+        ]
+        return json.dumps({"date": "2026-12-10", "photos": photos})
+
+    (results / "photo-score.json").write_text(score(True))
+    (results / "photo-score-latest.json").write_text(score(False))
+
+    main([])
+
+    text = (results / "metrics.md").read_text(encoding="utf-8")
+    assert "| See that a close-up of a car has no damage | 0 of 1 (0%) | 1 of 1 (100%) |" in text
+    assert "| See that there is no damage | 0 of 0 | 1 of 1 (100%) |" in text
+    assert "| See the damage | 0 of 1 (0%) | 0 of 0 |" in text
+    assert "| Undamaged photos where it saw damage | 0 of 2 (0%) |" in text
+
 def test_photos_need_the_vision_model(results, monkeypatch, capsys):
     def off(*args, **options):
         raise httpx.ConnectError("off")

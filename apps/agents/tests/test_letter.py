@@ -25,7 +25,7 @@ def kit_claim(number):
 def letter_for(data, files=None):
     checked = check_claim(data, files)
     documents, document_errors = read_documents(checked)
-    images, image_errors = read_images(checked)
+    images, image_errors = read_images(checked, trust_drawings=True)
     store = EvidenceStore(
         claim_id=checked.claim.claim_id,
         evidences=read_form(checked) + documents + images + read_contract(checked),

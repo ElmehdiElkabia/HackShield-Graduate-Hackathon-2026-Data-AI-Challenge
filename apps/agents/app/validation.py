@@ -64,7 +64,7 @@ def check_files(files: list[Path], names: list[str]) -> tuple[list[Attachment], 
     attachments = []
     errors = []
     if len(files) > MAX_FILES:
-        errors.append(invalid("files", f"{len(files)} files sent, the limit is {MAX_FILES}"))
+        errors.append(too_many_files(len(files)))
 
     for number, (path, name) in enumerate(zip(files, names, strict=True), start=1):
         file_id = f"f{number}"
@@ -95,6 +95,9 @@ def check_files(files: list[Path], names: list[str]) -> tuple[list[Attachment], 
             path=path,
         ))
     return attachments, errors
+
+def too_many_files(number: int) -> ErrorInfo:
+    return invalid("files", f"{number} files sent, the limit is {MAX_FILES}")
 
 def invalid(field: str, message: str, file_id: str | None = None) -> ErrorInfo:
     return ErrorInfo(code="invalid_input", message=message, field=field, file_id=file_id)

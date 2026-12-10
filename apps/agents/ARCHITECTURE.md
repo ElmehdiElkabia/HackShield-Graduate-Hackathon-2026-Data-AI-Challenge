@@ -68,7 +68,7 @@ It tries these rules in order. The first that matches wins.
 | 2 | The policy doesn't include the guarantee | Not covered | Automatic |
 | 3 | The incident is outside the policy dates. If the description gives a date inside them, a person checks (rule 6) | Not covered | Automatic |
 | 4 | The contract says nothing about this incident | Undetermined | A person |
-| 5 | The facts contradict each other, or the fraud score is 0.50 or more | Undetermined | Fraud review |
+| 5 | Facts we are sure about contradict each other, or the fraud score is 0.50 or more | Undetermined | Fraud review |
 | 6 | Something is missing, doubtful or unreadable, or no clause describes the guarantee (theft, glass) | Undetermined | A person |
 | 7 | Everything checks out | Covered | Automatic |
 
@@ -76,7 +76,7 @@ A claim that reaches rule 7 still goes to a person in two cases:
 - **We aren't sure**: a fact has less than 70 % confidence. All real photos are in this case, and every drawing that isn't exactly one of the kit's.
 - **It's expensive**: the payment is above 5000 EUR.
 
-The payment is the repair quote, or the amount asked if it's lower, minus the deductible.
+The payment is the repair quote, or the amount asked if it's lower, minus the deductible. When there are two quotes, they must say the same. If not, or if we can't read one of them, a person chooses (rule 6).
 
 ## The fraud score
 
@@ -97,7 +97,7 @@ Each signal has a weight. The score starts at 0.05 and grows with each signal, b
 | A collision, but no damage on the photos | 0.15 |
 | The incident is in the first 60 days of the policy | 0.10 |
 
-From 0.30 the risk is medium, from 0.50 it is high. Facts that contradict each other give at least 0.30. A missing file is never a fraud signal: it makes the risk "unknown". What we aren't sure about, like a real photo, never raises the score. **A score is not proof**: a person always decides, and the letter never accuses the customer.
+From 0.30 the risk is medium, from 0.50 it is high. Sure facts that contradict each other give at least 0.30. A missing file is never a fraud signal: it makes the risk "unknown". What we aren't sure about, like a real photo, never raises the score. **A score is not proof**: a person always decides, and the letter never accuses the customer.
 
 ## Our choices, and why
 
@@ -119,8 +119,9 @@ From 0.30 the risk is medium, from 0.50 it is high. Facts that contradict each o
 |---|---|---|
 | `invalid_input` | A field is missing, the policy is unknown, or a file is too big or of the wrong type | The API answers 422 and says what to fix |
 | `extraction_failed` | A file is broken or has no useful text | A person looks at the claim |
-| `low_quality` | A photo is too dark, too blurry or doesn't show a car, or a drawing can't be read | A person looks, and the letter asks for a better photo |
+| `low_quality` | A photo is too dark, too blurry, too big (more than 50 megapixels) or doesn't show a car, or a drawing can't be read | A person looks, and the letter asks for a better photo |
 | `internal_error` | The vision model is off or too slow | A person looks at the claim |
+| `internal_error` | 20 claims are already waiting | The API answers 503 and asks to try again in a few minutes |
 | `citation_invalid` | The decision cites a fact that doesn't exist | The fake proof is removed, a person looks, and nothing is paid |
 | `job_not_found` | The job is unknown or older than 1 hour | The API answers 404 |
 
@@ -132,7 +133,7 @@ If our own code crashes, the job ends as `failed` and the customer can send the 
 
 **Photos**
 - The kit's photos are drawings with labels, so reading them is easy. Anybody can write "damage" in a drawing, so any other drawing goes to a person.
-- On real photos, the model saw damage on 4 of 30 undamaged photos. So a person always checks before we pay.
+- On real photos, the model first saw damage on 4 of 30 undamaged photos. With a better question it is 1 of 59, but that is a small test. So a person always checks before we pay.
 - We can't tell if a photo shows the customer's own car. Any photo from the internet could pass.
 - We don't ask the model for the side of the car, because it guesses. So on real photos we can't compare the side with the quote.
 - iPhone photos (`.heic`) are refused.

@@ -273,3 +273,27 @@ def test_a_wrong_reading_never_raises_the_fraud_score(model, tmp_path):
 
     assert scores[0] == scores[1]
     assert scores[0][1] == "human_review"
+
+def test_a_smooth_clean_door_is_not_blurry(model, tmp_path):
+    model.answers = [DENT | {"damage": False}]
+    door = Image.linear_gradient("L").resize((800, 600)).convert("RGB")
+    noise = Image.effect_noise((800, 600), 1.5).convert("RGB")  # the grain every real photo has
+
+    facts, errors = read(make_photo(tmp_path, "door.png", Image.blend(door, noise, 0.6)))
+
+    assert errors == []
+    assert facts[0].claim == "The photo shows no notable damage on the vehicle."
+
+def test_the_question_says_what_is_not_damage():
+    for word in ("Reflections", "shadows", "dirt", "gaps"):
+        assert word in image_vlm.QUESTION
+
+def test_a_huge_image_is_not_opened(model, tmp_path):
+    photo = make_photo(tmp_path, "huge.png", Image.new("1", (10_000, 5_001)))
+    assert photo.stat().st_size < 100_000
+
+    facts, errors = read(photo)
+
+    assert facts == []
+    assert [(e.code, e.message) for e in errors] == [("low_quality", "huge.png: the photo is too big")]
+    assert model.requests == []

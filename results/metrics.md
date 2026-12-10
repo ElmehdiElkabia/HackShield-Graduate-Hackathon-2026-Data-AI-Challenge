@@ -12,9 +12,9 @@ Measured on 2026-12-10 with 52 claims, on a MacBook Air M3 with 8 GB of memory.
 | Honest customers sent to fraud review | 0 of 20 |
 | Proofs cited that don't exist | 0 of 353 |
 | Average time per claim | 27 ms |
-| Slowest claim with real photos | 8.8 s (our limit is 15 s) |
+| Slowest claim with real photos | 12.9 s (our limit is 15 s) |
 | Damaged cars the vision model recognised | 20 of 20 (100%) |
-| Undamaged photos where it saw damage | 4 of 30 (13%) |
+| Undamaged photos where it saw damage | 1 of 59 (2%) |
 | Cost per claim | 0 EUR in API fees: everything runs on our Mac |
 
 ## How we tested
@@ -117,33 +117,37 @@ The files of these claims are text quotes, PDF quotes and drawings. Real photos 
 
 ## Real photos
 
-We showed 50 photos to the vision model on 2026-12-10. We wrote the right answers before, and this is the first score.
+We showed 50 photos to the vision model. We wrote the right answers before.
 
-| What the model had to do | Right |
-|---|---|
-| See the damage on a damaged car | 20 of 20 (100%) |
-| Name the damaged part | 19 of 20 (95%) |
-| Say how serious the damage is | 18 of 20 (90%) |
-| See that a whole car has no damage | 20 of 20 (100%) |
-| See that a close-up of a car has no damage | 4 of 10 (40%) |
+| What the model had to do | First score, 2026-12-10 | Now, 2026-12-10 |
+|---|---|---|
+| See the damage on a damaged car | 20 of 20 (100%) | 20 of 20 (100%) |
+| Name the damaged part | 19 of 20 (95%) | 19 of 20 (95%) |
+| Say how serious the damage is | 18 of 20 (90%) | 19 of 20 (95%) |
+| See that a whole car has no damage | 20 of 20 (100%) | 20 of 20 (100%) |
+| See that a close-up of a car has no damage | 4 of 10 (40%) | 10 of 10 (100%) |
 
-**The model sometimes sees damage that isn't there**: on 4 of the 30 photos without damage. So a person checks every claim that would be paid on a real photo.
+The model called reflections and shadows damage, and we refused smooth car doors as too blurry. So after the first score we added a sentence to our question and changed the blur limit. We had already seen the mistakes, so the score now is not a fair test. These photos are a fairer one:
+
+| New close-ups | Used to choose the question | Not used to choose it |
+|---|---|---|
+| See that there is no damage | 12 of 14 (86%) | 13 of 15 (87%) |
+| See the damage | 21 of 21 (100%) | 21 of 21 (100%) |
+
+**The model sometimes sees damage that isn't there**: now on 1 of the 59 photos without damage. So a person checks every claim that would be paid on a real photo.
 
 The photos of whole cars are easy: they are clean, and very small. Their size is not why the model sees no damage: with the damaged cars at the same size, it saw the damage on 19 of 20. The close-ups are hard: they are undamaged parts, cut out of our photos of damaged cars. Enlarged, one of them (`54.jpg`) may show a tiny scratch, but we kept our first answer.
 
-50 photos is a small test. And the model can't know if a photo shows the customer's own car.
+121 photos is a small test, and we wrote all the answers ourselves. And the model can't know if a photo shows the customer's own car.
 
 What the model got wrong:
 
 - `coco-car-damage/img/62.jpg` (damaged): the damage is minor, the model said moderate
 - `coco-car-damage/img/6.jpg` (damaged): the damaged part is the front bumper, the model said fender
-- `coco-car-damage/img/76.jpg` (damaged): the damage is minor, the model said moderate
-- `coco-car-damage/img/54.jpg` (close-up): there is no damage, the model saw minor damage on the headlamp
-- `coco-car-damage/img/75.jpg` (close-up): there is no damage, the model saw minor damage on the hood
-- `coco-car-damage/img/23.jpg` (close-up): not used, the photo is too blurry
-- `coco-car-damage/img/27.jpg` (close-up): there is no damage, the model saw minor damage on the front bumper
-- `coco-car-damage/img/24.jpg` (close-up): there is no damage, the model saw minor damage on the door
-- `coco-car-damage/img/26.jpg` (close-up): not used, the photo is too blurry
+- `coco-car-damage/img/1.jpg` (new close-up): not used, the photo is too blurry
+- `coco-car-damage/img/14.jpg` (new close-up): not used, the photo is too blurry
+- `coco-car-damage/img/15.jpg` (new close-up): there is no damage, the model saw moderate damage on the trunk
+- `coco-car-damage/img/74.jpg` (new close-up): not used, the photo is too blurry
 
 ## Proofs
 
@@ -158,11 +162,11 @@ What the model got wrong:
 
 | Claims | Average | Middle (p50) | p95 | Slowest |
 |---|---|---|---|---|
-| 40 claims without real photos | 27 ms | 1 ms | 82 ms | 84 ms |
-| 5 claims with 1 real photo | 2.8 s | 2.8 s | 2.9 s | 2.9 s |
-| 5 claims with 3 real photos | 8.6 s | 8.6 s | 8.8 s | 8.8 s |
-| 5 claims with 5 real photos | 8.1 s | 8.0 s | 8.8 s | 8.8 s |
-| All 15 claims with real photos | 6.5 s | 8.0 s | 8.8 s | 8.8 s |
+| 40 claims without real photos | 27 ms | 1 ms | 80 ms | 81 ms |
+| 5 claims with 1 real photo | 3.8 s | 3.9 s | 4.0 s | 4.0 s |
+| 5 claims with 3 real photos | 12.1 s | 12.0 s | 12.9 s | 12.9 s |
+| 5 claims with 5 real photos | 11.4 s | 11.3 s | 11.6 s | 11.6 s |
+| All 15 claims with real photos | 9.1 s | 11.3 s | 12.9 s | 12.9 s |
 
 Our limit is 15 s per claim. Claims above it: **0**. Every photo was new to the model. Photos measured on 2026-12-10.
 

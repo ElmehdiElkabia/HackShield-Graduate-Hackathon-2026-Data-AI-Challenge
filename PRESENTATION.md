@@ -45,7 +45,7 @@ Bonjour. Nous vous présentons VeriClaim.
 
 Après un accident, un assureur reçoit une déclaration, des photos et un devis. Une personne doit tout lire, tout comparer, et vérifier le contrat. C'est long, et elle peut rater une contradiction.
 
-VeriClaim fait ce premier tri en moins de dix secondes. Et chaque décision montre ses preuves.
+VeriClaim fait ce premier tri en moins de quinze secondes. Et chaque décision montre ses preuves.
 
 ### 2. Comment ça marche (0:30)
 
@@ -83,7 +83,7 @@ Au premier essai : 36 bonnes réponses sur 40. Ensuite, nous avons corrigé nos 
 
 Sur 353 preuves citées, aucune n'est inventée. Aucun client honnête n'est parti en revue fraude.
 
-Avec de vraies photos, le dossier le plus lent a pris 8,8 secondes. Et cela coûte zéro euro d'API, parce que tout tourne sur notre ordinateur.
+Avec de vraies photos, le dossier le plus lent a pris 13 secondes. Et cela coûte zéro euro d'API, parce que tout tourne sur notre ordinateur.
 
 ### 5. Qui décide (5:00)
 
@@ -97,7 +97,7 @@ Un score de fraude n'est pas une preuve. Donc VeriClaim n'accuse jamais le clien
 
 Nous connaissons nos limites.
 
-D'abord, les photos du kit sont des dessins, donc elles sont faciles. Sur de vraies photos, le modèle se trompe parfois : sur 30 photos sans dégât, il en a vu un 4 fois. C'est pour cela qu'une personne vérifie toujours.
+D'abord, les photos du kit sont des dessins, donc elles sont faciles. Sur de vraies photos, c'est plus dur. Au premier essai, sur 30 photos sans dégât, le modèle en a vu un 4 fois. Nous avons amélioré notre question, et maintenant c'est 1 fois sur 59. Mais il peut encore se tromper. C'est pour cela qu'une personne vérifie toujours.
 
 Ensuite, deux choses que nous ne voyons pas : si la photo montre vraiment la voiture du client, et si le même dossier est envoyé deux fois.
 

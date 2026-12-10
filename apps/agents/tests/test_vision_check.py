@@ -30,6 +30,7 @@ def score_file(tmp_path, monkeypatch, photos):
     """So that a test never touches the real score."""
     path = tmp_path / "photo-score.json"
     monkeypatch.setattr(vision_check, "SCORE_FILE", path)
+    monkeypatch.setattr(vision_check, "LATEST_FILE", tmp_path / "photo-score-latest.json")
     monkeypatch.setattr(vision_check, "load_photos", lambda: photos)
     monkeypatch.setattr(vision_check, "model_is_on", lambda: True)
     return path
@@ -41,20 +42,30 @@ def damaged(**said):
 def undamaged(group="whole car", **said):
     return {"group": group, "photo": "2.jpg", "said": {"damage": False, "part": "rear_bumper", "severity": "minor"} | said}
 
+def new_damage(seen):
+    return {"group": "new damage", "photo": "3.jpg", "said": {"damage": seen, "part": "door", "severity": "minor"}}
+
 def unused(photo):
     return {**photo, "said": {"problem": "the photo is too dark"}}
 
-def test_there_are_50_photos_and_20_tiny_copies():
+def test_there_are_50_photos_20_tiny_copies_and_71_new_close_ups():
     groups = [photo["group"] for photo in load_photos()]
-    assert [groups.count(group) for group in vision_check.GROUPS] == [20, 20, 20, 10]
-    assert len(groups) == 70
+    assert [groups.count(group) for group in vision_check.GROUPS] == [20, 20, 20, 10, 29, 42]
+    assert len(groups) == 141
+
+def test_the_new_close_ups_come_from_other_photos():
+    photos = load_photos()
+    new = [photo for photo in photos if photo["group"].startswith("new")]
+    halves = {half: {photo["photo"] for photo in new if photo["half"] == half} for half in ("practice", "check")}
+    assert not halves["practice"] & halves["check"]
+    assert not {photo["photo"] for photo in new} & {photo["photo"] for photo in photos if photo not in new}
 
 def test_the_right_answers_make_sense():
     fields = PhotoForm.model_fields
     parts, severities = (set(get_args(fields[name].annotation)) for name in ("part", "severity"))
     seen = set()
     for photo in load_photos():
-        key = (photo["group"], photo["photo"])
+        key = (photo["group"], photo["photo"], str(photo.get("box")))
         assert key not in seen
         seen.add(key)
         if photo["group"].startswith("damaged"):
@@ -62,7 +73,7 @@ def test_the_right_answers_make_sense():
             assert photo["severities"] and set(photo["severities"]) <= severities
         else:
             assert "parts" not in photo
-        assert ("box" in photo) == (photo["group"] == "close-up")
+        assert ("box" in photo) == (photo["group"] in ("close-up", "new close-up", "new damage"))
 
 def test_a_normal_photo_is_shown_as_it_is(photos, tmp_path):
     assert prepare(photos[0], tmp_path) == vision_check.PHOTO_DIR / "damaged.jpg"
@@ -114,9 +125,14 @@ def test_count_undamaged_cars():
     assert count(checked, "whole car") == {"photos": 3, "right": 1}
     assert count(checked, "close-up") == {"photos": 1, "right": 1}
 
+def test_count_new_close_ups():
+    checked = [new_damage(True), new_damage(False), undamaged("new close-up"), undamaged("new close-up", damage=True)]
+    assert count(checked, "new damage") == {"photos": 2, "right": 1}
+    assert count(checked, "new close-up") == {"photos": 2, "right": 1}
+
 def test_false_alarms():
     wrong = undamaged("close-up", damage=True)
-    assert false_alarms([damaged(), undamaged(), unused(undamaged()), wrong]) == [wrong]
+    assert false_alarms([damaged(), undamaged(), unused(undamaged()), new_damage(True), wrong]) == [wrong]
 
 @pytest.mark.parametrize("photo, expected", [
     (damaged(), ""),
@@ -127,6 +143,8 @@ def test_false_alarms():
     (damaged(severity="severe"), "the damage is minor, the model said severe"),
     (undamaged(damage=True), "there is no damage, the model saw minor damage on the rear bumper"),
     (unused(undamaged()), "not used, the photo is too dark"),
+    (new_damage(True), ""),
+    (new_damage(False), "there is damage, the model saw none"),
 ])
 def test_mistake(photo, expected):
     assert mistake(photo) == expected
@@ -144,6 +162,8 @@ def test_the_first_score_never_changes(score_file, model, capsys):
     model.answers = [NO_DAMAGE]
     assert main() == 0
     assert score_file.read_text(encoding="utf-8") == first
+    latest = json.loads(vision_check.LATEST_FILE.read_text(encoding="utf-8"))
+    assert [photo["said"]["damage"] for photo in latest["photos"]] == [False, False]
     assert "The first score is not changed" in capsys.readouterr().out
 
 def test_a_missing_photo_is_named(score_file, capsys):

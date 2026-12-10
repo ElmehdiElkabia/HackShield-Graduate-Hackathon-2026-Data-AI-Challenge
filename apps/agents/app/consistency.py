@@ -63,6 +63,9 @@ SEVERITY_RANK = {"none": 0, "minor": 1, "moderate": 2, "severe": 3}
 
 def check_consistency(store: EvidenceStore) -> Consistency:
     issues = [issue for check in CHECKS if (issue := check(store))]
+    for issue in issues:
+        if not all(is_sure(store, i) for i in issue.evidence_ids):
+            issue.contradiction = False  # what we are not sure about is only a doubt
     if any(issue.contradiction for issue in issues):
         status = "inconsistent"
     elif issues:
@@ -159,7 +162,7 @@ def breakdown_described(store: EvidenceStore) -> Issue | None:
     return None
 
 def photo_quote_zone_mismatch(store: EvidenceStore) -> Issue | None:
-    damaged = damaged_photos(store)
+    damaged = showing_a_side(damaged_photos(store))
     photo_sides = sides_of(damaged)
     quote_sides = sides_in(attribute(store, "ev-pdf-estimate-zone", "zone") or "")
     if photo_sides and quote_sides and not photo_sides & quote_sides:
@@ -175,7 +178,7 @@ def photo_quote_zone_mismatch(store: EvidenceStore) -> Issue | None:
     return None
 
 def declared_side_mismatch(store: EvidenceStore) -> Issue | None:
-    damaged = damaged_photos(store)
+    damaged = showing_a_side(damaged_photos(store))
     photo_sides = sides_of(damaged)
     declared = sides_in(attribute(store, "ev-form-incident-type", "description") or "")
     if photo_sides and declared and not photo_sides & declared:
@@ -215,8 +218,7 @@ def severity_mismatch(store: EvidenceStore) -> Issue | None:
             code="severity_mismatch",
             message=f"The description speaks of major damage, but the worst damage on the photos is {severity}.",
             evidence_ids=["ev-form-incident-type", worst.evidence_id],
-            # The vision model can be wrong, so its photos never send a customer to fraud review here.
-            contradiction=destroyed and severity == "minor" and worst.attributes.get("method") != "vision-model",
+            contradiction=destroyed and severity == "minor",
         )
     return None
 
@@ -257,7 +259,7 @@ def different_quotes(store: EvidenceStore) -> Issue | None:
     words = [word for name, word in QUOTE_FIELDS.items() if name in different]
     return Issue(
         code="different_quotes",
-        message=f"The repair quotes have different {' and '.join(words)}.",
+        message=f"The repair quotes don't have the same {' and '.join(words)}.",
         evidence_ids=["ev-pdf-estimate-amount", *(quote.evidence_id for quote in others)],
         contradiction=False,
     )
@@ -290,6 +292,10 @@ CHECKS = [
     missing_photo,
 ]
 
+def is_sure(store: EvidenceStore, evidence_id: str) -> bool:
+    evidence = store.get(evidence_id)
+    return evidence is None or evidence.confidence >= MIN_CONFIDENCE
+
 def attribute(store: EvidenceStore, evidence_id: str, key: str):
     evidence = store.get(evidence_id)
     return evidence.attributes.get(key) if evidence else None
@@ -310,6 +316,11 @@ def photos(store: EvidenceStore) -> list[Evidence]:
 
 def damaged_photos(store: EvidenceStore) -> list[Evidence]:
     return [p for p in photos(store) if p.attributes.get("damage")]
+
+def showing_a_side(photo_facts: list[Evidence]) -> list[Evidence]:
+    """The photos that show which side is damaged. Only the sure ones, when there are any."""
+    found = [p for p in photo_facts if p.attributes.get("sides")]
+    return [p for p in found if p.confidence >= MIN_CONFIDENCE] or found
 
 def sides_of(photo_facts: list[Evidence]) -> set[str]:
     return {side for p in photo_facts for side in p.attributes.get("sides", [])}

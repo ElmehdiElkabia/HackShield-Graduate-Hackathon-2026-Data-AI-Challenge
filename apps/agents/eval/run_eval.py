@@ -39,7 +39,7 @@ from app.pipeline import run_claim
 from eval.perturbations import (
     CASES, FRAUD_REVIEW, PAID, PAID_BY_A_PERSON, REFUSED, REVIEW, Outcome, drawing, pdf_fonts, run_case, run_draft,
 )
-from eval.vision_check import count, false_alarms, mistake, model_is_on
+from eval.vision_check import GROUPS as PHOTO_GROUPS, count, false_alarms, mistake, model_is_on
 
 CLAIMS_FILE = Path(__file__).with_name("test_claims.json")
 CHECK_FILE = Path(__file__).with_name("check_claims.json")
@@ -58,6 +58,14 @@ GROUPS = {"good": "Good claims", "refused": "Not covered", "doubt": "Incomplete 
           "contradiction": "Contradictions"}
 FIELDS = {"amount": "Amount of the quote", "date": "Date of the quote", "zone": "Damaged zone of the quote",
           "damage": "Damage on the photo or not", "sides": "Side of the car on the photo"}
+# What the vision model has to do: the photos we test it with, and what count() calls it.
+PHOTO_TASKS = [
+    ("See the damage on a damaged car", "damaged", "right"),
+    ("Name the damaged part", "damaged", "part"),
+    ("Say how serious the damage is", "damaged", "severity"),
+    ("See that a whole car has no damage", "whole car", "right"),
+    ("See that a close-up of a car has no damage", "close-up", "right"),
+]
 
 PHOTOS_PER_CLAIM = (1, 3, 5)  # a claim has at most 6 files: the quote and 5 photos
 CLAIMS_PER_SIZE = 5
@@ -254,7 +262,12 @@ def first_score(runs: list[Run]) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 def report(
-    runs: list[Run], checks: list[Run], first: dict, photo_speed: dict | None = None, photo_score: dict | None = None
+    runs: list[Run],
+    checks: list[Run],
+    first: dict,
+    photo_speed: dict | None = None,
+    photo_score: dict | None = None,
+    first_photos: dict | None = None,
 ) -> str:
     sections = [
         summary(runs, checks, first, photo_speed, photo_score),
@@ -263,7 +276,7 @@ def report(
         decisions(runs),
         fraud(runs),
         reading(runs),
-        real_photos(photo_score),
+        real_photos(photo_score, first_photos),
         proofs(runs),
         speed(runs, photo_speed),
         failures(runs, photo_speed),
@@ -315,7 +328,7 @@ def summary(
     if photo_score:
         checked = photo_score["photos"]
         damaged = count(checked, "damaged")
-        undamaged = count(checked, "whole car")["photos"] + count(checked, "close-up")["photos"]
+        undamaged = sum(count(checked, group)["photos"] for group in ("whole car", "close-up", "new close-up"))
         rows += [
             ("Damaged cars the vision model recognised", out_of(damaged["right"], damaged["photos"])),
             ("Undamaged photos where it saw damage", out_of(len(false_alarms(checked)), undamaged)),
@@ -442,39 +455,64 @@ def reading(runs: list[Run]) -> str:
         text += "\n\nRead wrong (`None` and `[]` mean we found nothing):\n\n" + "\n".join(wrong)
     return text
 
-def real_photos(photo_score: dict | None) -> str:
-    if not photo_score:
+def real_photos(score: dict | None, first: dict | None = None) -> str:
+    """`score` is the last score, `first` the first one, when they are not the same."""
+    if not score:
         return "## Real photos\n\nThe answers of the vision model are not checked yet."
 
-    checked = photo_score["photos"]
-    damaged, tiny, whole, close = (count(checked, g) for g in ("damaged", "damaged, tiny", "whole car", "close-up"))
-    shown = damaged["photos"] + whole["photos"] + close["photos"]
+    checked = score["photos"]
+    groups = {group: count(checked, group) for group in PHOTO_GROUPS}
+    shown = sum(groups[group]["photos"] for group in ("damaged", "whole car", "close-up"))
     lines = [
         f"- `{photo['photo']}` ({photo['group']}): {mistake(photo)}"
         for photo in checked if photo["group"] != "damaged, tiny" and mistake(photo)
     ]
+    parts = ["## Real photos"]
+    if first:
+        before = {group: count(first["photos"], group) for group in PHOTO_GROUPS}
+        rows = [(task, out_of(before[g][key], before[g]["photos"]), out_of(groups[g][key], groups[g]["photos"]))
+                for task, g, key in PHOTO_TASKS]
+        parts += [
+            f"We showed {shown} photos to the vision model. We wrote the right answers before.",
+            table(("What the model had to do", f"First score, {first['date']}", f"Now, {score['date']}"), *rows),
+            "The model called reflections and shadows damage, and we refused smooth car doors as too blurry. So after "
+            "the first score we added a sentence to our question and changed the blur limit. We had already seen the "
+            "mistakes, so the score now is not a fair test. These photos are a fairer one:",
+            new_photos(checked),
+        ]
+    else:
+        rows = [(task, out_of(groups[g][key], groups[g]["photos"])) for task, g, key in PHOTO_TASKS]
+        parts += [
+            f"We showed {shown} photos to the vision model on {score['date']}. We wrote the right answers before, "
+            "and this is the first score.",
+            table(("What the model had to do", "Right"), *rows),
+        ]
+    undamaged = sum(groups[group]["photos"] for group in ("whole car", "close-up", "new close-up"))
+    tiny = groups["damaged, tiny"]
     return "\n\n".join([
-        "## Real photos",
-        f"We showed {shown} photos to the vision model on {photo_score['date']}. We wrote the right answers before, "
-        "and this is the first score.",
-        table(
-            ("What the model had to do", "Right"),
-            ("See the damage on a damaged car", out_of(damaged["right"], damaged["photos"])),
-            ("Name the damaged part", out_of(damaged["part"], damaged["photos"])),
-            ("Say how serious the damage is", out_of(damaged["severity"], damaged["photos"])),
-            ("See that a whole car has no damage", out_of(whole["right"], whole["photos"])),
-            ("See that a close-up of a car has no damage", out_of(close["right"], close["photos"])),
-        ),
-        f"**The model sometimes sees damage that isn't there**: on {len(false_alarms(checked))} of the "
-        f"{whole['photos'] + close['photos']} photos without damage. So a person checks every claim that would be "
-        "paid on a real photo.",
+        *parts,
+        f"**The model sometimes sees damage that isn't there**: now on {len(false_alarms(checked))} of the "
+        f"{undamaged} photos without damage. So a person checks every claim that would be paid on a real photo.",
         "The photos of whole cars are easy: they are clean, and very small. Their size is not why the model sees no "
         f"damage: with the damaged cars at the same size, it saw the damage on {tiny['right']} of {tiny['photos']}. "
         "The close-ups are hard: they are undamaged parts, cut out of our photos of damaged cars. Enlarged, one of "
         "them (`54.jpg`) may show a tiny scratch, but we kept our first answer.",
-        f"{shown} photos is a small test. And the model can't know if a photo shows the customer's own car.",
+        f"{len(checked) - tiny['photos']} photos is a small test, and we wrote all the answers ourselves. And the "
+        "model can't know if a photo shows the customer's own car.",
         "What the model got wrong:\n\n" + ("\n".join(lines) or "Nothing."),
     ])
+
+def new_photos(checked: list[dict]) -> str:
+    """The photos of new_photo_labels.json: half of them were never used to choose the question."""
+    def right(group: str, half: str) -> str:
+        photos = [photo for photo in checked if photo["group"] == group and photo["half"] == half]
+        return out_of(count(photos, group)["right"], len(photos))
+
+    return table(
+        ("New close-ups", "Used to choose the question", "Not used to choose it"),
+        ("See that there is no damage", right("new close-up", "practice"), right("new close-up", "check")),
+        ("See the damage", right("new damage", "practice"), right("new damage", "check")),
+    )
 
 def proofs(runs: list[Run]) -> str:
     results = [run.result for run in runs if run.result]
@@ -597,12 +635,19 @@ def main(args: list[str] | None = None) -> int:
             return 1
         saved_speed.write_text(json.dumps(measured, indent=2) + "\n", encoding="utf-8")
     photo_speed = json.loads(saved_speed.read_text(encoding="utf-8")) if saved_speed.exists() else None
-    saved_score = RESULTS_DIR / "photo-score.json"  # from eval.vision_check
-    photo_score = json.loads(saved_score.read_text(encoding="utf-8")) if saved_score.exists() else None
+    # Both come from eval.vision_check.
+    first_photos, last_photos = (
+        json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+        for path in (RESULTS_DIR / "photo-score.json", RESULTS_DIR / "photo-score-latest.json")
+    )
 
     runs = [run_test(test) for test in load_tests()]
     checks = [run_test(test) for test in load_tests(CHECK_FILE)]
-    text = report(runs, checks, first_score(runs), photo_speed, photo_score)
+    text = report(
+        runs, checks, first_score(runs), photo_speed,
+        photo_score=last_photos or first_photos,
+        first_photos=first_photos if last_photos else None,
+    )
     (RESULTS_DIR / "metrics.md").write_text(text, encoding="utf-8")
     example = run_claim(load_kit_claims()[0]).model_dump_json(indent=2)
     (RESULTS_DIR / "example-decision.json").write_text(example + "\n", encoding="utf-8")

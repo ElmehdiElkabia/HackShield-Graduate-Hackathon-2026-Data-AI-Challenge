@@ -15,7 +15,7 @@ VeriClaim aide un assureur à traiter un sinistre automobile. Il lit la déclara
 | Clients honnêtes envoyés en revue fraude | 0 sur 20 |
 | Preuves citées qui n'existent pas | 0 sur 353 |
 | Temps d'un dossier sans vraie photo | moins de 0,1 seconde |
-| Temps d'un dossier avec de vraies photos | 8,8 secondes au maximum |
+| Temps d'un dossier avec de vraies photos | 12,9 secondes au maximum |
 | Coût par dossier | 0 € d'API : tout tourne sur notre ordinateur |
 
 Le premier essai est le score honnête. Après correction, nous connaissons déjà les dossiers. Le détail et toutes nos erreurs sont dans [le rapport de mesures](results/metrics.md).
@@ -61,7 +61,7 @@ Les règles, les choix techniques et les erreurs sont expliqués dans [l'archite
 ## Nos limites
 
 - Les photos du kit sont des dessins avec du texte, donc faciles à lire.
-- Sur 30 vraies photos sans dégât, le modèle en a vu sur 4. Une personne vérifie donc toujours avant de payer.
+- Le modèle peut voir un dégât qui n'existe pas : sur 4 photos sur 30 au premier essai, sur 1 photo sur 59 avec une meilleure question. Une personne vérifie donc toujours avant de payer.
 - Nous ne savons pas si une photo montre bien la voiture du client.
 - Nous ne voyons pas si le même dossier est envoyé deux fois.
 - Nos tests sont petits, et nous les avons écrits nous-mêmes.

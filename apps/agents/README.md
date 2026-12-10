@@ -64,7 +64,8 @@ The second one needs the vision model, see below. Both write these files in [`re
 | [`example-decision.json`](../../results/example-decision.json) | Case 001, as the API sends it |
 | `first-score.json` | Our first score, never changed |
 | `photo-speed.json` | The last measure with real photos |
-| `photo-score.json` | The first score of the vision model, see [Photo check](#photo-check) |
+| `photo-score.json` | The first score of the vision model, never changed, see [Photo check](#photo-check) |
+| `photo-score-latest.json` | Its last score |
 
 The 40 claims are in `eval/test_claims.json`. Their right answers come from the contract and were written before the first run. `eval/check_claims.json` has 12 more, written before we fixed the mistakes of the first run. Never change an answer because the code got it wrong.
 
@@ -72,7 +73,7 @@ The 40 claims are in `eval/test_claims.json`. Their right answers come from the 
 
 | Endpoint | What it does |
 |---|---|
-| `POST /claims` | Send a claim: a `claim` field (JSON) and up to 6 `files`. Returns 202 and a `job_id`, or 422 if the claim is not valid |
+| `POST /claims` | Send a claim: a `claim` field (JSON) and up to 6 `files`. Returns 202 and a `job_id`, 422 if the claim is not valid, or 503 if 20 claims are already waiting |
 | `GET /claims/jobs/{job_id}` | The job: `queued`, `running`, `done` or `failed`, with its progress and the result. 404 if unknown or older than 1 hour |
 | `GET /health` | Is the service running? |
 
@@ -106,31 +107,33 @@ Measured on a MacBook Air M3 with 8 GB of memory, with other apps open:
 | Slowest photo | 3.5 s (of 40) | 1.6 s (of 10) |
 | Memory used by the model | 1.9 GB | 1.9 GB |
 
-We use **768 px** for 1 to 3 photos and **512 px** for 4 to 6. All the photos of a claim share 14 s (`LLM_TIMEOUT_S`), so a claim never takes more than 15 s. Through the API, a claim took 3.4 s with 1 new photo, 8.8 s with 3 and 8.1 s with 5.
+We use **768 px** for 1 to 3 photos and **512 px** for 4 to 6. All the photos of a claim share 14 s (`LLM_TIMEOUT_S`), so a claim never takes more than 15 s. Through the API, a claim took 3.4 s with 1 new photo, 8.8 s with 3 and 8.1 s with 5. After many photos in a row the Mac gets slower: up to 12.9 s.
 
-After 40 photos in a row the model was not slower. It is ready about 10 s after it starts. Its answers are saved in `.cache/photos/`, so a photo it has already seen takes 0.1 s. You can delete that folder at any time.
+The model is ready about 10 s after it starts. Its answers are saved in `.cache/photos/`, so a photo it has already seen takes 0.1 s. You can delete that folder at any time.
 
 The model only fills in a short form (car, damage, part, severity). Its facts have 60 % confidence, so a person checks any claim that would be paid on a real photo. It is never asked for the side of the car, because it often guesses wrong.
 
 ### Photo check
 
 ```bash
-python -m eval.vision_check    # with the model running, about 2 minutes
+python -m eval.vision_check    # with the model running, about 7 minutes
 ```
 
-It shows 50 photos to the model and compares its answers with `eval/photo_labels.json`, which we wrote before the first run. Never change an answer because the model got it wrong.
+It shows 121 photos to the model and compares its answers with `eval/photo_labels.json` and `eval/new_photo_labels.json`, which we wrote before the model saw them. Never change an answer because the model got it wrong.
 
-| What the model had to do | Right |
-|---|---|
-| See the damage on a damaged car | 20 of 20 |
-| Name the damaged part | 19 of 20 |
-| Say how serious the damage is | 18 of 20 |
-| See that a whole car has no damage | 20 of 20 |
-| See that a close-up of a car has no damage | 4 of 10 |
+| What the model had to do | First score | Now |
+|---|---|---|
+| See the damage on a damaged car | 20 of 20 | 20 of 20 |
+| Name the damaged part | 19 of 20 | 19 of 20 |
+| Say how serious the damage is | 18 of 20 | 19 of 20 |
+| See that a whole car has no damage | 20 of 20 | 20 of 20 |
+| See that a close-up of a car has no damage | 4 of 10 | 10 of 10 |
+| The same, on 29 new close-ups | | 25 of 29 |
+| See the damage on 42 new close-ups | | 42 of 42 |
 
-The model sometimes sees small damage that isn't there, so we keep its confidence at 60 %.
+After the first score, we told the model that reflections, shadows and dirt are not damage, and we stopped refusing smooth car doors as too blurry. We knew the first 10 close-ups by then, so the new ones are the fairer test. It is still small, and the model still sees damage that isn't there (1 photo of 59), so we keep its confidence at 60 %.
 
-The first score is kept in `results/photo-score.json`. To measure a new model, delete that file first, then run `eval.run_eval` to update the report.
+The first score is kept in `results/photo-score.json` and never changes. The last one is in `results/photo-score-latest.json`. Run `eval.run_eval` to put it in the report.
 
 The photos are not in Git. They come from two Kaggle datasets, both CC0, and go in `data/raw/`:
 
@@ -172,6 +175,7 @@ Each file says in its first lines what it does and which task builds it.
 | `eval/model_check.py` | Speed and memory of the vision model | T12 |
 | `eval/vision_check.py` | Measures how often the vision model is right | T14 |
 | `eval/photo_labels.json` | The right answers for its 50 photos | T14 |
+| `eval/new_photo_labels.json` | The right answers for 71 more close-ups | T23 |
 | `eval/perturbations.py` | Stress tests | T15 |
 | `eval/run_eval.py` | Writes `results/metrics.md` | T16 |
 | `eval/test_claims.json` | The 40 test claims and their right answers | T16 |

@@ -301,9 +301,9 @@ def test_broken_pdf(tmp_path):
 
 @pytest.mark.parametrize("day, zone, different, message", [
     ("2026-11-18", "pare-choc avant", [], None),
-    ("2026-01-03", "pare-choc avant", ["date"], "Another repair quote has a different date."),
-    ("2026-11-18", "pare-choc arriere", ["zone"], "Another repair quote has a different zone."),
-    ("2026-01-03", "pare-choc arriere", ["date", "zone"], "Another repair quote has a different date and zone."),
+    ("2026-01-03", "pare-choc avant", ["date"], "Another repair quote doesn't have the same date."),
+    ("2026-11-18", "pare-choc arriere", ["zone"], "Another repair quote doesn't have the same zone."),
+    ("2026-01-03", "pare-choc arriere", ["date", "zone"], "Another repair quote doesn't have the same date and zone."),
 ])
 def test_another_quote_with_the_same_total(tmp_path, day, zone, different, message):
     files = []
@@ -317,3 +317,39 @@ def test_another_quote_with_the_same_total(tmp_path, day, zone, different, messa
     other = by_id(facts).get("ev-pdf-other-quote-f2")
     assert (other.attributes["different"] if other else []) == different
     assert (other.claim if other else None) == message
+
+@pytest.mark.parametrize("name, content, message", [
+    ("b.pdf", b"%PDF-1.4 broken", "could not read the file"),
+    ("b.txt", b"", "no text in the file"),
+    ("b.txt", b"Zone: pare-choc avant\nMontant total TTC: 9000 USD\n", "no total amount found in the quote"),
+    ("b.txt", b"Zone: pare-choc avant\nDate du devis: 2026-11-18\n", "no total amount found in the quote"),
+    ("b.txt", b"Total: 9000 USD\n", "no total amount found in the quote"),
+    ("b.txt", b"Total TTC 9000 EUR\n", "no total amount found in the quote"),  # no ":", so we can't read it
+])
+def test_another_quote_we_cannot_read(tmp_path, name, content, message):
+    (tmp_path / "a.txt").write_text(QUOTE, encoding="utf-8")
+    (tmp_path / name).write_bytes(content)
+
+    facts, errors = read_documents(check_claim(kit_claim(1), [tmp_path / "a.txt", tmp_path / name]))
+
+    assert "ev-pdf-estimate-amount" in by_id(facts)
+    assert [(e.code, e.message, e.file_id) for e in errors] == [("extraction_failed", f"{name}: {message}", "f2")]
+
+@pytest.mark.parametrize("line", ["Zone: pare-choc avant", "Date du devis: 20/11/2026"])
+def test_another_quote_with_something_missing(tmp_path, line):
+    (tmp_path / "a.txt").write_text(QUOTE, encoding="utf-8")
+    (tmp_path / "b.txt").write_text(QUOTE.replace(line, ""), encoding="utf-8")
+
+    facts, errors = read_documents(check_claim(kit_claim(1), [tmp_path / "a.txt", tmp_path / "b.txt"]))
+
+    assert errors == []
+    assert "ev-pdf-other-quote-f2" in by_id(facts)
+
+def test_a_letter_is_not_another_quote(tmp_path):
+    (tmp_path / "a.txt").write_text(QUOTE, encoding="utf-8")
+    (tmp_path / "b.txt").write_text("Bonjour, merci de traiter mon dossier.\nFait le 20/11/2026", encoding="utf-8")
+
+    facts, errors = read_documents(check_claim(kit_claim(1), [tmp_path / "a.txt", tmp_path / "b.txt"]))
+
+    assert errors == []
+    assert "ev-pdf-other-quote-f2" not in by_id(facts)

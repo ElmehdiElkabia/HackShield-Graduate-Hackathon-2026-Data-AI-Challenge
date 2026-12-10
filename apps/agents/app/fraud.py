@@ -10,7 +10,7 @@ A fact we are not sure about, like what the model saw on a photo, never raises t
 
 from datetime import date
 
-from app.consistency import MIN_CONFIDENCE, attribute, outside_policy
+from app.consistency import attribute, is_sure, outside_policy
 from app.models import EvidenceStore, Fraud, FraudRisk, Signal
 
 BASE_RISK = 0.05
@@ -84,10 +84,6 @@ def consistency_signals(store: EvidenceStore) -> list[Signal]:
             weight = SMALL_AMOUNT_GAP_WEIGHT
         signals.append(Signal(code=issue.code, weight=weight, message=issue.message, evidence_ids=issue.evidence_ids))
     return signals
-
-def is_sure(store: EvidenceStore, evidence_id: str) -> bool:
-    evidence = store.get(evidence_id)
-    return evidence is None or evidence.confidence >= MIN_CONFIDENCE
 
 def early_claim(store: EvidenceStore) -> Signal | None:
     incident = store.get("ev-form-incident-date")

@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from app.jobs import JobList
 from app.models import ErrorInfo
-from app.validation import InvalidClaim, check_claim
+from app.validation import MAX_FILES, InvalidClaim, check_claim, too_many_files
 
 app = FastAPI(
     title="VeriClaim AI Engine",
@@ -58,6 +58,9 @@ def send_claim(claim: str = Form(), files: list[UploadFile] = File(default=[])):
         claim_id = data["claim_id"] if isinstance(data.get("claim_id"), str) else None
         data.pop("attachments", None)  # only uploaded files count, never paths on this computer
 
+    if len(files) > MAX_FILES:  # check_claim looks at this too, but only after we saved them all
+        return error_response(422, [too_many_files(len(files))], claim_id)
+
     folder = Path(tempfile.mkdtemp(prefix="vericlaim-"))
     try:
         paths = save_files(files, folder)
@@ -71,6 +74,10 @@ def send_claim(claim: str = Form(), files: list[UploadFile] = File(default=[])):
         raise
 
     job = jobs.start(data, paths, names, folder)
+    if job is None:
+        shutil.rmtree(folder, ignore_errors=True)
+        message = "Too many claims are waiting. Please try again in a few minutes."
+        return error_response(503, [ErrorInfo(code="internal_error", message=message)], claim_id)
     return JobStarted(
         job_id=job.job_id,
         claim_id=job.claim_id,

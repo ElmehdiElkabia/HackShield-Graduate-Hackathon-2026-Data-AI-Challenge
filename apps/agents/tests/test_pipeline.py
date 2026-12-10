@@ -180,3 +180,41 @@ def test_both_dates_outside_the_policy_are_refused():
     result = run_claim(data)
 
     assert (result.decision, result.route) == ("not_covered", "automatic")
+
+@pytest.mark.parametrize("label, description", [
+    ("Pare-chocs arriere : dommage visible", "Lateral impact while parking."),  # the quote says front left
+    ("Portiere avant gauche : dommage visible", "Hit on the right side."),
+    ("Portiere avant gauche : rayures legeres", "My car is destroyed."),
+])
+@pytest.mark.parametrize("trust_drawings, route", [(True, "fraud_review"), (False, "human_review")])
+def test_an_unsure_drawing_never_means_fraud(tmp_path, label, description, trust_drawings, route):
+    photo = tmp_path / "photo.svg"
+    photo.write_text(f"<svg><text>{label}</text></svg>", encoding="utf-8")
+    data = kit_claim(1)
+    data["incident"]["description"] = description
+
+    result = run_claim(data, [photo, QUOTE], trust_drawings=trust_drawings)
+
+    assert (result.decision, result.route) == ("undetermined", route)
+    if not trust_drawings:
+        assert result.evidence_store.consistency.status == "ambiguous"
+        assert result.fraud_score < 0.30
+
+def test_a_sure_contradiction_is_still_fraud_review(tmp_path):
+    photo = tmp_path / "photo.svg"
+    photo.write_text("<svg><text>Pare-chocs arriere : dommage visible</text></svg>", encoding="utf-8")
+    data = kit_claim(1)
+    data["incident"]["date"] = "2026-11-21"  # after the date of the quote
+
+    assert run_claim(data, [photo, QUOTE]).route == "fraud_review"
+
+def test_a_second_quote_we_cannot_read_is_never_paid(tmp_path):
+    broken = tmp_path / "quote.pdf"
+    broken.write_bytes(b"%PDF-1.4 broken")
+
+    result = run_claim(kit_claim(1), [PHOTO, QUOTE, broken])
+
+    assert (result.decision, result.route) == ("undetermined", "human_review")
+    assert result.eligible_amount_eur is None
+    assert file_statuses(result) == ["used", "used", "unreadable"]
+    assert "a clearer copy of quote.pdf" in result.letter.text

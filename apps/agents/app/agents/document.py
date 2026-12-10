@@ -52,6 +52,8 @@ PDF_READER = Path(__file__).with_name("pdf_text.py")
 MAX_PDF_SECONDS = 2
 MAX_CHARACTERS = 100_000  # a repair quote is short, a huge file would only slow us down
 
+QUOTE_WORDS = re.compile(r"\b(?:devis|quotes?|quotation|estimat\w+|total|montant|amount|ttc)\b")
+
 ZONE_SEPARATORS = re.compile(r",|;|\bet\b|\band\b")
 
 def read_documents(checked: CheckedClaim) -> tuple[list[Evidence], list[ErrorInfo]]:
@@ -79,20 +81,34 @@ def read_documents(checked: CheckedClaim) -> tuple[list[Evidence], list[ErrorInf
             errors.append(problem(attachment, "no total amount found in the quote"))
         facts = build_facts(attachment, fields)
         if "amount" in fields:
-            facts += other_quotes(documents[position:], fields)
+            others, problems = other_quotes(documents[position:], fields)
+            facts += others
+            errors += problems
         return facts, errors
 
     return [], errors
 
-def other_quotes(documents: list[Attachment], first: dict) -> list[Evidence]:
-    """One fact for each other quote with a different total, date or zone, so a person can choose."""
+def other_quotes(documents: list[Attachment], first: dict) -> tuple[list[Evidence], list[ErrorInfo]]:
+    """One fact for each other quote that doesn't say the same as the first, so a person can choose.
+
+    A quote we can't read is a problem. A letter or any other text is not: it just isn't used.
+    """
     facts = []
+    errors = []
     for attachment in documents:
         try:
-            fields = find_fields(read_text(attachment))
-        except (OSError, subprocess.SubprocessError):  # unreadable, but we already have a quote
+            text = read_text(attachment)
+        except (OSError, subprocess.SubprocessError):
+            errors.append(problem(attachment, "could not read the file"))
             continue
+        if not text.strip():
+            errors.append(problem(attachment, "no text in the file"))
+            continue
+
+        fields = find_fields(text)
         if "amount" not in fields:
+            if "zone" in fields or QUOTE_WORDS.search(plain(text)):
+                errors.append(problem(attachment, "no total amount found in the quote"))
             continue
         different = [name for name in ("amount", "date", "zone") if not same(name, first, fields)]
         if not different:
@@ -101,7 +117,7 @@ def other_quotes(documents: list[Attachment], first: dict) -> list[Evidence]:
         if "amount" in different:
             statement = f"Another repair quote has a total of {eur(amount)}."
         else:
-            statement = f"Another repair quote has a different {' and '.join(different)}."
+            statement = f"Another repair quote doesn't have the same {' and '.join(different)}."
         facts.append(Evidence(
             evidence_id=f"ev-pdf-other-quote-{attachment.file_id}",
             source_type="pdf",
@@ -110,12 +126,11 @@ def other_quotes(documents: list[Attachment], first: dict) -> list[Evidence]:
             confidence=confidence(attachment),
             attributes={"amount_eur": amount, "different": different},
         ))
-    return facts
+    return facts, errors
 
 def same(name: str, first: dict, other: dict) -> bool:
-    """Do both quotes say the same? Yes when one of them doesn't give this field."""
     if name not in first or name not in other:
-        return True
+        return name not in first and name not in other
     one, two = first[name][1], other[name][1]
     return set(zone_parts(one)) == set(zone_parts(two)) if name == "zone" else one == two
 

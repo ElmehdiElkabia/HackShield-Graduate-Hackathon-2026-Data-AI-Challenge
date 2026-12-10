@@ -18,20 +18,27 @@ from app.llm_client import ModelError, fill_form
 from app.models import Attachment, ErrorCode, ErrorInfo, Evidence
 from app.validation import CheckedClaim
 
-# Below the arbiter's limit of 0.7, so a person checks what the model saw. Keep it there: in
-# task T14 the model saw damage on 4 of 30 photos of undamaged cars.
+# Below the arbiter's limit of 0.7, so a person checks what the model saw. Keep it there: the
+# model is sometimes wrong, and it can't know if the photo shows the customer's own car.
 CONFIDENCE = 0.6
+
+# A small file can hide a huge image, which would fill the memory. A normal phone takes 12 or 48.
+MAX_MEGAPIXELS = 50
 
 # 3 photos at 768 px or 6 at 512 px fit in the time limit. Measured in task T12.
 LARGE, SMALL = 768, 512
 MAX_LARGE_PHOTOS = 3
 
-# Chosen on 70 real photos: the darkest has 42, the least sharp 5.9.
+# Our darkest good photo has 42. Photos we made too blurry to use have 2.5 or less, but a clean
+# and smooth car door can have 3.6, so don't set the sharpness higher.
 MIN_BRIGHTNESS = 25
-MIN_SHARPNESS = 4.5
+MIN_SHARPNESS = 2.6
 EDGES = ImageFilter.Kernel((3, 3), (0, 1, 0, 1, -4, 1, 0, 1, 0), scale=1, offset=128)
 
-QUESTION = """Look at this photo and answer with this JSON form only:
+# Without the second sentence, the model called reflections and shadows "minor damage".
+QUESTION = """Look at this photo of a car, or of one part of a car. Reflections, shadows, dirt, water drops, \
+stickers, badges and the gaps between two parts are normal. They are not damage. Many photos show no damage at all.
+Answer with this JSON form only:
 {"car": true or false, is there a car in the photo,
 "damage": true or false, does the car show damage,
 "part": the most damaged part, one of door, hood, front_bumper, rear_bumper, headlamp, fender, trunk, window, other,
@@ -86,8 +93,12 @@ def look_at(path: Path, size: int, deadline: float) -> PhotoForm:
 def load(path: Path, size: int) -> Image.Image:
     try:
         with Image.open(path, formats=["JPEG", "PNG", "WEBP"]) as image:
+            if image.width * image.height > MAX_MEGAPIXELS * 1_000_000:
+                raise BadPhoto("low_quality", "the photo is too big")
             image.thumbnail((size, size))
             return ImageOps.exif_transpose(image).convert("RGB")  # turns sideways phone photos
+    except BadPhoto:
+        raise
     except Exception:  # Pillow raises many different errors on broken files
         raise BadPhoto("extraction_failed", "could not read the photo") from None
 

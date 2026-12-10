@@ -23,7 +23,7 @@ def kit_claim(number):
 def build_store(data, files=None):
     """The store as the pipeline will build it: every agent's facts together."""
     checked = check_claim(data, files)
-    facts = read_form(checked) + read_documents(checked)[0] + read_images(checked)[0] + read_contract(checked)
+    facts = read_form(checked) + read_documents(checked)[0] + read_images(checked, trust_drawings=True)[0] + read_contract(checked)
     return EvidenceStore(claim_id=checked.claim.claim_id, evidences=facts)
 
 def check(data, files=None):
@@ -291,6 +291,7 @@ def test_the_vision_model_never_accuses_about_severity():
     store = build_store(data)
     [photo] = [e for e in store.evidences if e.source_type == "image"]
     photo.attributes |= {"severity": "minor", "method": "vision-model"}
+    photo.confidence = 0.6
 
     [issue] = check_consistency(store).details
 
@@ -302,7 +303,7 @@ def test_second_quote_with_the_same_total_but_an_old_date(tmp_path):
 
     result = check(kit_claim(1), [LEFT_DOOR_PHOTO, QUOTE, other])
 
-    assert [i.message for i in result.details] == ["The repair quotes have different dates."]
+    assert [i.message for i in result.details] == ["The repair quotes don't have the same dates."]
 
 @pytest.mark.parametrize("declared, described, wrong", [
     ("2025-11-17", "17 November 2026", True),
@@ -320,3 +321,18 @@ def test_wrong_year_in_the_form(declared, described, wrong):
 
     assert wrong_date(store) is wrong
     assert issue.contradiction is not wrong
+
+def test_an_unsure_photo_does_not_hide_a_contradiction(tmp_path):
+    quote = change_quote(tmp_path, "aile avant gauche et portiere avant gauche", "pare-chocs arriere")
+    store = build_store(kit_claim(1), [LEFT_DOOR_PHOTO, quote])
+    for sides in ([], ["left"], ["rear"]):  # the last one agrees with the quote
+        store.evidences.append(store.get("ev-image-left-side-damage").model_copy(update={
+            "evidence_id": f"ev-photo-{sides}", "confidence": 0.6,
+            "attributes": {"damage": True, "severity": "moderate", "sides": sides},
+        }))
+
+    [issue] = check_consistency(store).details
+
+    assert issue.code == "photo_quote_zone_mismatch"
+    assert issue.contradiction is True
+    assert issue.evidence_ids == ["ev-image-left-side-damage", "ev-pdf-estimate-zone"]

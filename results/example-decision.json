@@ -307,16 +307,16 @@
     "needs_human_check": true
   },
   "timings_ms": {
-    "total": 0.45,
-    "validation": 0.04,
+    "total": 0.81,
+    "validation": 0.03,
     "form_agent": 0.03,
-    "document_agent": 0.09,
-    "image_agent": 0.12,
+    "document_agent": 0.08,
+    "image_agent": 0.14,
     "contract": 0.02,
     "consistency": 0.04,
     "fraud": 0.01,
-    "arbiter": 0.03,
-    "citation_check": 0.0,
+    "arbiter": 0.38,
+    "citation_check": 0.01,
     "letter": 0.03
   },
   "needs_human_review": false,
