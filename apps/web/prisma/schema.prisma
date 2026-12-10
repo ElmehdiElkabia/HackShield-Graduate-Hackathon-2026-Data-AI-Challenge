@@ -176,6 +176,7 @@ model User {
   importedDatasets     EvaluationDataset[]  @relation("DatasetImporter")
   benchmarkRuns        BenchmarkRun[]       @relation("BenchmarkStarter")
   stressTests          StressTestRun[]      @relation("StressStarter")
+  voiceDeclarations    VoiceDeclaration[]   @relation("VoiceDeclarant")
 }
 
 enum PolicySource {
@@ -188,6 +189,7 @@ enum IntakeMethod {
   MANUAL
   IMPORT
   SAMPLE
+  VOICE
 }
 
 model Policy {
@@ -254,6 +256,7 @@ model Claim {
   assertionReviews     AssertionReview[]
   annotations          EvidenceAnnotation[]
   auditLogs            AuditLog[]
+  voiceDeclaration     VoiceDeclaration?
 
   @@index([status, createdAt])
   @@index([createdById])
@@ -267,6 +270,34 @@ model Claim {
   @@index([policyReference])
   @@index([sourceReference])
   @@index([purpose])
+}
+
+/// A spoken declaration transcribed by the AI engine, or a labelled test fixture from the mock
+/// engine (fixture = true). Recorded by the server when the engine answers, then linked to the
+/// claim the analyst confirmed. It is kept apart from ClaimFile on purpose: it is never sent to
+/// the analysis engine and never read as a document or repair estimate.
+model VoiceDeclaration {
+  id          String   @id @default(uuid()) @db.Uuid
+  claimId     String?  @unique @db.Uuid
+  claim       Claim?   @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  createdById String   @db.Uuid
+  createdBy   User     @relation("VoiceDeclarant", fields: [createdById], references: [id], onDelete: Restrict)
+  /// Verbatim transcript as returned by the engine.
+  transcript  String
+  language    String?
+  /// Producer reported by the engine, or "web-mock-fixture".
+  producedBy  String
+  fixture     Boolean
+  /// Extracted fields, missing fields, warnings and timings as validated by the web app.
+  extraction  Json
+  audioMime   String
+  audioBytes  Int
+  audioSha256 String   @db.Char(64)
+  /// Private storage key (claims/<claim uuid>/<uuid>) once the recording is kept with the claim.
+  audioKey    String?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdById, createdAt])
 }
 
 model ClaimFile {

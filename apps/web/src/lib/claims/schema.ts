@@ -51,6 +51,8 @@ const intake = z.discriminatedUnion("method", [
   z.object({ method: z.literal("manual") }).strict(),
   z.object({ method: z.literal("import"), source_id: z.string().trim().min(1).max(100).regex(/^[\p{L}\p{N}_. -]+$/u).optional() }).strict(),
   z.object({ method: z.literal("sample"), source_id: z.enum(["CLM-SYN-001", "CLM-SYN-002", "CLM-SYN-003", "CLM-SYN-004"]) }).strict(),
+  // A server-recorded voice declaration (POST /api/claims/extract-audio) that the analyst confirmed.
+  z.object({ method: z.literal("voice"), declaration_id: z.uuid() }).strict(),
 ]);
 
 const attachmentNames = z.array(z.string().max(255).regex(supportedFileName, "Invalid attachment reference.")).max(64);

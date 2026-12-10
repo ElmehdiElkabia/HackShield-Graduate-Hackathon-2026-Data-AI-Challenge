@@ -108,3 +108,13 @@ export function useReviewState(id: string, runId: string | null | undefined) {
   });
 }
 export const reviewUrl = (id: string, runId: string) => claimUrl(id) + "/analyses/" + encodeURIComponent(runId) + "/review";
+
+/** The claim's voice declaration (transcript, extraction at intake, private recording link), or null. */
+export function useVoiceDeclaration(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["claim", id, "voice"],
+    queryFn: () => api<{ declaration: import("@/lib/voice/contract").VoiceDeclarationView | null }>(claimUrl(id) + "/voice"),
+    enabled: !!id && enabled,
+    retry: false,
+  });
+}

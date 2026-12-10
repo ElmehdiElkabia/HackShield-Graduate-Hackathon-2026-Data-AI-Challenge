@@ -1143,7 +1143,8 @@
 /* ───────────── Claim management ───────────── */
 .vc-formfoot-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 
-.vc-intake-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.vc-intake-methods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 1100px) { .vc-intake-methods { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .vc-intake-option { display: grid; gap: 8px; align-content: start; text-align: left; cursor: pointer; color: var(--foreground); }
 .vc-intake-option svg { color: var(--accent); }
 .vc-intake-option strong { font-size: 16px; }
@@ -1266,3 +1267,18 @@
   .vc-compare-extra td { padding: 0 12px 10px; }
 }
 .vc-signals li .vc-annotations { margin-top: 6px; }
+
+/* Voice declaration intake (Task 17) */
+.vc-voice, .vc-voice-result { display: grid; gap: 12px; width: 100%; }
+.vc-voice-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.vc-voice label.vc-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vc-btn.is-disabled { opacity: 0.5; pointer-events: none; }
+.vc-voice-live { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--risk-strong); }
+.vc-voice-live i { width: 10px; height: 10px; border-radius: 50%; background: var(--risk); animation: vc-pulse 1.2s ease-in-out infinite; }
+@keyframes vc-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .vc-voice-live i { animation: none; } }
+.vc-voice-clip { display: grid; gap: 10px; justify-items: start; }
+.vc-voice-clip audio { width: min(100%, 34rem); }
+.vc-voice-result h3, .vc-voice-panel h3 { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; }
+.vc-voice-panel { display: grid; gap: 10px; }
+.vc-voice-panel audio { width: 100%; }

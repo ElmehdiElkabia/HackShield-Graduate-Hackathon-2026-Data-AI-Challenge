@@ -12,7 +12,11 @@ const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.
 try {
   const root = await realpath(storageRoot());
   if (root !== storageRoot()) throw Error("The storage root must not resolve through a symlink.");
-  const references = new Set((await db.claimFile.findMany({ select: { storageKey: true } })).map(row => row.storageKey));
+  // Evidence files and kept voice recordings are both referenced objects; neither is ever an orphan.
+  const references = new Set([
+    ...(await db.claimFile.findMany({ select: { storageKey: true } })).map(row => row.storageKey),
+    ...(await db.voiceDeclaration.findMany({ where: { audioKey: { not: null } }, select: { audioKey: true } })).flatMap(row => row.audioKey ?? []),
+  ]);
   const cutoff = Date.now() - 7 * 86400000;
   let candidates = 0;
   const directory = path.join(root, "claims");

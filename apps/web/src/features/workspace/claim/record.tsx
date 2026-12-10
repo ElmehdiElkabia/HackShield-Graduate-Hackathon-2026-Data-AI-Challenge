@@ -10,6 +10,7 @@ import { SectionHeader, KeyValues } from "../kit/page";
 import { StatusBadge } from "../kit/status";
 import { Drawer, ConfirmDialog } from "../kit/overlay";
 import { Notice } from "../kit/states";
+import { VoicePanel } from "./voice-panel";
 
 const when = (iso: string | null) => (iso ? iso.replace("T", " ").slice(0, 16) + " UTC" : "—");
 const amount = (v: string | null) => (v == null ? "—" : money(Number(v)));
@@ -17,6 +18,8 @@ const amount = (v: string | null) => (v == null ? "—" : money(Number(v)));
 /** Human wording for audit actions shown in the claim history. */
 const actions: Record<string, string> = {
   "dossier.imported": "Dossier imported",
+  "voice.confirmed": "Voice declaration confirmed",
+  "voice.recording_stored": "Voice recording stored",
   "claim.created": "Claim saved",
   "claim.updated": "Claim details edited",
   "claim.archived": "Claim archived",
@@ -75,7 +78,7 @@ export function ClaimRecord({ detail }: { detail: ClaimDetail }) {
           ["Coverage", detail.policy.coverage.join(", ") || "Not provided"],
           ["Deductible", amount(detail.policy.deductible_eur)],
           ["Intake method", c.intakeMethod ? label(c.intakeMethod) : "Not recorded"],
-          ["Source dossier", c.sourceReference ?? "—"],
+          ["Source dossier", c.intakeMethod === "VOICE" ? "Voice declaration (below)" : c.sourceReference ?? "—"],
           ["Declared attachment references", c.attachmentReferences.join(", ") || "None recorded"],
           ["Incident type", label(c.incident.type)],
           ["Incident date", c.incident.date],
@@ -89,6 +92,7 @@ export function ClaimRecord({ detail }: { detail: ClaimDetail }) {
         ]}
       />
       <p className="vc-quote vc-gap">{c.incident.description ? `“${c.incident.description}”` : "No description was provided."}</p>
+      {c.intakeMethod === "VOICE" && <VoicePanel claimId={c.id} />}
       <div className="vc-pagehead-actions vc-gap">
         {detail.allowed.analyse && (
           <button type="button" className="vc-btn vc-btn-primary vc-btn-sm" onClick={() => setAnalysing(true)}>

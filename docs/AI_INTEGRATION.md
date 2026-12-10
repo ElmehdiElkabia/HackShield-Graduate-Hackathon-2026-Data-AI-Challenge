@@ -45,6 +45,7 @@ Set these variables in the root `.env` (the only configuration file). Compose pa
 | AI_ENGINE_STATUS_TIMEOUT_MS | Health and job HTTP timeout, default 3000 |
 | AI_ENGINE_POLL_INTERVAL_MS | Delay after each completed poll, default 500 |
 | AI_ENGINE_POLL_TIMEOUT_MS | Browser polling deadline, default 20000 |
+| AI_ENGINE_AUDIO_TIMEOUT_MS | Voice declaration (speech-to-text plus extraction) timeout, default 90000, max 300000 |
 | AI_ENGINE_MOCK_SCENARIO | Use normal or processing_failure with the web mock |
 
 An empty value counts as unset, so Compose pass-through (`VAR: ${VAR:-}`) keeps the defaults.
@@ -77,3 +78,71 @@ Invalid submissions return 422, unknown jobs return 404, and an unavailable engi
 Still open on the engine side: idempotency of `POST /claims`, authentication (the service trusts its private network), model version and cache status in the response. Citation checks establish referential integrity; assessing semantic support requires a separate evaluation.
 
 Run `make check` (validation, lint, types, unit tests, engine tests, build) and `make test-e2e` (the HTTP and database suites on a disposable database in mock mode). `make eval` runs a new live benchmark through the application. `src/lib/ai/agents.test.ts` checks the validators and evidence views against real agents responses saved in `src/lib/ai/agents-responses/`.
+
+## Voice declaration (POST /claims/extract-audio)
+
+The fourth intake method on **New claim** (Manual Claim, Import Dossier, Voice Declaration, Load Sample Dossier). The browser never calls FastAPI. It sends the recording to the web server (`POST /api/claims/extract-audio`, authenticated, same-origin, `claims:create`). The web server validates it and forwards it to the private engine. Speech-to-text and field extraction belong to the AI team. The web app validates the answer, shows the transcript, pre-fills the claim form, and saves nothing until the analyst confirms the claim.
+
+**Status on 10 December 2026:** the agents service does not expose this endpoint yet (`POST /claims/extract-audio` returns 404). In live mode the web app answers `501 audio_not_supported` ("Enter the claim manually") and never substitutes the fixture. In mock mode it returns a labelled test fixture: `source: "test_fixture"`, `produced_by: "web-mock-fixture"`, a transcript beginning `[Test fixture, not a transcription of your recording]`, and a warning. The UI, the review step and the claim page all show it as a test fixture.
+
+### Request (web server to engine)
+
+`POST {AI_ENGINE_URL}/claims/extract-audio`, `multipart/form-data`, with `Authorization: Bearer {AI_ENGINE_TOKEN}` when configured.
+
+| Part | Required | Content |
+|---|---|---|
+| `audio` | yes | One file, named `declaration.<ext>`, with a content type from the table below. The web server checks the format from the bytes |
+| `language` | no | `fr`, `en` or `ar`. Absent means detect automatically |
+
+| Format | Content type | Typical source |
+|---|---|---|
+| WEBM (Opus) | `audio/webm` | Chrome, Edge and Firefox MediaRecorder |
+| OGG (Opus) | `audio/ogg` | Firefox MediaRecorder, uploads |
+| MP4 / M4A (AAC) | `audio/mp4` | Safari MediaRecorder, phone recordings |
+| MP3 | `audio/mpeg` | Uploads |
+| WAV (PCM) | `audio/wav` | Uploads |
+
+Limits enforced by the web app: at most 10 MiB, at least 512 bytes, and at most 2:00 of audio. Duration is checked in the browser: recording stops at 2:00 and longer uploads are refused when the browser can read their duration. Please also enforce the duration on the engine side (answer `422` with `audio_too_long`), because recorded WEBM often carries no duration header.
+
+### Response (200)
+
+```json
+{
+  "transcript": "Bonjour, j'appelle pour la police POL-SYN-AUTO-003 ...",
+  "language": "fr",
+  "extracted_claim": {
+    "policy_id": "POL-SYN-AUTO-003",
+    "incident": { "date": "2026-11-28", "type": "collision", "description": "..." },
+    "estimated_amount_eur": null,
+    "reported_by": "policyholder"
+  },
+  "missing_fields": ["estimated_amount_eur"],
+  "warnings": [],
+  "timings_ms": { "stt": 4120, "extraction": 830 },
+  "produced_by": "agents-whisper"
+}
+```
+
+- Each extracted value may be `null` or absent. **Do not infer values that were not said**: a field that was not stated must be `null` and listed in `missing_fields`. Field names: `policy_id`, `incident.date`, `incident.type`, `incident.description`, `estimated_amount_eur`, `reported_by`.
+- The web app checks every value with the claim form's own rules: policy `^[A-Z0-9][A-Z0-9-]{2,63}$` (uppercased), date `YYYY-MM-DD` not in the future, type snake_case (`collision`, `mechanical_failure`, …), amount with at most two decimals, description up to 2000 characters, `reported_by` up to 80. A value that fails is left empty, with a warning. A field listed in `missing_fields` stays empty even if a value is also sent. Relative dates such as "yesterday" must be resolved by the engine or left missing.
+- `transcript` (up to 20 000 characters) is required. An empty transcript is reported as `422 no_speech`. `warnings` holds up to 20 strings of up to 500 characters. `timings_ms` maps step names to non-negative milliseconds. `produced_by` is optional (`[\w.:-]{1,80}`).
+- Any other status, malformed JSON or schema violation becomes `502 invalid_response`.
+
+### Errors (engine to web)
+
+| Engine answer | Web answer to the browser |
+|---|---|
+| 404, 405 or 501 without an error body (endpoint missing) | 501 `audio_not_supported` |
+| 400, 415 or 422 with `{"error": {"code": "...", "message": "..."}}` (code `^[a-z][a-z0-9_]{1,39}$`, message up to 300 characters, shown to the analyst) | 422 with the same code and message, for example `low_quality`, `audio_too_long`, `unsupported_audio`, `no_speech` |
+| 413 | 413 `payload_too_large` |
+| 429 or 503 | 503 `transcription_busy` |
+| No connection | 503 `transcription_unavailable` |
+| No answer within `AI_ENGINE_AUDIO_TIMEOUT_MS` | 504 `transcription_timeout` |
+| Anything else | 502 `transcription_failed` |
+
+### What the web app stores
+
+Each successful extraction is recorded server-side as a `VoiceDeclaration` row: transcript, language, producer, a fixture flag, the validated fields, the SHA-256 and size of the audio, and its author. When the analyst confirms the claim (`POST /api/claims` with `intake: {"method": "voice", "declaration_id": "..."}`), that row is linked to the claim inside the same transaction. A declaration links once, only for its author, and within 24 hours. The claim's `intakeMethod` is `VOICE`. The browser then uploads the same recording to `POST /api/claims/{id}/voice`, which accepts only bytes whose SHA-256 matches. It is kept privately in evidence storage and played back through `GET /api/claims/{id}/voice/recording`. The storage cleanup treats it as referenced.
+
+The transcript and the recording are a **declaration source**, not evidence. They are not `ClaimFile` rows, are never uploaded as `.txt` (which the engine could read as a repair estimate), and are not sent with `POST /claims`. The analysis receives the claim fields the analyst confirmed plus the evidence files, exactly as before. Forwarding raw audio or the transcript to `POST /claims` (as an `audio` source in the EvidenceStore) needs an explicit agreement with the AI team first.
+

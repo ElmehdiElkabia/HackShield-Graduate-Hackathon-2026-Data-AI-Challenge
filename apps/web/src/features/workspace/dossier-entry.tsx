@@ -1,15 +1,17 @@
 "use client";
 import { useState } from "react";
-import { ArrowRight, FileInput, FolderOpen, SquarePen } from "lucide-react";
+import { ArrowRight, FileInput, FolderOpen, Mic, SquarePen } from "lucide-react";
 import samples from "../../../../../data/synthetic-dataset/claims.json";
 import { readDeclaration, type Declaration } from "@/lib/claims/dossier";
 import { ACCEPT_FILES, MAX_FILES, fileIssue } from "@/lib/claim-files";
 import { PageHeader } from "./kit/page";
+import { VoiceDeclaration, type VoiceIntake } from "./voice-declaration";
 
-export type Intake = { method: "import" | "manual" | "sample"; declaration?: Declaration; files: File[] };
+export type Intake = { method: "import" | "manual" | "sample" | "voice"; declaration?: Declaration; voice?: VoiceIntake; files: File[] };
 const methods = [
-  { name: "Import Dossier", icon: FileInput, detail: "Open a JSON declaration and attach the supporting files." },
   { name: "Manual Claim", icon: SquarePen, detail: "Select a policy and enter the incident details." },
+  { name: "Import Dossier", icon: FileInput, detail: "Open a JSON declaration and attach the supporting files." },
+  { name: "Voice Declaration", icon: Mic, detail: "Record or upload a spoken declaration; the AI engine transcribes it and proposes the details." },
   { name: "Load Sample Dossier", icon: FolderOpen, detail: "Inspect a dossier from the official synthetic dataset." },
 ] as const;
 type Method = (typeof methods)[number]["name"];
@@ -99,7 +101,9 @@ export function DossierEntry({ onOpen }: { onOpen: (intake: Intake) => void }) {
       {method && (
         <section className="vc-card vc-card-pad vc-intake-inputs" aria-label={method}>
           <h2>{method}</h2>
-          {method === "Import Dossier" ? (
+          {method === "Voice Declaration" ? (
+            <VoiceDeclaration onReview={(voice) => onOpen({ method: "voice", voice, files: [] })} onManual={() => onOpen({ method: "manual", files: [] })} />
+          ) : method === "Import Dossier" ? (
             <>
               <label className="vc-field">
                 Claim declaration (.json)

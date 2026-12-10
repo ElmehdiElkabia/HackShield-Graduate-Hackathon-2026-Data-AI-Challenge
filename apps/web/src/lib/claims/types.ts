@@ -62,7 +62,7 @@ export type PolicyInfo = {
 export type ClaimDetail = {
   policy: PolicyInfo;
   claim: ClaimSummary & {
-    intakeMethod: "MANUAL" | "IMPORT" | "SAMPLE" | null;
+    intakeMethod: "MANUAL" | "IMPORT" | "SAMPLE" | "VOICE" | null;
     sourceReference: string | null;
     attachmentReferences: string[];
     version: number;

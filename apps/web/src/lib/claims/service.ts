@@ -11,6 +11,7 @@ import { canAccessClaim, claimWhere, type Actor } from "@/lib/auth/access";
 import { safeMetadata } from "@/lib/auth/audit";
 import { ClaimError, forbidden, notFound } from "./errors";
 import { attachSampleFiles } from "@/lib/files/service";
+import { linkDeclaration } from "@/lib/voice/service";
 import { archiveClaimSchema, createClaimSchema, listQuerySchema, updateClaimSchema, type CreateClaim } from "./schema";
 import { businessClaims, dashboardCounts, listFilters, listOrderBy, listWhere, pageWindow, scopeCounts, type Group } from "./query";
 import { canStartAnalysis, isArchivable, isEditable } from "./state";
@@ -82,9 +83,9 @@ async function requirePolicy(tx: Tx, id: string, allowStandalone: boolean) {
 }
 
 function originOf(d: CreateClaim) {
-  const method: IntakeMethod = d.intake?.method === "sample" ? "SAMPLE" : d.intake?.method === "import" ? "IMPORT" : "MANUAL";
-  return { intakeMethod: method, sourceReference: d.intake && "source_id" in d.intake ? d.intake.source_id ?? null : null,
-    attachmentReferences: d.attachment_references ?? [] };
+  const method: IntakeMethod = d.intake?.method === "sample" ? "SAMPLE" : d.intake?.method === "import" ? "IMPORT" : d.intake?.method === "voice" ? "VOICE" : "MANUAL";
+  const source = !d.intake ? null : "source_id" in d.intake ? d.intake.source_id ?? null : "declaration_id" in d.intake ? d.intake.declaration_id : null;
+  return { intakeMethod: method, sourceReference: source, attachmentReferences: d.attachment_references ?? [] };
 }
 
 export function toSummary(c: SummaryRecord): ClaimSummary {
@@ -254,6 +255,8 @@ export async function createClaim(actor: Actor, input: unknown, idempotencyKey?:
         },
         select: summarySelect,
       });
+      // The transcript stays the engine's own record; the claim fields are what the analyst confirmed.
+      if (data.intake?.method === "voice") await linkDeclaration(tx, actor, data.intake.declaration_id, claim.id);
       await tx.auditLog.create({
         data: {
           claimId: claim.id,
@@ -264,7 +267,7 @@ export async function createClaim(actor: Actor, input: unknown, idempotencyKey?:
       });
       if (origin.intakeMethod !== "MANUAL") {
         await tx.auditLog.create({ data: {
-          claimId: claim.id, actorId: actor.id, action: "dossier.imported",
+          claimId: claim.id, actorId: actor.id, action: origin.intakeMethod === "VOICE" ? "voice.confirmed" : "dossier.imported",
           metadata: safeMetadata({ method: origin.intakeMethod, source_reference: origin.sourceReference,
             declared_attachments: origin.attachmentReferences.length }),
         } });

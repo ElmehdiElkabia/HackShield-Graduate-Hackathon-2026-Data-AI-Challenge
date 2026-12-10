@@ -29,6 +29,8 @@ import { useHealth } from "./shared";
 import { DossierEntry, type Intake } from "./dossier-entry";
 import { ACCEPT_FILES, MAX_FILES, fileIssue } from "@/lib/claim-files";
 import { usePolicies } from "./claims-api";
+import { VOICE_FIELDS, VOICE_FIELD_LABELS, type VoiceField, type VoiceFields } from "@/lib/voice/contract";
+import { voiceValue } from "./voice-declaration";
 const steps = [
   { title: "Policy information", hint: "Claim and policy references" },
   { title: "Incident details", hint: "What happened and when" },
@@ -58,6 +60,25 @@ function friendly(i: { code: string; message: string; path: PropertyKey[]; input
 }
 
 type Upload = { state: "uploading" | "stored" | "failed"; error?: string; info?: StoredFileInfo };
+
+/** Form defaults from a voice declaration: only the fields the engine extracted; the rest stay empty. */
+const voiceDefaults = (f: VoiceFields): ClaimForm => ({
+  policy_id: f.policy_id ?? "",
+  incident: { date: f.incident.date ?? "", type: f.incident.type ?? "", description: f.incident.description ?? "" },
+  estimated_amount_eur: f.estimated_amount_eur,
+  reported_by: f.reported_by,
+});
+
+/** Plays the analyst's local recording without uploading it again. */
+function ClipPlayer({ file }: { file: File }) {
+  const player = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    if (player.current) player.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return <audio ref={player} controls preload="metadata" aria-label="Voice declaration recording" />;
+}
 
 /** Shows only what the server confirmed: nothing is "stored" until the upload response says so. */
 function UploadStatus({ upload, sample, onRetry }: { upload?: Upload; sample: boolean; onRetry?: () => void }) {
@@ -166,11 +187,12 @@ export default function Wizard() {
 
 function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
   const source = intake.declaration;
+  const voice = intake.voice;
   const catalog = usePolicies();
   const policies = (catalog.data?.policies ?? []).filter(p =>
     p.source === "CATALOG" || (intake.method === "import" && p.policy_id === source?.claim.policy_id));
   const health = useHealth();
-  const form = useForm<ClaimForm>({ defaultValues: source?.claim }),
+  const form = useForm<ClaimForm>({ defaultValues: source?.claim ?? (voice ? voiceDefaults(voice.result.fields) : undefined) }),
     [step, S] = useState(0),
     [files, F] = useState<File[]>(intake.files),
     [error, E] = useState(""),
@@ -184,6 +206,8 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
     [saved, setSaved] = useState<string | null>(null),
     // Server-confirmed upload state per selected file; "stored" only after the server persisted it.
     [uploads, setUploads] = useState<Map<File, Upload>>(new Map()),
+    // The original recording is kept with the claim after it is saved (same bytes as transcribed).
+    [recording, setRecording] = useState<Upload>(),
     router = useRouter();
   const values = useWatch({ control: form.control }) as Partial<ClaimForm>;
   const hasEdits = form.formState.isDirty;
@@ -237,6 +261,30 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
     for (const f of files) if (needsUpload(f) && uploads.get(f)?.state !== "stored" && !(await uploadOne(id, f))) failed++;
     return failed;
   }
+  async function uploadRecording(id: string) {
+    if (!voice || recording?.state === "stored") return true;
+    setRecording({ state: "uploading" });
+    const body = new FormData();
+    body.append("audio", voice.audio, voice.audio.name);
+    try {
+      await api(claimUrl(id) + "/voice", { method: "POST", body });
+      setRecording({ state: "stored" });
+      return true;
+    } catch (e) {
+      setRecording({ state: "failed", error: (e as Error).message });
+      return false;
+    }
+  }
+  /** Provenance hint for a field pre-filled (or left empty) by the voice declaration. */
+  function voiceHint(field: VoiceField, hint?: string) {
+    if (!voice) return hint;
+    const said = voiceValue(voice.result.fields, field);
+    const current = field === "policy_id" ? values.policy_id : field === "reported_by" ? values.reported_by : field === "estimated_amount_eur" ? values.estimated_amount_eur : values.incident?.[field.slice(9) as "date" | "type" | "description"];
+    const empty = current === undefined || current === "" || (typeof current === "number" && Number.isNaN(current));
+    if (said === undefined) return empty ? "Not stated in the voice declaration. Complete it if known." : hint;
+    if (String(current ?? "").trim().toUpperCase() === String(said).toUpperCase()) return "From the voice declaration. Check it against the transcript.";
+    return `Edited. The voice declaration said: “${said}”`;
+  }
   async function next(analyse = false) {
     if (lock.current) return;
     E("");
@@ -258,7 +306,7 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
         idempotencyKey.current ??= crypto.randomUUID();
         const submission = {
           ...parsed.data,
-          intake: { method: intake.method, source_id: source?.sourceId },
+          intake: voice ? { method: "voice", declaration_id: voice.result.declaration_id } : { method: intake.method, source_id: source?.sourceId },
           // Imports keep every declared reference so missing files stay visible; samples declare what the analyst kept.
           attachment_references: [...new Set([...(intake.method === "sample" ? [] : (source?.expected ?? [])), ...files.map(f => f.name)])],
         };
@@ -269,8 +317,13 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
         files.filter((f) => !needsUpload(f)).forEach((f) => setUpload(f, { state: "stored" }));
       }
       const failed = await uploadPending(id);
-      if (failed) {
-        E(`Claim ${id} is saved, but ${failed} ${failed === 1 ? "file was" : "files were"} not stored. Retry, or open the claim and add evidence there.`);
+      const recordingKept = await uploadRecording(id);
+      if (failed || !recordingKept) {
+        E(
+          `Claim ${id} is saved, but ` +
+            [failed ? `${failed} ${failed === 1 ? "file was" : "files were"} not stored` : "", recordingKept ? "" : "the voice recording was not stored"].filter(Boolean).join(" and ") +
+            ". Retry, or open the claim and add evidence there.",
+        );
         B(false);
         lock.current = false;
         return;
@@ -309,6 +362,7 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
   const policy = policies.find(p => p.policy_id === values.policy_id);
 
   const missing = source?.expected.filter(name => !files.some(f => f.name === name)) ?? [];
+  const voiceMissing = voice ? VOICE_FIELDS.filter((f) => voice.result.missing_fields.includes(f)) : [];
   const checklist: [string, boolean][] = [
     ["Policy reference", !!values.policy_id],
     ["Incident date and type", !!values.incident?.date && !!values.incident?.type],
@@ -321,8 +375,8 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
       <PageHeader
         crumbs={[{ label: "Claims", href: "/claims" }, { label: "New claim" }]}
         title="New claim"
-        sub={source ? `Verify the imported declaration${source.sourceId ? " · " + source.sourceId : ""} before starting analysis.` : "Select the policy and enter the incident as declared."}
-        actions={step === 0 && !saved ? <button type="button" className="vc-btn vc-btn-outline" onClick={() => { if (!hasEdits || window.confirm("Discard your edits and choose a new submission method?")) back(); }}>Change submission method</button> : undefined}
+        sub={source ? `Verify the imported declaration${source.sourceId ? " · " + source.sourceId : ""} before starting analysis.` : voice ? "Verify the details proposed from the voice declaration against the transcript, and complete what is missing." : "Select the policy and enter the incident as declared."}
+        actions={step === 0 && !saved ? <button type="button" className="vc-btn vc-btn-outline" onClick={() => { if ((!hasEdits && !voice) || window.confirm(voice ? "Discard this voice declaration and your edits, and choose a new submission method?" : "Discard your edits and choose a new submission method?")) back(); }}>Change submission method</button> : undefined}
       />
       <ol className="vc-stepper" aria-label="Submission steps">
         {steps.map((s, i) => (
@@ -355,7 +409,7 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
               <div className="vc-fields">
                 {catalog.isPending && <p role="status">Loading policies…</p>}
                 {catalog.isError && <p role="alert">The policy catalog is unavailable. <button type="button" onClick={() => catalog.refetch()}>Retry</button></p>}
-                <Field label="Search policies" hint="Search by policy ID or product and select a policy." error={fe("policy_id")}>
+                <Field label="Search policies" hint={voiceHint("policy_id", "Search by policy ID or product and select a policy.")} error={fe("policy_id")}>
                   {(p) => <>
                     <input {...p} list="catalog-policies" autoComplete="off" placeholder="Search the policy catalog" {...form.register("policy_id")} />
                     <datalist id="catalog-policies">
@@ -363,7 +417,7 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
                     </datalist>
                   </>}
                 </Field>
-                <Field label="Reported by" hint="Optional. Who declared the incident." error={fe("reported_by")}>
+                <Field label="Reported by" hint={voiceHint("reported_by", "Optional. Who declared the incident.")} error={fe("reported_by")}>
                   {(p) => (
                     <>
                       <input
@@ -379,6 +433,13 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
                     </>
                   )}
                 </Field>
+                {voice?.result.fields.policy_id && catalog.isSuccess && !policies.some(p => p.policy_id === voice.result.fields.policy_id) && (
+                  <div className="vc-field is-wide">
+                    <Notice tone="warning" icon={CircleAlert}>
+                      The voice declaration names policy <code>{voice.result.fields.policy_id}</code>, which is not in the policy catalog. Search for the correct policy before continuing.
+                    </Notice>
+                  </div>
+                )}
                 {policy && <section className="vc-field is-wide" aria-label="Policy details">
                   <KeyValues columns={2} items={[
                     ["Policy ID", values.policy_id], ["Product", policy?.product ?? "Not provided"],
@@ -391,10 +452,10 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
             )}
             {step === 1 && (
               <div className="vc-fields">
-                <Field label="Incident date" error={fe("incident.date")} hint="Date the incident occurred.">
+                <Field label="Incident date" error={fe("incident.date")} hint={voiceHint("incident.date", "Date the incident occurred.")}>
                   {(p) => <input {...p} type="date" {...form.register("incident.date")} />}
                 </Field>
-                <Field label="Incident type" error={fe("incident.type")} hint="For example collision or mechanical_failure.">
+                <Field label="Incident type" error={fe("incident.type")} hint={voiceHint("incident.type", "For example collision or mechanical_failure.")}>
                   {(p) => (
                     <>
                       <input {...p} list="incident-types" placeholder="collision" {...form.register("incident.type")} />
@@ -405,10 +466,10 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
                     </>
                   )}
                 </Field>
-                <Field label="Description" wide error={fe("incident.description")} hint="Optional. The policyholder's account of the incident.">
+                <Field label="Description" wide error={fe("incident.description")} hint={voiceHint("incident.description", "Optional. The policyholder's account of the incident.")}>
                   {(p) => <textarea {...p} rows={4} placeholder="Lateral impact while parking." {...form.register("incident.description")} />}
                 </Field>
-                <Field label="Estimated amount (EUR)" error={fe("estimated_amount_eur")} hint="Optional. Amount requested by the policyholder.">
+                <Field label="Estimated amount (EUR)" error={fe("estimated_amount_eur")} hint={voiceHint("estimated_amount_eur", "Optional. Amount requested by the policyholder.")}>
                   {(p) => (
                     <input
                       {...p}
@@ -530,13 +591,35 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
                       ? files.map((f, i) => [`f${i + 1}`, `${f.name} · ${bytes(f.size)}`])
                       : [["Files", "None attached"]],
                   },
+                  ...(voice
+                    ? [
+                        {
+                          title: "Voice declaration",
+                          at: -1,
+                          items: [
+                            ["Source", voice.result.source === "test_fixture" ? "Test fixture from the mock engine, not a transcription" : "Transcribed by " + voice.result.produced_by],
+                            ["Transcript", `${voice.result.transcript.split(/\s+/).filter(Boolean).length} words · kept with the claim as its declaration source`],
+                            [
+                              "Recording",
+                              <span key="r">
+                                {voice.audio.name} · {bytes(voice.audio.size)} · kept privately, not sent to the analysis{" "}
+                                <UploadStatus upload={recording} sample={false} onRetry={saved ? () => void uploadRecording(saved) : undefined} />
+                              </span>,
+                            ],
+                            ["Not stated in the recording", voiceMissing.map((f) => VOICE_FIELD_LABELS[f]).join(", ") || "—"],
+                          ],
+                        },
+                      ]
+                    : []),
                 ].map((s) => (
                   <section key={s.title}>
                     <div className="vc-sectionhead">
                       <h2>{s.title}</h2>
-                      <button type="button" className="vc-btn vc-btn-ghost vc-btn-sm" disabled={busy || (!!saved && s.at !== 2)} onClick={() => go(s.at)}>
-                        Edit
-                      </button>
+                      {s.at >= 0 && (
+                        <button type="button" className="vc-btn vc-btn-ghost vc-btn-sm" disabled={busy || (!!saved && s.at !== 2)} onClick={() => go(s.at)}>
+                          Edit
+                        </button>
+                      )}
                     </div>
                     <KeyValues items={s.items as [string, React.ReactNode][]} />
                   </section>
@@ -613,6 +696,32 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
               ]}
             />
           </section>
+          {voice && (
+            <section className="vc-card vc-card-pad vc-voice-panel" aria-label="Voice declaration">
+              <div className="vc-sectionhead">
+                <h2>Voice declaration</h2>
+                {voice.result.source === "test_fixture" ? <span className="vc-badge is-warning">Test fixture</span> : <span className="vc-badge is-accent">Transcribed</span>}
+              </div>
+              {voice.result.source === "test_fixture" && (
+                <Notice tone="warning" icon={CircleAlert}>
+                  Mock engine: the transcript and proposed details are a labelled test fixture, not a transcription of your recording.
+                </Notice>
+              )}
+              <ClipPlayer file={voice.audio} />
+              <details open={step < 2}>
+                <summary>Transcript{voice.result.language ? ` (${voice.result.language})` : ""}</summary>
+                <blockquote className="vc-quote vc-document-excerpt">{voice.result.transcript}</blockquote>
+              </details>
+              {voiceMissing.length > 0 && <p className="vc-muted vc-small">Not stated in the recording: {voiceMissing.map((f) => VOICE_FIELD_LABELS[f]).join(", ")}.</p>}
+              {voice.result.warnings.length > 0 && (
+                <ul className="vc-plainlist vc-small">
+                  {voice.result.warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
           <section className="vc-card vc-card-pad">
             <div className="vc-sectionhead">
               <h2>Submission checklist</h2>
