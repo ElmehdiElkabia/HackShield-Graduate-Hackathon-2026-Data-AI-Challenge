@@ -2,7 +2,7 @@ from time import perf_counter
 
 import pytest
 
-from app.places import compare, places_in
+from app.places import compare, contradicts_itself, places_in
 
 LEFT, RIGHT, FRONT, REAR = {"left"}, {"right"}, {"front"}, {"rear"}
 
@@ -56,9 +56,32 @@ def test_a_side_of_something_else_is_not_sure(text):
     assert places_in(text) == [RIGHT]
     assert places_in(text, only_sure=True) == []
 
-@pytest.mark.parametrize("words", ["left ", "front-", "his front ", "turn left ", "a", "not the left "])
+@pytest.mark.parametrize("words", ["left ", "front-", "his front ", "turn left ", "a", "not the left ", "the left but ", "only left. "])
 def test_a_strange_text_is_not_slow(words):
     start = perf_counter()
-    places_in((words * 5000)[:5000])
+    contradicts_itself((words * 5000)[:5000])
 
     assert perf_counter() - start < 1
+
+@pytest.mark.parametrize("text, expected", [
+    ("Hit on the left, but the damage is on the right.", True),
+    ("Choc à gauche. En réalité c'est à droite.", True),
+    ("Only the left door is damaged. The right wing too.", True),
+    ("My left door is dented. My left door is not damaged.", True),
+    ("The left door and the right door are dented.", False),
+    ("The right side is fine, but the left door is dented.", False),
+    ("The left door is dented, but the left mirror is not damaged.", False),
+    ("My car was hit.", False),
+])
+def test_a_text_that_contradicts_itself(text, expected):
+    assert contradicts_itself(text) == expected
+
+@pytest.mark.parametrize("text, expected", [
+    ("The right door, sorry, I mean the left door.", [LEFT]),
+    ("Portière droite, ou plutôt gauche.", [LEFT]),
+    ("The left door is dented. Correction: it was on Monday.", [LEFT]),
+    ("Portière AVG", [FRONT | LEFT]),
+    ("Aile ARD", [REAR | RIGHT]),
+])
+def test_places_after_a_correction(text, expected):
+    assert places_in(text) == expected

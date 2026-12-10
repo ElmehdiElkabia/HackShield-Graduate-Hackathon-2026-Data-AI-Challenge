@@ -1,4 +1,4 @@
-"""Helpers to read text: words without accents, and dates in French or English."""
+"""Helpers to read text: clean words without accents, and dates in French or English."""
 
 import re
 import unicodedata
@@ -23,10 +23,36 @@ SPOKEN_MONTH_FIRST = re.compile(
     r"\b(?P<month>[a-z]{3,})\.? (?P<day>\d{1,2})(?:st|nd|rd|th)?\b(?:,? (?P<year>\d{4}))?"
 )
 
+# Other ways to write an apostrophe, a hyphen or a space. A phone or a copied text often has them.
+SAME_CHARACTER = str.maketrans({
+    "\N{LEFT SINGLE QUOTATION MARK}": "'",
+    "\N{RIGHT SINGLE QUOTATION MARK}": "'",
+    "\N{MODIFIER LETTER APOSTROPHE}": "'",
+    "\N{PRIME}": "'",
+    "\N{ACUTE ACCENT}": "'",
+    "\N{GRAVE ACCENT}": "'",
+    "\N{HYPHEN}": "-",
+    "\N{NON-BREAKING HYPHEN}": "-",
+    "\N{EN DASH}": " - ",
+    "\N{EM DASH}": " - ",
+    "\N{ZERO WIDTH SPACE}": " ",
+})
+
+# The customer takes back what was just said: "the left door, sorry, I mean the right one".
+CORRECTION = re.compile(
+    r"\b(?:correction|rectification|erratum|je (?:me )?(?:corrige|rectifie)|je me suis trompee?"
+    r"|(?:no|non|sorry|pardon|oops|wait)[ ,]+(?:no|non|wait|sorry|pardon|i mean|i meant|je (?:veux|voulais) dire)"
+    r"|(?:sorry|pardon)[ ,]+(?=(?:on |at |a |sur )?(?:the |my |la |le |ma )?(?:front|rear|back|left|right|avant"
+    r"|arriere|gauche|droite?)\b)"
+    r"|i mean|i meant|je (?:veux|voulais) dire|or rather|ou plutot|let me correct)\b[ ,:]*"
+)
+
 def plain(text: str) -> str:
-    """Lowercase, without accents: "Portière" becomes "portiere"."""
-    text = unicodedata.normalize("NFKD", text).replace("\u2019", "'")  # the apostrophe of a phone
-    return "".join(c for c in text if not unicodedata.combining(c)).lower().strip()
+    """Lowercase, no accents, one space between words: "Portière\\n avant" becomes "portiere avant"."""
+    text = unicodedata.normalize("NFKD", text.translate(SAME_CHARACTER))
+    # Accents are now apart from their letter. "Cf" is for characters that nobody can see.
+    text = "".join(c for c in text if not unicodedata.combining(c) and unicodedata.category(c) != "Cf")
+    return " ".join(text.lower().split())
 
 def parse_date(value: str) -> date | None:
     if match := ISO_DATE.search(value):

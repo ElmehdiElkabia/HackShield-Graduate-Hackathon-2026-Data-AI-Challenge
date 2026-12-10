@@ -10,6 +10,7 @@ from datetime import date
 
 from app.agents.form import eur
 from app.impact import MECHANICAL_TYPES, impact_in, says_no_damage
+from app.missing import says_nothing
 from app.models import Consistency, Evidence, EvidenceStore, Issue
 from app.places import Place, clash, compare, names, places_in
 from app.text import plain
@@ -18,9 +19,12 @@ MIN_CONFIDENCE = 0.7  # a fact below this is not sure enough to pay, or to raise
 AMOUNT_DOUBT = 0.15  # a gap above 15 % between the amount asked and the quote is a doubt
 AMOUNT_CONTRADICTION = 0.50  # above 50 % it is a contradiction
 
-SEVERE_WORDS = re.compile(r"\b(?:major|severe|heavy|serious|importante?s?|graves?|majeure?s?|total(?:e|ed)?)\b")
+SEVERE = r"(?:major|severe|heavy|serious|importante?s?|graves?|majeure?s?|total(?:e|ed)?)\b"
+SEVERE_WORDS = re.compile(rf"\b{SEVERE}")
 NOT_THE_DAMAGE = re.compile(
-    r"\bheavy (?:rain|snow|fog|traffic|lorry|truck|vehicle)\b|\b(?:pluie|neige|trafic|circulation)s? importante?s?\b"
+    r"(?:\b(?:not|no|never|nothing|pas|rien|aucune?|sans|without)|n't)"  # "not very serious", "rien de grave"
+    rf"(?: (?:an?|any|very|too|that|so|really|de|une?|tres|trop|si|vraiment|accident|choc|collision))* {SEVERE}"
+    r"|\bheavy (?:rain|snow|fog|traffic|lorry|truck|vehicle)\b|\b(?:pluie|neige|trafic|circulation)s? importante?s?\b"
     r"|\btotal (?:amount|cost|price)\b|\bmontant total\b"
 )
 # A customer who says that their own car is destroyed. Not "the other car", not "almost destroyed".
@@ -35,6 +39,11 @@ BODYWORK_WORDS = re.compile(
 )
 ENGINE_WORDS = re.compile(r"\b(?:moteur|engine|boite de vitesse|embrayage|turbo|courroie|mecanique|gearbox|clutch)")
 BREAKDOWN_WORDS = re.compile(ENGINE_WORDS.pattern + r"|\b(?:panne|breakdown|broke down|mechanical)\b")
+OTHER_CAUSE_WORDS = re.compile(
+    r"\b(?:hail\w*|vandal\w*|keyed|stolen|theft|thie(?:f|ves)|burgl\w*|caught fire|on fire|burn(?:t|ed)|flood\w*"
+    r"|lightning|rust\w*|wear and tear|grele|vole[es]?|voleurs?|vol de|incendie\w*|brulee?|inond\w*|foudre|rouille\w*"
+    r"|usure)\b"
+)
 QUOTE_FIELDS = {"amount": "totals", "date": "dates", "zone": "zones"}
 SEVERITY_RANK = {"none": 0, "minor": 1, "moderate": 2, "severe": 3}
 
@@ -138,13 +147,28 @@ def breakdown_described(store: EvidenceStore) -> Issue | None:
         )
     return None
 
+def other_cause_described(store: EvidenceStore) -> Issue | None:
+    incident_type = attribute(store, "ev-form-incident-type", "incident_type")
+    description = attribute(store, "ev-form-incident-type", "description") or ""
+    other_cause = OTHER_CAUSE_WORDS.search(plain(description))
+    if incident_type == "collision" and other_cause and impact_in(description) != "reported":
+        return Issue(
+            code="other_cause_described",
+            message="A collision is declared, but the description speaks of another cause, like theft or hail.",
+            evidence_ids=["ev-form-incident-type"],
+            contradiction=False,
+        )
+    return None
+
 def missing_description(store: EvidenceStore) -> Issue | None:
     description = attribute(store, "ev-form-incident-type", "description") or ""
-    if any(c.isalnum() for c in description):
+    if not says_nothing(description):
         return None
+    blank = not any(c.isalnum() for c in description)
+    problem = "There is no description of what happened" if blank else "The description doesn't say what happened"
     return Issue(
         code="missing_evidence",
-        message="There is no description of what happened, so the claim cannot be checked.",
+        message=f"{problem}, so the claim cannot be checked.",
         evidence_ids=["ev-form-incident-type"],
         contradiction=False,
     )
@@ -193,6 +217,16 @@ def impact_described(store: EvidenceStore) -> Issue | None:
             code="impact_described",
             message=f"A breakdown is declared, but the description {speaks} of an impact.",
             evidence_ids=["ev-form-incident-type", "ev-form-described-impact"],
+            contradiction=False,
+        )
+    return None
+
+def two_places_described(store: EvidenceStore) -> Issue | None:
+    if attribute(store, "ev-form-described-place", "contradicts_itself"):
+        return Issue(
+            code="two_places_described",
+            message="The description says two different things about where the car is damaged.",
+            evidence_ids=["ev-form-described-place"],
             contradiction=False,
         )
     return None
@@ -352,10 +386,12 @@ CHECKS = [
     amount_mismatch,
     quote_not_for_incident,
     breakdown_described,
+    other_cause_described,
     missing_description,
     impact_denied,
     damage_denied,
     impact_described,
+    two_places_described,
     photo_quote_zone_mismatch,
     damage_not_on_the_photos,
     declared_side_mismatch,

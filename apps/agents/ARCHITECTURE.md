@@ -78,15 +78,21 @@ The customer's own words are compared with the rest:
 
 | The description | What happens |
 |---|---|
-| Is missing or empty | A person checks, and the letter asks for one (C-03) |
+| Is missing, or says nothing: "N/A", "unknown", "see photos" | A person checks, and the letter asks for one (C-03). The fraud score doesn't move |
 | Says clearly that there was no collision | Fraud review (C-04) |
 | May say it: someone else says so, or it isn't clear | A person checks (C-03) |
-| Says that there is no damage | A person checks (C-03) |
+| Isn't sure that there was a collision: "maybe", "I don't know whether…" | A person checks (C-03) |
+| Isn't sure about something else: "I don't know who hit me" | Nothing changes |
+| Tells of a near miss: "a car almost hit me" | A person checks (C-03) |
+| Says that there is no damage, or speaks of theft or hail | A person checks (C-03) |
+| Gives two places that don't fit: "hit on the left, but the damage is on the right" | A person checks (C-03) |
 | Gives another side of the car than a photo we are sure about | Fraud review (C-04) |
 | Gives another side than the quote only | A person checks (C-03): a garage can write the wrong side |
 | Speaks of an impact, but a breakdown is declared, and the policy covers collisions | A person checks what happened first (C-02, C-03) |
 
-Front or rear and left or right are compared apart: front left and front right are not the same place.
+Front or rear and left or right are compared apart: front left and front right are not the same place. When customers correct themselves ("the left door, sorry, I mean the right one"), the last version counts.
+
+Before any of this, the text is cleaned: extra spaces, new lines, accents, hidden characters and the many kinds of apostrophes make no difference.
 
 The payment is the repair quote, or the amount asked if it's lower, minus the deductible. When there are two quotes, they must say the same. If not, or if we can't read one of them, a person chooses (rule 6).
 
@@ -173,7 +179,7 @@ If our own code crashes, the job ends as `failed` and the customer can send the 
 
 **Fraud**
 - We look at one claim at a time, so we don't notice when the same claim is sent twice.
-- We look for words in the customer's description and the quote, in French and English. Other words can fool us. We tried 57 new sentences on these rules: 48 got the right answer the first time. We fixed 7 of the 9 others since, and the last 2 go to a person.
+- We look for words in the customer's description and the quote, in French and English. Other words can fool us. To measure it, we wrote 412 new sentences, in four groups, and ran each group once before fixing what it showed. The first time, 359 got the right answer, 25 others went to a person or to fraud review, and 28 were paid or refused by mistake. Of those 28 we fixed all but one: "I got out of the way just before the collision" is still paid. New words will show new mistakes, and the last group was the hardest: 51 of 70.
 - The weights and the limits are our own choice. They were not learned from real cases.
 
 **Tests**

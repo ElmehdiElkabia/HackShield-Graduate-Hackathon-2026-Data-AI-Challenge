@@ -170,7 +170,8 @@ Each file says in its first lines what it does and which task builds it.
 | `app/agents/image_svg.py` | Reads the labels in the kit SVG photos | T05 |
 | `app/contract.py` | Contract clauses and BM25 search | T06 |
 | `app/places.py` | Finds the damaged side of the car in a text, and compares two of them | T27 |
-| `app/impact.py` | Reads if the customer speaks of an impact, or says there was none | T27 |
+| `app/impact.py` | Reads if the customer speaks of an impact, says there was none, or isn't sure | T27 |
+| `app/missing.py` | Finds a description that says nothing, like "N/A" | T27 |
 | `app/confidence.py` | Says why each fact has its confidence | T27 |
 | `app/consistency.py` | Finds contradictions | T07 |
 | `app/fraud.py` | Fraud score | T08 |
@@ -195,3 +196,4 @@ Each file says in its first lines what it does and which task builds it.
 | `eval/check_claims.json` | 12 more claims, to check the fixes of T16 | T16 |
 | `eval/demo.py` | The demo for the jury | T18 |
 | `tests/` | Tests, run with `pytest` | all |
+| `tests/wordings.json` | 409 more sentences a customer could write, sorted by the answer they get | T27 |

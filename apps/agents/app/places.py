@@ -7,7 +7,7 @@ compared apart, because front left and front right have a word in common but are
 import re
 from typing import Literal
 
-from app.text import plain
+from app.text import CORRECTION, plain
 
 Place = set[str]
 
@@ -17,6 +17,8 @@ SIDE_WORDS = {
     "gauche": "left", "gauches": "left", "left": "left",
     "droite": "right", "droit": "right", "droites": "right", "droits": "right", "right": "right",
 }
+# French garages write "AVG" for "avant gauche".
+SHORT = {"avg": "avant gauche", "avd": "avant droit", "arg": "arriere gauche", "ard": "arriere droit"}
 OPPOSITES = [{"front", "rear"}, {"left", "right"}]
 EITHER_SIDE = {"lateral", "laterale", "side", "cote"}  # these only say "left or right"
 
@@ -51,12 +53,14 @@ NOT_A_SIDE = re.compile(
     rf"|\b(?:hit|struck|touched|bumped|ran into|crashed into) (?:the )?(?:{SIDE} )+(?:{PART} )?of (?!my|our)"
     r"|\b(?:heurte|percute|touche|tamponne) (?:l'|le )(?:avant|arriere) (?:de la|du|d'une?) "
     # "the right door, not the left one"
-    rf"|\b(?:not|instead of|rather than|pas|plutot que) (?:on |at |sur |a )?(?:the |la |le |l'|celle de )?(?:{PART} )?{SIDE}\b"
+    rf"|\b(?:not|instead of|rather than|pas|plutot que) (?:on |at |sur |a )?(?:the |la |le |l'"
+    rf"|celle de )?(?:{PART} )?{SIDE}\b"
 )
 UNDAMAGED = re.compile(
     r"(?:\bnot|n't|\bnever) (?:\w+ )?(?:damaged|hit|touched|dented|scratched|affected)\b"
     r"|\b(?:undamaged|unharmed|intacte?s?)\b|\b(?:is|are) (?:fine|ok)\b"
     r"|\bno (?:visible )?(?:damage|impact|dent|scratch)"
+    r"|\bn'(?:est|etait|sont) pas (?:\w+ )?(?:abime|touche|endommage|raye|casse|enfonce)"
     r"|\bn'(?:a|ont) (?:rien|pas)\b|\b(?:aucun|sans|pas de) (?:dommage|degat|choc|impact)"
 )
 # Words about the car. "I left the car park on the right" has none, so we are not sure what is on the right.
@@ -67,22 +71,66 @@ ABOUT_THE_CAR = re.compile(
     r"|choc|accroch|heurt|percut|touch|tamponn|embouti|endommag|degat|dommage|abime|raye|rayure|enfonc|cass|plie)"
 )
 FROM_BEHIND = re.compile(r"\b(?:from behind|par derriere)\b")
-PART_END = re.compile(r"[.,;:!?+&\n]|\b(?:and|but|then|only|et|mais|puis|seulement)\b")
+PART_END = re.compile(r"[.,;:!?+&]|\b(?:and|but|then|only|et|mais|puis|seulement)\b")
+SENTENCE_END = re.compile(r"[.;!?]+")
+CONTRAST = re.compile(
+    r"\b(?:but(?! also)|however|yet|although|though|whereas|actually|in fact|mais(?! aussi)|pourtant|cependant"
+    r"|alors que|en fait|en realite)\b"
+)
+ONLY = re.compile(r"\b(?:only|solely|seule?s?|seulement|uniquement)\b")
 
 def places_in(text: str, only_sure: bool = False) -> list[Place]:
     """Each place a text gives. "Rear door, and left wing" has two. "My car" has none."""
     places = []
-    text = NOT_A_SIDE.sub(" ", FROM_BEHIND.sub("rear", plain(text)))
-    for part in PART_END.split(text):
-        words = re.findall(r"[a-z]+", part)
-        place = {SIDE_WORDS[word] for word in words if word in SIDE_WORDS}
-        if not place & {"left", "right"} and EITHER_SIDE.intersection(words):
-            place |= {"left", "right"}
+    for part in PART_END.split(after_correction(text)):
+        place = place_in(part)
         if only_sure and not ABOUT_THE_CAR.search(part):
             continue
         if place and not UNDAMAGED.search(part):
             places.append(place)
     return places
+
+def place_in(part: str) -> Place:
+    words = re.findall(r"[a-z]+", part)
+    place = {SIDE_WORDS[word] for word in words if word in SIDE_WORDS}
+    if not place & {"left", "right"} and EITHER_SIDE.intersection(words):
+        place |= {"left", "right"}
+    return place
+
+def after_correction(text: str) -> str:
+    """"The left door, sorry, I mean the right door" only keeps the right door."""
+    text = re.sub(rf"\b(?:{'|'.join(SHORT)})\b", lambda match: SHORT[match[0]], plain(text))
+    versions = [NOT_A_SIDE.sub(" ", FROM_BEHIND.sub("rear", version)) for version in CORRECTION.split(text)]
+    with_a_place = [version for version in versions if place_in(version)]
+    if len(with_a_place) < 2:
+        return " ".join(versions)
+    return with_a_place[-1]
+
+def contradicts_itself(text: str) -> bool:
+    """"Hit on the left, but the damage is on the right", or one door that is damaged and not damaged."""
+    text = after_correction(text)
+    said = [places_in(part) for part in CONTRAST.split(text)]
+    if any(compare(different(said[:i]), different(said[i:])) == "other" for i in range(1, len(said))):
+        return True
+
+    sentences = SENTENCE_END.split(text)
+    said = [places_in(sentence) for sentence in sentences]
+    for i, sentence in enumerate(sentences):
+        if ONLY.search(sentence) and compare(said[i], different(said[:i] + said[i + 1:])) == "other":
+            return True
+
+    parts = [part for part in PART_END.split(text) if place_in(part)]
+    fine = [exact_part(part) for part in parts if UNDAMAGED.search(part)]
+    damaged = [exact_part(part) for part in parts if not UNDAMAGED.search(part)]
+    return any(part in damaged for part in fine)
+
+def different(groups: list[list[Place]]) -> list[Place]:
+    """All the places, each one once."""
+    return list({frozenset(place) for places in groups for place in places})
+
+def exact_part(text: str) -> tuple[frozenset[str], str | None]:
+    part = re.search(rf"\b{PART}", text)
+    return frozenset(place_in(text)), part and part[0]
 
 def clash(one: Place, two: Place) -> bool:
     """Can't these be the same place? Left and rear can: the rear left corner."""

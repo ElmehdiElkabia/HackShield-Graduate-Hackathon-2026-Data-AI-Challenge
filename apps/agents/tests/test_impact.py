@@ -64,9 +64,35 @@ def test_says_nothing(description):
 def test_a_breakdown_needs_clearer_words(description, expected):
     assert impact_in(description, mechanical=True) == expected
 
-@pytest.mark.parametrize("words", ["n'", "no ", "pas de ", "collision not ", "no real ", "never hit "])
+@pytest.mark.parametrize("words", [
+    "n'", "no ", "pas de ", "collision not ", "no real ", "never hit ", "if ", "maybe a ", "almost ", "avoid a ", "d ", "a truck x ",
+])
 def test_a_strange_description_is_not_slow(words):
     start = perf_counter()
     impact_in((words * 5000)[:5000])
 
     assert perf_counter() - start < 1
+
+@pytest.mark.parametrize("description, expected", [
+    ("Je nie toute collision.", "denied"),
+    ("La collision ne s'est jamais produite.", "denied"),
+    ("There was no collision. In fact, nothing hit me.", "denied"),
+    ("I'm not sure a car hit me. Actually, there was no collision.", "denied"),
+    ("There was no collision. Actually, a car hit me.", "unclear"),
+    ("A car hit me. Correction: it was on Monday.", "reported"),
+    ("I dont think a car hit me.", "unclear"),
+    ("There was no other collision. A van hit me.", "reported"),
+    ("No accidents since 2010. A van hit me.", "reported"),
+    ("There was no contact with the other driver after he hit me.", "reported"),
+    ("Aucun contact avec l'autre conducteur.", None),
+])
+def test_more_impacts(description, expected):
+    assert impact_in(description) == expected
+
+@pytest.mark.parametrize("description", [
+    "L'alerte collision s'est allumée, puis le moteur s'est arrêté.",
+    "The anti-collision radar failed.",
+    "Le système anti-collision est en panne.",
+])
+def test_a_part_of_the_car_is_not_an_impact(description):
+    assert impact_in(description, mechanical=True) is None

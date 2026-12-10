@@ -92,7 +92,9 @@ def documents_to_send(decision: Decision, store: EvidenceStore) -> list[str]:
     wanted = []
     if missing_description(store):
         wanted.append("a description of what happened")
-    if "impact_unclear" in doubts:
+    if "two_places_described" in doubts:
+        wanted.append("a short note that says where the car is damaged")
+    if doubts & {"impact_unclear", "other_cause_described"}:
         wanted.append("a short note that says how the car was damaged")
     if "impact_described" in doubts:
         wanted.append("a short note that says which came first, the impact or the breakdown")

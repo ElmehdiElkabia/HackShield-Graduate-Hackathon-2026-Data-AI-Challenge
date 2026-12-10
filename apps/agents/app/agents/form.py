@@ -8,7 +8,7 @@ from datetime import date
 
 from app.impact import MECHANICAL_TYPES, impact_in
 from app.models import Evidence, Incident
-from app.places import names, places_in
+from app.places import contradicts_itself, names, places_in
 from app.text import dates_in, plain
 from app.validation import CheckedClaim
 
@@ -123,7 +123,10 @@ def described_facts(incident: Incident) -> list[Evidence]:
     places = [place for place in places_in(incident.description) if place != {"left", "right"}]
     if places:
         statement = f"The description points to the {names(set().union(*places))} of the car."
-        found.append(("ev-form-described-place", statement, {"places": [sorted(place) for place in places]}))
+        facts = {"places": [sorted(place) for place in places]}
+        if contradicts_itself(incident.description):
+            facts["contradicts_itself"] = True
+        found.append(("ev-form-described-place", statement, facts))
 
     return [
         Evidence(
@@ -140,7 +143,7 @@ def described_facts(incident: Incident) -> list[Evidence]:
 def described_date(description: str, declared: date) -> date | None:
     """The date of the accident in the customer's own words, or None when it isn't clear."""
     found = []
-    for sentence in re.split(r"[.!?;]\s+|\n", plain(description)):
+    for sentence in map(plain, re.split(r"[.!?;]\s+|\n", description)):
         for start, end, day in dates_in(sentence, declared, today()):
             if abs((day - declared).days) <= 1:
                 return day  # the form is right, so the other dates are about something else
