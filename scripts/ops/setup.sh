@@ -167,10 +167,14 @@ configure_env() {
 
 prepare_folders() {
   step "Folders"
+  umask 022 # configure_env narrowed it for .env; each folder below sets its own mode
   install -d -m 700 backups && ok "backups/ (private, git-ignored)"
   local dir
   dir=$(model_dir)
   mkdir -p "$dir"
+  if ! model_readable; then
+    if model_permissions; then ok "Model folder made readable by the vision container"; else warn "$dir is not readable by other users: the vision container (user 10002) cannot load the model"; fi
+  fi
   if model_present; then ok "Vision model present in ${dir#"$ROOT"/}"; else note "Vision model not downloaded yet: make model (about 1.6 GB)"; fi
   dir=$(env_get FILE_STORAGE_ROOT "$HOME/.local/share/vericlaim/files")
   install -d -m 700 "$dir" && ok "Host-side evidence storage: $dir (Docker uses the vericlaim_files volume)"

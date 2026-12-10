@@ -39,6 +39,7 @@ install-agents: ## Python virtual environment for apps/agents
 .PHONY: model
 model: ## Download and verify the Qwen3-VL vision model (about 1.6 GB, resumable)
 	@bash apps/agents/scripts/get_model.sh
+	@source $(OPS)/lib.sh && { model_permissions || warn "The vision container (user 10002) cannot read $$(model_dir): chmod a+rx the folder and a+r the .gguf files"; }
 
 ##@ Development (host processes with hot reload)
 

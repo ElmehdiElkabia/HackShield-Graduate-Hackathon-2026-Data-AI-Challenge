@@ -9,6 +9,7 @@ up_live() {
   require_env
   require_docker
   model_present || die "The vision model is not in $(model_dir). Run make model (about 1.6 GB), or make mock to start without AI."
+  model_readable || die "The vision container (user 10002) cannot read $(model_dir). Run make setup (it fixes the permissions), or chmod a+rx the folder and a+r the .gguf files."
   step "Starting VeriClaim in live mode: PostgreSQL, migrations, FastAPI agents, vision model, web"
   local status=0
   # Long-running services only: --wait counts an exited one-shot container as a failure, even

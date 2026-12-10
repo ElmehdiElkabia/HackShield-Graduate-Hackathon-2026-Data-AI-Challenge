@@ -23,15 +23,17 @@ Le premier essai est le score honnête. Après correction, nous connaissons déj
 
 ## Lancer VeriClaim
 
-Tout se lance depuis la racine du dépôt, avec `make` : inutile d'entrer dans `apps/web` ou `apps/agents`. Il faut Docker (avec Compose v2), Make, Bash et `curl`. `make` seul affiche toutes les commandes.
+Tout se lance depuis la racine du dépôt, avec `make` : inutile d'entrer dans `apps/web` ou `apps/agents`. Il faut Docker (avec Compose v2), Make, Bash et `curl`. `make` seul affiche toutes les commandes. Cette suite exacte a été rejouée sur un clone neuf le 10 décembre 2026 ([vérification de la version](docs/release-readiness.md)).
 
 ```bash
+git clone --branch BRANCH_Osiris https://github.com/ElmehdiElkabia/HackShield-Graduate-Hackathon-2026-Data-AI-Challenge.git
+cd HackShield-Graduate-Hackathon-2026-Data-AI-Challenge
 make setup    # vérifie les prérequis, crée .env depuis .env.example et génère les secrets
 make model    # télécharge et vérifie le modèle de vision (environ 1,6 Go, reprend s'il s'arrête)
 make up       # mode réel : PostgreSQL, migrations, FastAPI, modèle de vision et application web
 ```
 
-Ouvrir `http://localhost:3000` et se connecter avec `ADMIN_EMAIL` (par défaut `admin@vericlaim.example`) et le mot de passe généré : `grep '^ADMIN_PASSWORD=' .env`. Le premier `make up` construit les images (quelques minutes), puis charge et analyse les quatre cas du kit. `make health` dit en une ligne si l'application est prête : moteur réel avec vision, moteur réel sans vision (dégradé : les photos partent en revue humaine), ou moteur fictif.
+Ouvrir `http://localhost:3000` et se connecter avec `ADMIN_EMAIL` (par défaut `admin@vericlaim.example`) et le mot de passe généré : `grep '^ADMIN_PASSWORD=' .env`. Le premier `make up` construit les images (quelques minutes), applique les 9 migrations, puis charge et analyse les quatre cas du kit ; il s'arrête avec une erreur si le moteur ou le modèle de vision n'est pas prêt, au lieu d'annoncer un succès. `make health` dit en une ligne si l'application est prête : moteur réel avec vision, moteur réel sans vision (dégradé : les photos partent en revue humaine), ou moteur fictif.
 
 | Besoin | Commande |
 | --- | --- |
@@ -86,8 +88,11 @@ Les règles, les choix techniques et les erreurs sont expliqués dans [l'archite
 - Nous ne savons pas si une photo montre bien la voiture du client.
 - Nous ne voyons pas si le même dossier est envoyé deux fois.
 - Nos tests sont petits, et nous les avons écrits nous-mêmes.
+- Sur un processeur, une nouvelle photo prend de 9 à 17 s, pour un budget de 14 s par dossier : juste après le démarrage, la première photo peut dépasser le délai. Elle est alors signalée illisible et le dossier part en revue humaine.
+- Le moteur garde ses tâches en mémoire (une heure, perdues s'il redémarre) et ne donne pas la version du modèle : les benchmarks indiquent donc une provenance « UNKNOWN ».
+- L'application écoute seulement sur cette machine (`127.0.0.1`). Pour l'ouvrir à d'autres, il faut un proxy HTTPS.
 
-La liste complète est dans [l'architecture](apps/agents/ARCHITECTURE.md#limits).
+La liste complète est dans [l'architecture](apps/agents/ARCHITECTURE.md#limits) et [le déploiement](docs/DEPLOYMENT.md#known-deployment-limitations).
 
 ## Les dossiers
 
@@ -102,7 +107,7 @@ La liste complète est dans [l'architecture](apps/agents/ARCHITECTURE.md#limits)
 
 ## Pour le jury
 
-[La checklist de rendu](SUBMISSION.md) donne nos réponses et les liens vers les preuves. [La présentation](PRESENTATION.md) donne le texte de notre passage et la démo.
+[La checklist de rendu](SUBMISSION.md) donne nos réponses et les liens vers les preuves. [La présentation](PRESENTATION.md) donne le texte de notre passage et la démo. Avant la démonstration, `make demo` vérifie la configuration, le modèle, les services, le compte administrateur, les contrats et les quatre dossiers, puis donne l'adresse.
 
 Les documents du kit : [sujet](BRIEF.md), [architecture demandée](ARCHITECTURE.md), [grille de notation](EVALUATION.md), [guide de notation](EVALUATOR_GUIDE.md), [résultats attendus](RESULTS_EXPECTATIONS.md), [données](DATASETS.md), [organisation](COLLABORATION.md).
 

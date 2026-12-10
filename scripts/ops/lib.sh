@@ -68,6 +68,20 @@ model_present() {
   dir=$(model_dir)
   for file in "${MODEL_FILES[@]}"; do [[ -s "$dir/$file" ]] || return 1; done
 }
+# The vision container runs as another user (10002), so the model folder must be searchable and the
+# weights readable by others. model_readable tests that; model_permissions grants it (public weights).
+model_readable() {
+  local dir
+  dir=$(model_dir)
+  [[ -d $dir ]] || return 0
+  [[ -n $(find "$dir" -maxdepth 0 -perm -005) && -z $(find "$dir" -maxdepth 1 -name '*.gguf' ! -perm -004) ]]
+}
+model_permissions() {
+  model_readable && return 0
+  local dir
+  dir=$(model_dir)
+  chmod a+rx "$dir" 2> /dev/null && find "$dir" -maxdepth 1 -name '*.gguf' -exec chmod a+r {} + 2> /dev/null && model_readable
+}
 
 # Compose with the live services visible, for commands that must see every service.
 compose_all() { docker compose --profile live "$@"; }
