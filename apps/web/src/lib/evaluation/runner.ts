@@ -240,18 +240,34 @@ export { UnavailableClient };
 const active = new Set<string>();
 
 /** Marks queued or running benchmarks that stopped progressing (e.g. server restart) as interrupted. */
-async function recoverStale() {
+export async function recoverBenchmarks(startup = false) {
   const cutoff = new Date(Date.now() - RUNNER.staleMs);
-  const stale = await db().benchmarkRun.findMany({
-    where: { status: { in: ["QUEUED", "RUNNING"] }, OR: [{ heartbeatAt: { lt: cutoff } }, { heartbeatAt: null, createdAt: { lt: cutoff } }] },
-    select: { id: true },
-  });
-  for (const s of stale.filter((r) => !active.has(r.id))) {
-    await db().$transaction([
-      db().benchmarkCaseResult.updateMany({ where: { benchmarkRunId: s.id, status: { in: ["PENDING", "RUNNING"] } }, data: { status: "FAILED", errorCode: "interrupted", errorMessage: "The benchmark stopped before this case finished." } }),
-      db().benchmarkRun.update({ where: { id: s.id }, data: { status: "FAILED", finishedAt: new Date(), errorDetails: { code: "interrupted", message: "No progress was recorded; the server was probably restarted." } } }),
-      db().auditLog.create({ data: { action: "benchmark.failed", metadata: { benchmark_run_id: s.id, reason: "interrupted", outcome: "failure" } } }),
-    ]);
+  const where = {
+    status: { in: ["QUEUED", "RUNNING"] },
+    ...(startup ? {} : { OR: [{ heartbeatAt: { lt: cutoff } }, { heartbeatAt: null, createdAt: { lt: cutoff } }] }),
+  } satisfies Prisma.BenchmarkRunWhereInput;
+  const stale = await db().benchmarkRun.findMany({ where, select: { id: true } });
+  for (const { id } of stale.filter(r => !active.has(r.id))) {
+    const recovered = await db().$transaction(async tx => {
+      const claimed = await tx.benchmarkRun.updateMany({
+        where: { ...where, id },
+        data: { status: "FAILED", finishedAt: new Date(), errorDetails: { code: "interrupted", message: "Execution was interrupted. Start a new benchmark to retry." } },
+      });
+      if (!claimed.count) return false;
+      await tx.benchmarkCaseResult.updateMany({
+        where: { benchmarkRunId: id, status: { in: ["PENDING", "RUNNING"] } },
+        data: { status: "FAILED", finishedAt: new Date(), errorCode: "interrupted", errorMessage: "The benchmark stopped before this case finished." },
+      });
+      const rows = await tx.benchmarkCaseResult.findMany({ where: { benchmarkRunId: id } });
+      const metrics = computeMetrics(rows.map(toCaseInput));
+      await tx.benchmarkRun.update({
+        where: { id },
+        data: { metrics: json(metrics), status: metrics.counts.succeeded ? "PARTIAL" : "FAILED" },
+      });
+      await tx.auditLog.create({ data: { action: "benchmark.failed", metadata: { benchmark_run_id: id, reason: "interrupted", outcome: "failure" } } });
+      return true;
+    });
+    if (recovered) console.info("[evaluation] marked benchmark interrupted", id);
   }
 }
 
@@ -261,7 +277,7 @@ const startSchema = z.object({ dataset_id: z.string().regex(UUID), case_ids: z.a
 export async function startBenchmark(actor: Actor, input: unknown) {
   if (!can(actor.role, "evaluation:run")) throw forbidden();
   const body = startSchema.parse(input);
-  await recoverStale();
+  await recoverBenchmarks();
   const mode = configuredMode(process.env);
   if (mode === "unconfigured") throw new ClaimError(503, "engine_unconfigured", "Set AI_ENGINE_MODE to run a benchmark.");
   const dataset = await db().evaluationDataset.findUnique({ where: { id: body.dataset_id } });
@@ -438,7 +454,7 @@ function runSummary(r: RunRecord, progress?: { done: number; total: number }) {
 
 export async function listBenchmarks(actor: Actor) {
   if (!can(actor.role, "evaluation:read")) throw forbidden();
-  await recoverStale();
+  await recoverBenchmarks();
   const runs = await db().benchmarkRun.findMany({ include: runInclude, orderBy: { createdAt: "desc" }, take: 50 });
   const counts = await db().benchmarkCaseResult.groupBy({ by: ["benchmarkRunId", "status"], where: { benchmarkRunId: { in: runs.map((r) => r.id) } }, _count: { _all: true } });
   return runs.map((r) => {
@@ -452,7 +468,7 @@ export async function listBenchmarks(actor: Actor) {
 export async function getBenchmark(actor: Actor, id: string) {
   if (!can(actor.role, "evaluation:read")) throw forbidden();
   if (!UUID.test(id)) throw new ClaimError(404, "benchmark_not_found", "Benchmark run not found.");
-  await recoverStale();
+  await recoverBenchmarks();
   const run = await db().benchmarkRun.findUnique({ where: { id }, include: runInclude });
   if (!run) throw new ClaimError(404, "benchmark_not_found", "Benchmark run not found.");
   const rows = await db().benchmarkCaseResult.findMany({ where: { benchmarkRunId: id }, orderBy: { caseId: "asc" } });

@@ -1,0 +1,93 @@
+name: VeriClaim web CI
+
+on:
+  push:
+    branches: [BRANCH_Osiris, main]
+    paths: ['apps/web/**', 'data/**', 'contracts/**', 'scripts/ops/**', 'docker-compose*.yml', '.env.example', '.dockerignore', '.github/workflows/web-ci.yml']
+  pull_request:
+    branches: [BRANCH_Osiris, main]
+    paths: ['apps/web/**', 'data/**', 'contracts/**', 'scripts/ops/**', 'docker-compose*.yml', '.env.example', '.dockerignore', '.github/workflows/web-ci.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: vericlaim_ci
+          POSTGRES_USER: vericlaim_ci
+          POSTGRES_PASSWORD: ci-disposable-db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vericlaim_ci -d vericlaim_ci"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://vericlaim_ci:ci-disposable-db@127.0.0.1:5432/vericlaim_ci
+      AI_ENGINE_MODE: mock
+      AUTH_URL: http://127.0.0.1:3001
+      AUTH_TRUST_HOST: "true"
+      CLAIMS_TEST_URL: http://127.0.0.1:3001
+      VERICLAIM_DEV_SEED: "true"
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Initialize temporary settings
+        run: |
+          echo "AUTH_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "DEV_ADMIN_PASSWORD=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          echo "FILE_STORAGE_ROOT=$(mktemp -d "$RUNNER_TEMP/vericlaim-files.XXXXXX")" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Validate Prisma and apply migrations
+        run: |
+          npx prisma validate
+          npx prisma generate
+          npx prisma migrate deploy
+          npx prisma migrate status
+          npx prisma db seed
+          npm run seed:dev-users
+      - run: npm run lint
+      - run: npm test
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: npm run build
+      - name: Run authenticated HTTP suites sequentially
+        run: |
+          ./node_modules/.bin/next start --hostname 127.0.0.1 --port 3001 > "$RUNNER_TEMP/vericlaim-http.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+          for attempt in {1..60}; do
+            if curl -fsS "$CLAIMS_TEST_URL/api/health/ready" > /dev/null; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then cat "$RUNNER_TEMP/vericlaim-http.log"; exit 1; fi
+            sleep 1
+          done
+          curl -fsS "$CLAIMS_TEST_URL/api/health/ready"
+          ../../scripts/ops/http-regression.sh
+      - name: Clean temporary evidence
+        if: always()
+        run: |
+          if [[ "${FILE_STORAGE_ROOT:-}" == "$RUNNER_TEMP"/vericlaim-files.* ]]; then rm -rf -- "$FILE_STORAGE_ROOT"; fi
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build images and verify the disposable production deployment
+        run: bash scripts/ops/container-smoke.sh --ci

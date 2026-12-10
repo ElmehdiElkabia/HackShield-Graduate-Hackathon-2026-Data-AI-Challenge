@@ -164,13 +164,17 @@ test("benchmark exports in JSON and CSV carry provenance and no storage paths", 
 });
 
 test("stress tests keep the original dataset and compare baseline with perturbed claims", async () => {
-  const run = async (perturbation, case_id = "CLM-SYN-001") => {
-    const res = await admin.json("/api/evaluation/stress-tests", "POST", { dataset_id: official.id, case_id, perturbation });
+  const start = (perturbation, caseId = "CLM-SYN-001") =>
+    admin.json("/api/evaluation/stress-tests", "POST", { dataset_id: official.id, case_id: caseId, perturbation });
+  const resultOf = async (res) => {
     assert.equal(res.status, 202, await res.clone().text());
     const { id } = await res.json();
     return waitFor(async () => (await (await admin("/api/evaluation/stress-tests")).json()).tests.find((t) => t.id === id && ["COMPLETED", "FAILED"].includes(t.status)));
   };
-  const missing = await run({ kind: "remove_repair_estimate" }, "CLM-SYN-001");
+  const run = async (perturbation) => resultOf(await start(perturbation));
+  const concurrent = await Promise.all([start({ kind: "remove_repair_estimate" }), start({ kind: "remove_repair_estimate" })]);
+  assert.deepEqual(concurrent.map(res => res.status).sort(), [202, 409]);
+  const missing = await resultOf(concurrent.find(res => res.status === 202));
   assert.equal(missing.status, "COMPLETED");
   assert.deepEqual(missing.changedAttachments.removed, ["repair-estimate.txt"]);
   const filesRow = missing.comparison.rows.find((r) => r.field === "Available files");

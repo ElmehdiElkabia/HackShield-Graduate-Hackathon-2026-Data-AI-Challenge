@@ -1,5 +1,7 @@
 # VeriClaim web and database setup
 
+For production-style Compose, private storage, backups and CI, see the [deployment guide](../../docs/DEPLOYMENT.md).
+
 Use Node.js 24.7+ (required for built-in Argon2id password hashing), npm, and Docker with the Compose plugin. From the repository root, create the local configuration files for a fresh checkout. If you already have either file, keep it and add the missing settings from the corresponding example.
 
 ```bash
@@ -10,7 +12,7 @@ cp apps/web/.env.example apps/web/.env
 Set the local PostgreSQL password in the root `.env` and use the matching user, password, database and port in `apps/web/.env`'s `DATABASE_URL`. URL-encode reserved characters in the connection URL. If port 5432 is occupied, set `POSTGRES_PORT` in the root `.env` and use the same port in `DATABASE_URL`. Docker exposes PostgreSQL only on the loopback interface and keeps its data in the `postgres_data` named volume. The PostgreSQL image uses the bootstrap credentials when initializing an empty volume.
 
 ```bash
-docker compose up -d --wait postgres
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait postgres
 cd apps/web
 npm ci
 npx prisma validate
@@ -26,7 +28,7 @@ From another terminal, check database connectivity through the app.
 curl -i http://localhost:3000/api/db/health
 ```
 
-The endpoint returns HTTP 200 when PostgreSQL responds and HTTP 503 when it is unavailable. `npx prisma db seed` loads the official synthetic policy catalog and the standalone sample policy. The optional evaluation seed (`prisma/seed-evaluation.mts`) uses the official sample claim and EvidenceStore fixture, adds one retired, inactive historical reviewer (never able to sign in), and creates file metadata, a failed run, a successful retry, a human review and an audit event. Both can be rerun without duplicating records.
+The endpoint returns HTTP 200 when PostgreSQL responds and HTTP 503 when it is unavailable. `npx prisma db seed` loads the official synthetic policy catalog and the standalone sample policy. The optional evaluation seed (`prisma/seed-evaluation.mts`) uses the official sample claim and EvidenceStore fixture, adds one retired, inactive historical reviewer (never able to sign in), stores the five sample files in private evidence storage (`FILE_STORAGE_ROOT`, same metadata as a real upload), and creates a failed run, a successful retry, a human review and an audit event. Both can be rerun without duplicating records; a rerun also repairs file rows written by older versions of the seed. In Docker: `docker compose run --rm migrations node prisma/seed-evaluation.mts`.
 
 From `apps/web`, run `npm run build` and then `npm run start` for a production-mode smoke test. The build generates the Prisma client automatically.
 

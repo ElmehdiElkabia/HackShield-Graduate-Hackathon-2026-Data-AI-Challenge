@@ -40,3 +40,5 @@ runs/
 
 # Local generated data
 *.log
+# Database and private evidence backups
+/backups/

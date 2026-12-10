@@ -1,0 +1,11 @@
+# Optional. The private FastAPI deployment joins this network under its own DNS alias.
+services:
+  web:
+    networks:
+      - default
+      - ai_private
+
+networks:
+  ai_private:
+    external: true
+    name: "${AI_DOCKER_NETWORK:-vericlaim_ai}"

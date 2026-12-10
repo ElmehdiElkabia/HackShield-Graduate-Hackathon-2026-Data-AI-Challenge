@@ -2,7 +2,10 @@ import type { NextConfig } from "next";
 import { fileURLToPath } from "node:url";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  ...(process.env.VERICLAIM_STANDALONE === "true" ? {
+    output: "standalone" as const,
+    outputFileTracingRoot: fileURLToPath(new URL("../..", import.meta.url)),
+  } : {}),
   cacheComponents: true,
   experimental: {
     // The auth proxy buffers request bodies; allow a full dossier upload (6 × 10 MB plus multipart

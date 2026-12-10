@@ -19,6 +19,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const STRESS_LIMITS = { perHour: 20, staleMs: 10 * 60_000 };
 const running = new Set<string>();
 
+export async function recoverStressTests(startup = false) {
+  const recovered = await db().stressTestRun.updateMany({
+    where: {
+      status: { in: ["QUEUED", "RUNNING"] },
+      ...(startup ? {} : { createdAt: { lt: new Date(Date.now() - STRESS_LIMITS.staleMs) } }),
+      id: { notIn: [...running] },
+    },
+    data: { status: "FAILED", finishedAt: new Date(), errorDetails: { code: "interrupted" } },
+  });
+  if (recovered.count) console.info("[evaluation] marked stress tests interrupted", recovered.count);
+}
+
 const startSchema = z.object({ dataset_id: z.string().regex(UUID), case_id: z.string().min(1).max(100), perturbation: perturbationSchema }).strict();
 
 /**
@@ -42,16 +54,17 @@ export async function startStressTest(actor: Actor, input: unknown) {
     if (e instanceof PerturbationError) throw new ClaimError(422, "invalid_perturbation", e.message);
     throw e;
   }
-  const cutoff = new Date(Date.now() - STRESS_LIMITS.staleMs);
-  await db().stressTestRun.updateMany({
-    where: { status: { in: ["QUEUED", "RUNNING"] }, createdAt: { lt: cutoff }, id: { notIn: [...running] } },
-    data: { status: "FAILED", finishedAt: new Date(), errorDetails: { code: "interrupted" } },
-  });
-  if (await db().stressTestRun.count({ where: { status: { in: ["QUEUED", "RUNNING"] } } })) throw new ClaimError(409, "stress_test_running", "A stress test is already running.");
-  if ((await db().stressTestRun.count({ where: { startedById: actor.id, createdAt: { gte: new Date(Date.now() - 3_600_000) } } })) >= STRESS_LIMITS.perHour)
-    throw new ClaimError(429, "rate_limited", `At most ${STRESS_LIMITS.perHour} stress tests per hour.`);
+  await recoverStressTests();
   const provenance = provenanceFor(mode);
   const run = await db().$transaction(async (tx) => {
+    // Serialize the active-slot and hourly-limit checks with creation.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(13014)`;
+    if (await tx.stressTestRun.count({ where: { status: { in: ["QUEUED", "RUNNING"] } } })) {
+      throw new ClaimError(409, "stress_test_running", "A stress test is already running.");
+    }
+    if ((await tx.stressTestRun.count({ where: { startedById: actor.id, createdAt: { gte: new Date(Date.now() - 3_600_000) } } })) >= STRESS_LIMITS.perHour) {
+      throw new ClaimError(429, "rate_limited", `At most ${STRESS_LIMITS.perHour} stress tests per hour.`);
+    }
     const r = await tx.stressTestRun.create({
       data: {
         datasetId: dataset.id,
@@ -75,6 +88,10 @@ export async function startStressTest(actor: Actor, input: unknown) {
     try {
       await db().stressTestRun.update({ where: { id: run.id }, data: { status: "RUNNING" } });
       const baseline = await analyseCase(actor, base, { purpose: "STRESS_TEST", key: key("baseline") });
+      await db().stressTestRun.update({
+        where: { id: run.id },
+        data: { baselineClaimId: baseline.claimId, baselineAnalysisRunId: baseline.analysisRunId },
+      });
       const modified = await analyseCase(actor, perturbed.input, {
         purpose: "STRESS_TEST",
         key: key("perturbed"),
@@ -117,6 +134,7 @@ export async function startStressTest(actor: Actor, input: unknown) {
 
 export async function listStressTests(actor: Actor) {
   if (!can(actor.role, "evaluation:read")) throw forbidden();
+  await recoverStressTests();
   const rows = await db().stressTestRun.findMany({ orderBy: { createdAt: "desc" }, take: 50, include: { startedBy: { select: { name: true } }, } });
   return rows.map((r) => ({
     id: r.id,

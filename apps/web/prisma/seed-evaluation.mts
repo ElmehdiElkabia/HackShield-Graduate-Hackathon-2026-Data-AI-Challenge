@@ -3,7 +3,11 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { seedPolicies } from "./seed-policies.mts";
 import sample from "../../../data/sample-claim/claim.json" with { type: "json" };
 import evidenceStore from "../../../data/sample-claim/expected-evidence-store.json" with { type: "json" };
+import { createHash, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { PrismaClient } from "../src/generated/prisma/client.ts";
+import { getStorage, isStorageKey, storageKey } from "../src/lib/files/storage.ts";
+import { detectFile } from "../src/lib/files/detect.ts";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -44,26 +48,6 @@ async function seed() {
         status: "COMPLETED",
         decisionStatus: "APPROVED",
       },
-    });
-
-    await tx.claimFile.createMany({
-      data: [
-        {
-          claimId: claim.id,
-          type: "FORM",
-          fileName: "claim.json",
-          storageKey: "data/sample-claim/claim.json",
-          contentType: "application/json",
-        },
-        ...sample.attachments.map(({ type, path }) => ({
-          claimId: claim.id,
-          type: type === "image" ? "IMAGE" as const : "PDF" as const,
-          fileName: path,
-          storageKey: `data/sample-claim/${path}`,
-          contentType: type === "image" ? "image/svg+xml" : "text/plain",
-        })),
-      ],
-      skipDuplicates: true,
     });
 
     await tx.analysisRun.createMany({
@@ -120,7 +104,52 @@ async function seed() {
     });
   });
 
-  console.log(`Seeded demo claim ${sample.claim_id}.`);
+  const { id: claimId } = await prisma.claim.findUniqueOrThrow({ where: { reference: sample.claim_id }, select: { id: true } });
+  const { id: uploaderId } = await prisma.user.findUniqueOrThrow({ where: { email: reviewerEmail }, select: { id: true } });
+  const files = await seedFiles(claimId, uploaderId);
+  console.log(`Seeded demo claim ${sample.claim_id} (${files.stored} file(s) stored, ${files.repaired} repaired, ${files.unchanged} unchanged).`);
+}
+
+/**
+ * Stores the sample dossier's files in private evidence storage (FILE_STORAGE_ROOT) under
+ * server-generated keys, with the same metadata a real upload gets. Rows written by earlier
+ * versions of this seed (repository paths as storage keys) keep their IDs and are repaired in place.
+ * The uploader is the seed's historical demo reviewer: stored files must name who added them.
+ */
+async function seedFiles(claimId: string, uploaderId: string) {
+  const storage = getStorage();
+  const counts = { stored: 0, repaired: 0, unchanged: 0 };
+  const entries = [
+    { name: "claim.json", form: true },
+    ...sample.attachments.map(({ path }) => ({ name: path, form: false })),
+  ];
+  for (const { name, form } of entries) {
+    const bytes = new Uint8Array(await readFile(new URL(`../../../data/sample-claim/${name}`, import.meta.url)));
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const meta = form
+      ? { type: "FORM" as const, contentType: "application/json", extension: "json", width: null, height: null }
+      : (() => {
+          const d = detectFile(name, bytes);
+          return { type: d.kind, contentType: d.mime, extension: d.extension, width: d.width ?? null, height: d.height ?? null };
+        })();
+    const existing = await prisma.claimFile.findFirst({ where: { claimId, fileName: name }, orderBy: { createdAt: "asc" } });
+    if (existing && isStorageKey(existing.storageKey) && existing.sha256 === sha256 && (await storage.exists(existing.storageKey))) {
+      counts.unchanged++;
+      continue;
+    }
+    const id = existing?.id ?? randomUUID();
+    const key = storageKey(claimId, id);
+    if (!(await storage.exists(key))) await storage.put(key, bytes);
+    const data = { ...meta, storageKey: key, sizeBytes: bytes.length, sha256, status: "STORED" as const, origin: "SAMPLE" as const, uploadedById: uploaderId };
+    if (existing) {
+      await prisma.claimFile.update({ where: { id }, data });
+      counts.repaired++;
+    } else {
+      await prisma.claimFile.create({ data: { id, claimId, fileName: name, ...data } });
+      counts.stored++;
+    }
+  }
+  return counts;
 }
 
 try {

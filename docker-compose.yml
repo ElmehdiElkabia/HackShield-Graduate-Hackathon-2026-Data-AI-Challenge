@@ -6,8 +6,6 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in the root .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the root .env}
       POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in the root .env}
-    ports:
-      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -16,9 +14,90 @@ services:
       timeout: 5s
       retries: 10
 
+  migrations:
+    image: ${VERICLAIM_RELEASE_IMAGE:-vericlaim-release:local}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: release
+    # Migrations, then every seeder (policies, administrator, demo claim); see apps/web/prisma/docker-seed.sh.
+    # The administrator password comes from ADMIN_PASSWORD or DEV_ADMIN_PASSWORD in apps/web/.env.local.
+    env_file:
+      - path: apps/web/.env.local
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      VERICLAIM_AUTO_SEED: ${VERICLAIM_AUTO_SEED:-true}
+    volumes:
+      - vericlaim_files:/var/lib/vericlaim/files
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # Loads the four official sample dossiers through the running app's API and analyses them, like
+  # "New Claim -> Load Sample Dossier". Idempotent. Disabled with VERICLAIM_AUTO_SEED=false.
+  samples:
+    image: ${VERICLAIM_RELEASE_IMAGE:-vericlaim-release:local}
+    env_file:
+      - path: apps/web/.env.local
+        required: false
+    environment:
+      VERICLAIM_URL: http://web:3000
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@vericlaim.example}
+      VERICLAIM_AUTO_SEED: ${VERICLAIM_AUTO_SEED:-true}
+      DATABASE_URL: "unused"
+    entrypoint: ["node", "/app/scripts/ops/load-samples.mjs"]
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: "no"
+
+  web:
+    image: ${VERICLAIM_WEB_IMAGE:-vericlaim-web:local}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: runtime
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      AUTH_URL: ${AUTH_URL:-http://localhost:3000}
+      AUTH_TRUST_HOST: "true"
+      AI_ENGINE_MODE: ${AI_ENGINE_MODE:-mock}
+      AI_ENGINE_URL: ${AI_ENGINE_URL:-}
+      AI_ENGINE_TOKEN: ${AI_ENGINE_TOKEN:-}
+      VERICLAIM_RECOVER_ON_START: "true"
+      VERICLAIM_APP_VERSION: ${VERICLAIM_APP_VERSION:-}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 45s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "${WEB_BIND_HOST:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+    volumes:
+      - vericlaim_files:/var/lib/vericlaim/files
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrations:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/ready',{signal:AbortSignal.timeout(3500)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 6
+
 volumes:
   postgres_data:
-  # Private evidence files (FILE_STORAGE_ROOT). Mount it into the web container when it is containerized,
-  # for example `vericlaim_files:/var/lib/vericlaim/files` with FILE_STORAGE_ROOT=/var/lib/vericlaim/files.
-  # Never mount it under the app's public/ directory or a web server root.
   vericlaim_files:
