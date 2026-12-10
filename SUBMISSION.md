@@ -10,7 +10,7 @@
 - [x] cas d'erreur ou de revue humaine : `python -m app.cli 2`, et 58 cas difficiles dans [perturbations.py](apps/agents/eval/perturbations.py)
 - [x] évaluation avec protocole et chiffres : [metrics.md](results/metrics.md)
 - [x] limites, coût, latence et risques : [les limites](apps/agents/ARCHITECTURE.md#limits), [la vitesse](results/metrics.md#speed)
-- [ ] présentation de 5 à 8 minutes
+- [x] présentation de 5 à 8 minutes : [le texte et la démo](PRESENTATION.md)
 - [x] aucune donnée personnelle ni secret dans le dépôt
 
 ## Format de démonstration
@@ -24,6 +24,8 @@ Les commandes se lancent dans `apps/agents`, voir [comment le lancer](README.md#
 | 3. Montrer l'EvidenceStore et les identifiants de preuves | `python -m app.cli 1 --json` : la partie `evidence_store` |
 | 4. Afficher la décision, les citations et le score de fraude | `python -m app.cli 3` : le cas suspect, avec ses signaux |
 | 5. Exécuter un cas dégradé | `python -m app.cli 2` : il n'y a pas de devis, donc une personne doit regarder |
+
+Pour tout montrer d'un coup, `python -m eval.demo` présente cinq dossiers en français. Voir [la présentation](PRESENTATION.md).
 
 ## Questions de soutenance
 

@@ -30,6 +30,15 @@ python -m app.cli 3           # case 003: decision, reasons, letter and timings
 python -m app.cli 3 --json    # the same, as the API sends it
 ```
 
+## Demo
+
+```bash
+python -m eval.demo            # five claims for the jury, in French: press Enter to go on
+python -m eval.demo --check    # all at once, to check that everything is ready
+```
+
+Claim 4 is a real photo, so start the [vision model](#vision-model) first and download the [photos](#photo-check). What to say is in [`PRESENTATION.md`](../../PRESENTATION.md).
+
 ## Stress tests
 
 ```bash
@@ -167,4 +176,5 @@ Each file says in its first lines what it does and which task builds it.
 | `eval/run_eval.py` | Writes `results/metrics.md` | T16 |
 | `eval/test_claims.json` | The 40 test claims and their right answers | T16 |
 | `eval/check_claims.json` | 12 more claims, to check the fixes of T16 | T16 |
+| `eval/demo.py` | The demo for the jury | T18 |
 | `tests/` | Tests, run with `pytest` | all |

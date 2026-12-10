@@ -81,7 +81,7 @@ La liste complète est dans [l'architecture](apps/agents/ARCHITECTURE.md#limits)
 
 ## Pour le jury
 
-[La checklist de rendu](SUBMISSION.md) donne nos réponses et les liens vers les preuves.
+[La checklist de rendu](SUBMISSION.md) donne nos réponses et les liens vers les preuves. [La présentation](PRESENTATION.md) donne le texte de notre passage et la démo.
 
 Les documents du kit : [sujet](BRIEF.md), [architecture demandée](ARCHITECTURE.md), [grille de notation](EVALUATION.md), [guide de notation](EVALUATOR_GUIDE.md), [résultats attendus](RESULTS_EXPECTATIONS.md), [données](DATASETS.md), [organisation](COLLABORATION.md).
 
