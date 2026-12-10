@@ -31,6 +31,10 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
       VERICLAIM_AUTO_SEED: ${VERICLAIM_AUTO_SEED:-true}
+      # Pass-through: a value exported in the shell wins over apps/web/.env.local; when unset, the
+      # env file applies. Without this an explicit ADMIN_PASSWORD was replaced by DEV_ADMIN_PASSWORD.
+      ADMIN_PASSWORD:
+      ADMIN_EMAIL:
     volumes:
       - vericlaim_files:/var/lib/vericlaim/files
     depends_on:
@@ -48,6 +52,7 @@ services:
     environment:
       VERICLAIM_URL: http://web:3000
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@vericlaim.example}
+      ADMIN_PASSWORD: # pass-through, as for migrations
       VERICLAIM_AUTO_SEED: ${VERICLAIM_AUTO_SEED:-true}
       DATABASE_URL: "unused"
     entrypoint: ["node", "/app/scripts/ops/load-samples.mjs"]

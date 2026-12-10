@@ -1140,6 +1140,12 @@ function StressTab({ datasets }: { datasets: Datasets }) {
               <b>Expected:</b> {shown.expectedBehavior}
             </p>
           )}
+          {shown.provenance === "MOCK" && shown.perturbation !== "engine_unavailable" && (
+            <Notice tone="warning">
+              Mock engine: its fixture is chosen by policy and ignores files, amounts and dates, so an unchanged outcome here
+              verifies the stress workflow only. It says nothing about robustness; repeat this test with the live engine.
+            </Notice>
+          )}
           {shown.comparison?.perturbed.error_message && (
             <Notice tone="warning">
               Perturbed analysis: {shown.comparison.perturbed.error_message} The claim was left in status{" "}

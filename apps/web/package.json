@@ -20,6 +20,7 @@
     "test:analysis-db": "node --test --test-concurrency=1 tests/analysis-db.mjs",
     "test:review-db": "node --test --test-concurrency=1 tests/review-db.mjs",
     "test:evaluation-db": "node --test --test-concurrency=1 tests/evaluation-db.mjs",
+    "test:security-db": "node --test --test-concurrency=1 tests/security-db.mjs",
     "seed:dev-users": "node prisma/seed-dev-users.mts"
   },
   "dependencies": {
