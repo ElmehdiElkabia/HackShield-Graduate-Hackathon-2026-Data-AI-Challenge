@@ -50,6 +50,7 @@ def send_claim(claim: str = Form(), files: list[UploadFile] = File(default=[])):
     """Checks the claim and starts a job. `claim` is the claim form as a JSON string."""
     try:
         data = json.loads(claim)
+        json.dumps(data, ensure_ascii=False).encode()  # refuses broken characters like \ud800
     except (ValueError, RecursionError):
         return error_response(422, [ErrorInfo(code="invalid_input", message="claim: not valid JSON", field="claim")])
     claim_id = None

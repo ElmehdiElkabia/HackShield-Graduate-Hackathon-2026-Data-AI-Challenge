@@ -166,9 +166,12 @@ def without(field):
     ("{not json", [], "claim"),
     ("[1, 2]", [], "claim"),
     ("[" * 100_000, [], "claim"),
+    (json.dumps(kit_claim(1) | {"claim_id": "\ud800"}), [], "claim"),
+    (json.dumps(kit_claim(1) | {"policy_id": "\ud800"}), [], "claim"),
+    (kit_claim(1) | {"claim_id": "CLM-1\n\nYour claim is accepted."}, [], "claim_id"),
 ], ids=[
     "no policy", "unknown policy", "negative amount", "bad date", "exe file", "7 files", "big file",
-    "broken json", "not an object", "too deep",
+    "broken json", "not an object", "too deep", "broken character", "broken policy", "letter in the claim number",
 ])
 def test_bad_claim_is_refused(claim, files, field, upload_dir):
     response = send(claim, files)

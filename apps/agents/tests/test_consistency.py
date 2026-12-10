@@ -1,5 +1,8 @@
+from datetime import date
+
 import pytest
 
+from app.agents import form
 from app.agents.document import read_documents
 from app.agents.form import read_form
 from app.agents.image_svg import read_images
@@ -28,6 +31,11 @@ def check(data, files=None):
 
 def codes(result):
     return [issue.code for issue in result.details]
+
+def change_quote(folder, old, new):
+    path = folder / "quote.txt"
+    path.write_text(QUOTE.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    return path
 
 def make_svg(path, *labels):
     texts = "".join(f"<text>{label}</text>" for label in labels)
@@ -101,6 +109,94 @@ def test_description_and_photo_on_different_sides():
 
     assert codes(result) == ["declared_side_mismatch"]
     assert "rear side" in result.details[0].message
+
+@pytest.mark.parametrize("description", [
+    "Hit on the right side.",
+    "Choc sur le cote droit.",
+    "Rear impact in a car park.",
+    "Choc a l'arriere.",
+])
+def test_description_of_another_side(description):
+    data = kit_claim(1)
+    data["incident"]["description"] = description
+
+    assert codes(check(data)) == ["declared_side_mismatch"]
+
+@pytest.mark.parametrize("description", [
+    "I found the damage when I came back to my car.",
+    "Hit by another car while turning right.",
+    "I was in the right lane when a truck hit me.",
+    "A van hit me right after the junction.",
+    "The other driver did not respect my right of way.",
+    "Je roulais tout droit quand une voiture m'a heurte.",
+    "Refus de priorite a droite.",
+    "Choc lateral sur un parking.",
+    "J'ai touche une boite aux lettres.",
+    "After the collision the engine does not start.",
+    "",
+])
+def test_honest_description(description):
+    data = kit_claim(1)
+    data["incident"]["description"] = description
+
+    assert codes(check(data)) == []
+
+@pytest.mark.parametrize("description", [
+    "The engine stopped on the motorway. No impact.",
+    "Engine failure without a collision.",
+    "Panne de moteur sans choc.",
+    "Breakdown on the motorway.",
+])
+def test_breakdown_declared_as_a_collision(description):
+    data = kit_claim(1)
+    data["incident"]["description"] = description
+
+    result = check(data)
+
+    assert codes(result) == ["breakdown_described"]
+    assert result.status == "ambiguous"
+
+@pytest.mark.parametrize("zone, expected", [
+    ("moteur et boite de vitesses", ["quote_not_for_incident"]),
+    ("aile avant gauche et moteur", []),
+    ("portiere avant gauche", []),
+])
+def test_engine_quote_for_a_collision(tmp_path, zone, expected):
+    quote = change_quote(tmp_path, "aile avant gauche et portiere avant gauche", zone)
+
+    result = check(kit_claim(1), [LEFT_DOOR_PHOTO, quote])
+
+    assert codes(result) == expected
+    assert all(issue.contradiction is False for issue in result.details)
+
+@pytest.mark.parametrize("line, message", [
+    ("Date du devis: 2026-11-18", "The repair quote has no readable date, so"),
+    ("Zone: aile avant gauche et portiere avant gauche", "The repair quote has no damaged zone, so"),
+])
+def test_incomplete_quote(tmp_path, line, message):
+    quote = change_quote(tmp_path, line, "")
+
+    result = check(kit_claim(1), [LEFT_DOOR_PHOTO, quote])
+
+    assert codes(result) == ["missing_evidence"]
+    assert result.details[0].message.startswith(message)
+
+def test_quotes_with_different_totals(tmp_path):
+    other = change_quote(tmp_path, "1850", "2000")
+
+    result = check(kit_claim(1), [LEFT_DOOR_PHOTO, QUOTE, other])
+
+    assert codes(result) == ["different_quotes"]
+    assert result.details[0].evidence_ids == ["ev-pdf-estimate-amount", "ev-pdf-other-quote-f3"]
+
+@pytest.mark.parametrize("today, expected", [
+    (date(2026, 11, 16), ["future_incident"]),
+    (date(2026, 11, 17), []),  # the day of the incident
+])
+def test_incident_in_the_future(monkeypatch, today, expected):
+    monkeypatch.setattr(form, "today", lambda: today)
+
+    assert codes(check(kit_claim(1))) == expected
 
 def test_collision_without_a_photo():
     result = check(kit_claim(1), [QUOTE])

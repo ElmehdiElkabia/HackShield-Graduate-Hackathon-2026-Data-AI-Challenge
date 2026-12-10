@@ -94,6 +94,22 @@ def test_unknown_incident_type():
     assert (decision.decision, decision.route) == ("undetermined", "human_review")
     assert "ev-contract-coverage" in decision.citations
 
+@pytest.mark.parametrize("incident_type", ["theft", "glass"])
+def test_guarantee_without_a_clause_goes_to_a_person(incident_type):
+    data = kit_claim(1)
+    data["incident"]["type"] = incident_type
+
+    decision = run(data)
+
+    assert (decision.decision, decision.route) == ("undetermined", "human_review")
+    assert f"The policy includes {incident_type}, but no clause" in decision.explanation
+
+def test_theft_with_contradictions_still_goes_to_fraud_review():
+    data = kit_claim(1)
+    data["incident"] |= {"type": "theft", "date": "2026-11-21"}  # after the date of the quote
+
+    assert run(data).route == "fraud_review"
+
 def test_unreadable_photo_goes_to_a_person(tmp_path):
     broken = tmp_path / "broken.svg"
     broken.write_text("<svg><text>oops", encoding="utf-8")

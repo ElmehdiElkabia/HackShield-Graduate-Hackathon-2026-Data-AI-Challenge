@@ -30,6 +30,16 @@ python -m app.cli 3           # case 003: decision, reasons, letter and timings
 python -m app.cli 3 --json    # the same, as the API sends it
 ```
 
+## Stress tests
+
+```bash
+python -m eval.perturbations
+```
+
+It sends 58 broken or tricky claims (missing files, wrong dates, fake totals, hidden instructions, files made to be slow) and 300 random mixes of them. For each case we wrote the right answer before fixing the code. Whatever the claim, the agents must never crash, cite a fake proof, accuse the customer or pay a broken claim automatically.
+
+The first run had 40 of 57 cases right; now it's 58 of 58. We fixed the code with these claims, so this is not our accuracy score.
+
 ## API
 
 | Endpoint | What it does |
@@ -89,6 +99,7 @@ Each file says in its first lines what it does and which task builds it.
 | `app/validation.py` | Rejects a bad claim (`invalid_input`) | T03 |
 | `app/agents/form.py` | Reads the form and the policy | T03 |
 | `app/agents/document.py` | Reads the repair quote | T04 |
+| `app/agents/pdf_text.py` | Reads a PDF in its own program, stopped after 2 s | T15 |
 | `app/agents/image_svg.py` | Reads the labels in the kit SVG photos | T05 |
 | `app/contract.py` | Contract clauses and BM25 search | T06 |
 | `app/consistency.py` | Finds contradictions | T07 |

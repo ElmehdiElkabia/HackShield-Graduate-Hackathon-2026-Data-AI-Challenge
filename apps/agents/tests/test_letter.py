@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 
 from app.agents.document import read_documents
@@ -92,6 +94,20 @@ def test_collision_without_photos():
     letter = letter_for(kit_claim(1), [QUOTE])
 
     assert "- photos of the damage" in letter
+
+@pytest.mark.parametrize("line", ["Date du devis: 2026-11-18", "Zone: aile avant gauche et portiere avant gauche"])
+def test_incomplete_quote(tmp_path, line):
+    quote = tmp_path / "quote.txt"
+    quote.write_text(QUOTE.read_text(encoding="utf-8").replace(line, ""), encoding="utf-8")
+
+    letter = letter_for(kit_claim(1), [LEFT_DOOR_PHOTO, quote])
+
+    assert "Please send us:\n- a repair quote showing its date and the damaged zone\n" in letter
+
+def test_incident_in_the_future(monkeypatch):
+    monkeypatch.setattr("app.agents.form.today", lambda: date(2026, 11, 16))
+
+    assert "- the correct date of the incident" in letter_for(kit_claim(1))
 
 def test_nothing_to_send():
     data = kit_claim(1)

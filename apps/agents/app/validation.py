@@ -35,7 +35,8 @@ def check_claim(data: dict, files: list[Path] | None = None) -> CheckedClaim:
     if not isinstance(data, dict):
         raise InvalidClaim([invalid("claim", "the claim must be a JSON object")])
     if files is None:
-        files = [Path(p) for p in data.get("attachments", [])]
+        listed = data.get("attachments")
+        files = [Path(p) for p in listed if isinstance(p, str)] if isinstance(listed, list) else []
 
     errors = []
     claim = None

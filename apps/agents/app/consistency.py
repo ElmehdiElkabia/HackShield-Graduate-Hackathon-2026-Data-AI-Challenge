@@ -18,15 +18,33 @@ SIDE_WORDS = {
     "avant": {"front"}, "front": {"front"}, "face": {"front"},
     "arriere": {"rear"}, "rear": {"rear"}, "back": {"rear"},
     "gauche": {"left"}, "left": {"left"},
-    "droite": {"right"}, "right": {"right"},
-    "lateral": {"left", "right"}, "laterale": {"left", "right"}, "side": {"left", "right"}, "cote": {"left", "right"},
+    "droite": {"right"}, "droit": {"right"}, "right": {"right"},
 }
+EITHER_SIDE = {"lateral", "laterale", "side", "cote"}  # these only say "left or right"
+
+# Everyday words that look like a side of the car. Without this, "I came back to my car"
+# would say "hit at the back", and an honest customer would be sent to fraud review.
+NOT_A_SIDE = re.compile(
+    r"\b(?:c[ao]me|coming|go|going|went|got|get) back\b|\bback (?:to|home)\b"
+    r"|\bin front of\b|\ben face\b|\bface a\b"
+    r"|\bturn(?:s|ed|ing)? (?:to the )?(?:left|right)\b|\btourn\w+ a (?:gauche|droite)\b"
+    r"|\bright (?:of way|after|before|when|as|at|away|now|there|next)\b|\btout droit\b"
+    r"|\bpriorite a (?:gauche|droite)\b|\b(?:left|right)(?:-hand)? lane\b|\bvoie de (?:gauche|droite)\b"
+)
 SEVERE_WORDS = re.compile(r"\b(?:major|severe|heavy|serious|importante?s?|graves?|majeure?s?|total(?:e|ed)?)\b")
 BODYWORK_WORDS = re.compile(
     r"\b(?:aile|portiere|porte|pare-chocs|capot|coffre|carrosserie|retroviseur|phare"
     r"|bodywork|door|bumper|fender|hood)"
 )
-ENGINE_WORDS = re.compile(r"\b(?:moteur|engine|boite|embrayage|turbo|courroie|mecanique|gearbox|clutch)")
+ENGINE_WORDS = re.compile(r"\b(?:moteur|engine|boite de vitesse|embrayage|turbo|courroie|mecanique|gearbox|clutch)")
+BREAKDOWN_WORDS = re.compile(ENGINE_WORDS.pattern + r"|\b(?:panne|breakdown|broke down|mechanical)\b")
+NO_IMPACT = re.compile(
+    r"\b(?:no|without|without an?|without any|sans|sans aucun|aucune?|pas de) (?:impact|collision|choc|accident)s?\b"
+)
+IMPACT_WORDS = re.compile(
+    r"\b(?:impact|collision|choc|accident|hit|crash|struck|bump|collid|scratch|rear.ended|ran into|drove into"
+    r"|heurt|percut|accroch|tamponn|touch|frott|embout|cogn)"
+)
 MECHANICAL_TYPES = {"mechanical_failure", "engine_failure"}
 SEVERITY_RANK = {"none": 0, "minor": 1, "moderate": 2, "severe": 3}
 
@@ -52,6 +70,16 @@ def quote_before_incident(store: EvidenceStore) -> Issue | None:
         )
     return None
 
+def future_incident(store: EvidenceStore) -> Issue | None:
+    if attribute(store, "ev-form-incident-date", "in_future"):
+        return Issue(
+            code="future_incident",
+            message="The declared incident date is in the future.",
+            evidence_ids=["ev-form-incident-date"],
+            contradiction=False,
+        )
+    return None
+
 def amount_mismatch(store: EvidenceStore) -> Issue | None:
     asked = attribute(store, "ev-form-estimated-amount", "amount_eur")
     quoted = attribute(store, "ev-pdf-estimate-amount", "amount_eur")
@@ -70,14 +98,34 @@ def amount_mismatch(store: EvidenceStore) -> Issue | None:
 def quote_not_for_incident(store: EvidenceStore) -> Issue | None:
     incident_type = attribute(store, "ev-form-incident-type", "incident_type")
     zone = plain(attribute(store, "ev-pdf-estimate-zone", "zone") or "")
-    if incident_type not in MECHANICAL_TYPES or not zone:
-        return None
-    if BODYWORK_WORDS.search(zone) and not ENGINE_WORDS.search(zone):
+    bodywork = BODYWORK_WORDS.search(zone)
+    engine = ENGINE_WORDS.search(zone)
+    if incident_type in MECHANICAL_TYPES and bodywork and not engine:
         return Issue(
             code="quote_not_for_incident",
             message=f"The repair quote lists bodywork ({zone}) for a mechanical failure.",
             evidence_ids=["ev-pdf-estimate-zone", "ev-form-incident-type"],
             contradiction=True,
+        )
+    if incident_type == "collision" and engine and not bodywork:
+        return Issue(
+            code="quote_not_for_incident",
+            message=f"The repair quote lists engine parts ({zone}) for a collision.",
+            evidence_ids=["ev-pdf-estimate-zone", "ev-form-incident-type"],
+            contradiction=False,  # a strong impact can also damage the engine
+        )
+    return None
+
+def breakdown_described(store: EvidenceStore) -> Issue | None:
+    incident_type = attribute(store, "ev-form-incident-type", "incident_type")
+    description = plain(attribute(store, "ev-form-incident-type", "description") or "")
+    impact = IMPACT_WORDS.search(NO_IMPACT.sub(" ", description))
+    if incident_type == "collision" and BREAKDOWN_WORDS.search(description) and not impact:
+        return Issue(
+            code="breakdown_described",
+            message="A collision is declared, but the description speaks of a breakdown.",
+            evidence_ids=["ev-form-incident-type"],
+            contradiction=False,
         )
     return None
 
@@ -152,6 +200,35 @@ def missing_quote(store: EvidenceStore) -> Issue | None:
         )
     return None
 
+def incomplete_quote(store: EvidenceStore) -> Issue | None:
+    """Without this, leaving the date or the zone out of a quote would skip the checks above."""
+    if store.get("ev-pdf-estimate-amount") is None:
+        return None
+    missing = []
+    if store.get("ev-pdf-estimate-date") is None:
+        missing.append("no readable date")
+    if store.get("ev-pdf-estimate-zone") is None:
+        missing.append("no damaged zone")
+    if not missing:
+        return None
+    return Issue(
+        code="missing_evidence",
+        message=f"The repair quote has {' and '.join(missing)}, so it cannot be compared with the claim.",
+        evidence_ids=["ev-pdf-estimate-amount"],
+        contradiction=False,
+    )
+
+def different_quotes(store: EvidenceStore) -> Issue | None:
+    others = [e.evidence_id for e in store.evidences if e.evidence_id.startswith("ev-pdf-other-quote-")]
+    if not others:
+        return None
+    return Issue(
+        code="different_quotes",
+        message="The repair quotes have different totals.",
+        evidence_ids=["ev-pdf-estimate-amount", *others],
+        contradiction=False,
+    )
+
 def missing_photo(store: EvidenceStore) -> Issue | None:
     incident_type = attribute(store, "ev-form-incident-type", "incident_type")
     if incident_type == "collision" and not photos(store):
@@ -165,13 +242,17 @@ def missing_photo(store: EvidenceStore) -> Issue | None:
 
 CHECKS = [
     quote_before_incident,
+    future_incident,
     amount_mismatch,
     quote_not_for_incident,
+    breakdown_described,
     photo_quote_zone_mismatch,
     declared_side_mismatch,
     no_visible_damage,
     severity_mismatch,
     missing_quote,
+    incomplete_quote,
+    different_quotes,
     missing_photo,
 ]
 
@@ -189,9 +270,12 @@ def sides_of(photo_facts: list[Evidence]) -> set[str]:
     return {side for p in photo_facts for side in p.attributes.get("sides", [])}
 
 def sides_in(text: str) -> set[str]:
+    words = re.findall(r"[a-z]+", NOT_A_SIDE.sub(" ", plain(text)))
     sides = set()
-    for word in re.findall(r"[a-z]+", plain(text)):
+    for word in words:
         sides |= SIDE_WORDS.get(word, set())
+    if not sides & {"left", "right"} and EITHER_SIDE.intersection(words):
+        sides |= {"left", "right"}
     return sides
 
 def names(sides: set[str]) -> str:

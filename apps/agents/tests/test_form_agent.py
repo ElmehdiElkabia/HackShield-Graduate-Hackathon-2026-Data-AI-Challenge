@@ -22,7 +22,7 @@ def test_case_001_gives_six_facts():
         "ev-policy-coverage",
         "ev-policy-deductible",
     ]
-    assert evidence["ev-form-incident-date"].attributes == {"incident_date": "2026-11-17"}
+    assert evidence["ev-form-incident-date"].attributes == {"incident_date": "2026-11-17", "in_future": False}
     assert evidence["ev-form-estimated-amount"].attributes == {"amount_eur": 1850}
     assert evidence["ev-policy-coverage"].attributes["coverage"] == ["collision_damage", "theft", "glass"]
     assert evidence["ev-policy-deductible"].claim == "The deductible is 300 EUR."

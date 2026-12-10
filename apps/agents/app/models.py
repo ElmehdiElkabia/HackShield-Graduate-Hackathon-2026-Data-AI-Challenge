@@ -43,7 +43,7 @@ class Incident(BaseModel):
 class Claim(BaseModel):
     """A claim, as the kit (claims.json) and the web app send it."""
 
-    claim_id: str = Field(min_length=1)
+    claim_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,50}$")  # it is printed in the letter
     policy_id: str = Field(min_length=1)
     incident: Incident
     estimated_amount_eur: float | None = Field(default=None, ge=0, allow_inf_nan=False)

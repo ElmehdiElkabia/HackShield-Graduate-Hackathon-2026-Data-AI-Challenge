@@ -98,6 +98,15 @@ def test_broken_drawing(tmp_path):
     assert error_codes(errors) == ["low_quality"]
     assert errors[0].file_id == "f1"
 
+def test_drawing_that_is_too_big(tmp_path):
+    path = tmp_path / "big.svg"
+    path.write_text("<svg>" + "<g>" * 10_000 + "</g>" * 10_000 + "<text>Dommage</text></svg>", encoding="utf-8")
+
+    facts, errors = read(path)
+
+    assert facts == []
+    assert [e.message for e in errors] == ["big.svg: the drawing is too big"]
+
 def test_drawing_without_labels(tmp_path):
     path = tmp_path / "empty.svg"
     path.write_text('<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>', encoding="utf-8")

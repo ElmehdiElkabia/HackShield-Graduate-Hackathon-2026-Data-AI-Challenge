@@ -3,6 +3,8 @@
 Task T03. It only writes facts. Whether the claim is covered is decided later, by the arbiter.
 """
 
+from datetime import date
+
 from app.models import Evidence
 from app.validation import CheckedClaim
 
@@ -18,7 +20,7 @@ def read_form(checked: CheckedClaim) -> list[Evidence]:
             source_ref="claim#/incident/date",
             claim=f"The declared incident date is {incident.date}.",
             confidence=1.0,
-            attributes={"incident_date": incident.date.isoformat()},
+            attributes={"incident_date": incident.date.isoformat(), "in_future": incident.date > today()},
         ),
         Evidence(
             evidence_id="ev-form-incident-type",
@@ -75,6 +77,9 @@ def read_form(checked: CheckedClaim) -> list[Evidence]:
         ),
     ]
     return evidence
+
+def today() -> date:
+    return date.today()
 
 def eur(amount: float) -> str:
     return f"{amount:.2f}".rstrip("0").rstrip(".") + " EUR"

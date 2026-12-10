@@ -88,6 +88,10 @@ def documents_to_send(decision: Decision, store: EvidenceStore) -> list[str]:
     wanted = []
     if store.get("ev-pdf-estimate-amount") is None:
         wanted.append("a repair quote showing the total cost")
+    elif store.get("ev-pdf-estimate-date") is None or store.get("ev-pdf-estimate-zone") is None:
+        wanted.append("a repair quote showing its date and the damaged zone")
+    if attribute(store, "ev-form-incident-date", "in_future"):
+        wanted.append("the correct date of the incident")
     if attribute(store, "ev-form-incident-type", "incident_type") == "collision":
         if not photos(store):
             if not our_problem:

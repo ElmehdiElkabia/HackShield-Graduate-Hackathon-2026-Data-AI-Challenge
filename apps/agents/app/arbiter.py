@@ -66,6 +66,12 @@ def decide(store: EvidenceStore, errors: list[ErrorInfo] | None = None) -> Decis
     quote = attribute(store, "ev-pdf-estimate-amount", "amount_eur")
     doubts = [issue for issue in store.consistency.details if not issue.contradiction]
     reasons = [assertion(issue.message, issue.evidence_ids, ["C-03"]) for issue in doubts]
+    if not clauses:  # theft and glass: in the policy, but no clause to check the claim against
+        reasons.append(assertion(
+            f"The policy includes {guarantee}, but no clause of the contract describes it, so a person must decide.",
+            ["ev-form-incident-type", "ev-contract-coverage"],
+            [],
+        ))
     if errors:
         unread = "; ".join(error.message for error in errors)
         reasons.append(assertion(f"Some files could not be used: {unread}.", [], ["C-03"]))

@@ -1,9 +1,12 @@
+from time import perf_counter
+
 import pytest
 
 from app.agents.document import parse_amount, parse_date, read_documents
 from app.data import load_kit_claims
 from app.models import EvidenceStore, schema_errors
 from app.validation import check_claim
+from eval.perturbations import slow_pdf
 
 QUOTE = """DOCUMENT SYNTHETIQUE - DEVIS DE REPARATION
 Reference: DEV-009
@@ -33,7 +36,7 @@ def make_pdf(path, lines):
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R"
         b" /Resources << /Font << /F1 5 0 R >> >> >>",
         b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
     ]
     pdf = b"%PDF-1.4\n"
     offsets = []
@@ -79,6 +82,10 @@ def test_no_quote_is_not_an_error_here():
     ("1850.50 EUR", 1850.5),
     ("1,850 EUR", 1850),
     ("EUR", None),
+    ("0 EUR", None),
+    ("-1850 EUR", None),
+    ("- 1 850,00 EUR", None),
+    ("9" * 400, None),
 ])
 def test_amount_formats(text, amount):
     assert parse_amount(text) == amount
@@ -86,6 +93,16 @@ def test_amount_formats(text, amount):
 @pytest.mark.parametrize("text, day", [
     ("2026-11-18", "2026-11-18"),
     ("18/11/2026", "2026-11-18"),
+    ("18-11-2026", "2026-11-18"),
+    ("18.11.2026", "2026-11-18"),
+    ("18 novembre 2026", "2026-11-18"),
+    ("Le 1er décembre 2026", "2026-12-01"),
+    ("18 nov. 2026", "2026-11-18"),
+    ("November 18, 2026", "2026-11-18"),
+    ("18th August 2026", "2026-08-18"),
+    ("18 jui 2026", None),  # June or July in French
+    ("18 brumaire 2026", None),
+    ("31 novembre 2026", None),
     ("2026-13-45", None),
     ("demain", None),
 ])
@@ -108,6 +125,57 @@ def test_quote_without_an_amount(tmp_path):
     assert "ev-pdf-estimate-amount" not in by_id(facts)
     assert "ev-pdf-estimate-zone" in by_id(facts)
     assert [(e.code, e.file_id) for e in errors] == [("extraction_failed", "f1")]
+
+@pytest.mark.parametrize("lines, amount", [
+    (["Montant HT: 1541.67 EUR", "TVA: 308.33 EUR", "Montant total TTC: 1850 EUR"], 1850),
+    (["Montant total TTC: 1850 EUR", "Montant total: 1541.67 EUR"], 1850),
+    (["Total pieces: 900 EUR", "Total main d'oeuvre: 950 EUR", "Total TTC: 1850 EUR"], 1850),
+    (["Montant: 1850 EUR", "Total: 1850 EUR"], 1850),
+    (["Total pieces: 900 EUR", "Total main d'oeuvre: 950 EUR"], None),  # which one?
+    (["Montant total TTC: 1850 EUR", "Montant total TTC: 50000 EUR"], None),
+    (["Montant total HT: 1541.67 EUR"], None),
+    (["Remise sur le montant: 100 EUR", "Montant total TTC: 1850 EUR"], 1850),
+    (["Montant total TTC: 1850 USD"], None),
+    (["Montant total (dollars): 1850"], None),
+    (["Montant total TTC: $1850"], None),
+])
+def test_which_total_is_read(tmp_path, lines, amount):
+    facts, errors = read_quote(tmp_path, "\n".join(["Date du devis: 2026-11-18", *lines]))
+
+    found = by_id(facts).get("ev-pdf-estimate-amount")
+    assert (found.attributes["amount_eur"] if found else None) == amount
+    assert [e.code for e in errors] == ([] if found else ["extraction_failed"])
+
+def test_another_quote_with_a_different_total(tmp_path):
+    for name, amount in [("a.txt", 1850), ("b.txt", 1850), ("c.txt", 9800)]:
+        (tmp_path / name).write_text(f"Montant total TTC: {amount} EUR\n", encoding="utf-8")
+    (tmp_path / "d.txt").write_text("Bonjour", encoding="utf-8")
+    files = [tmp_path / name for name in ("a.txt", "b.txt", "c.txt", "d.txt")]
+
+    facts, errors = read_documents(check_claim(kit_claim(1), files))
+
+    assert errors == []
+    assert list(by_id(facts)) == ["ev-pdf-estimate-amount", "ev-pdf-other-quote-f3"]
+    assert by_id(facts)["ev-pdf-other-quote-f3"].claim == "Another repair quote has a total of 9800 EUR."
+
+def test_slow_pdf_is_stopped(tmp_path):
+    path = tmp_path / "slow.pdf"
+    path.write_bytes(slow_pdf())
+    start = perf_counter()
+
+    facts, errors = read_documents(check_claim(kit_claim(1), [path]))
+
+    assert perf_counter() - start < 4
+    assert facts == []
+    assert [e.code for e in errors] == ["extraction_failed"]
+
+def test_accents_in_a_pdf(tmp_path):
+    path = tmp_path / "devis.pdf"
+    make_pdf(path, ["Zone: porti\\350re gauche", "Montant total TTC: 1850 EUR"])
+
+    facts, _ = read_documents(check_claim(kit_claim(1), [path]))
+
+    assert by_id(facts)["ev-pdf-estimate-zone"].attributes["zone"] == "portière gauche"
 
 def test_empty_file(tmp_path):
     facts, errors = read_quote(tmp_path, "  \n")

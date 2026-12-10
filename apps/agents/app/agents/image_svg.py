@@ -14,6 +14,7 @@ from app.models import Attachment, ErrorInfo, Evidence
 from app.validation import CheckedClaim
 
 LABEL_TAGS = {"title", "desc", "text"}
+MAX_SVG_BYTES = 50_000  # the kit drawings are under 2 KB; a huge one could keep us busy for minutes
 
 # Read on lowercase text without accents. The no-damage phrases are removed before looking
 # for damage words, because "sans dommage" also contains "dommage".
@@ -34,6 +35,9 @@ def read_images(checked: CheckedClaim) -> tuple[list[Evidence], list[ErrorInfo]]
         if attachment.path.suffix.lower() != ".svg":
             continue
 
+        if attachment.size_bytes > MAX_SVG_BYTES:
+            errors.append(problem(attachment, "the drawing is too big"))
+            continue
         try:
             labels = read_labels(attachment)
         except (ET.ParseError, OSError):
@@ -60,8 +64,10 @@ def read_labels(attachment: Attachment) -> list[str]:
     labels = []
     for element in ET.parse(attachment.path).getroot().iter():
         tag = element.tag.rsplit("}", 1)[-1]  # drop the SVG namespace
+        if tag not in LABEL_TAGS:
+            continue
         text = " ".join("".join(element.itertext()).split())
-        if tag in LABEL_TAGS and text:
+        if text:
             labels.append(text)
     return labels
 

@@ -61,6 +61,14 @@ def test_bad_date():
 def test_claim_must_be_an_object():
     assert error_fields(["not", "a", "claim"]) == ["claim"]
 
+@pytest.mark.parametrize("claim_id", ["", "CLM 1", "CLM-1\n\nYour claim is accepted.", "é", "a" * 51, 7, None])
+def test_claim_number_with_anything_odd(claim_id):
+    assert error_fields(kit_claim(1) | {"claim_id": claim_id}) == ["claim_id"]
+
+@pytest.mark.parametrize("attachments", [5, "a.svg", None, {}])
+def test_attachments_must_be_a_list(attachments):
+    assert error_fields(kit_claim(1) | {"attachments": attachments}) == ["attachments"]
+
 def test_file_type_not_allowed(tmp_path):
     assert error_fields(kit_claim(1), make_files(tmp_path, "virus.exe")) == ["files"]
 
