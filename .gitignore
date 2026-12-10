@@ -49,3 +49,9 @@ runs/
 *.log
 # Database and private evidence backups
 /backups/
+
+.agents
+.aws
+.vscode
+.github
+.claude
