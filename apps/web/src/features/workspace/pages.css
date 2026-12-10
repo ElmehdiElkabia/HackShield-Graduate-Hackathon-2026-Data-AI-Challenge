@@ -908,9 +908,13 @@
   max-height: calc(100dvh - 120px);
   overflow: hidden;
 }
-.vc-queue-tools { display: grid; gap: 8px; padding: 12px; border-bottom: 1px solid var(--border); }
+.vc-queue-tools { display: grid; gap: 10px; padding: 12px; border-bottom: 1px solid var(--border); container: vc-queue-tools / inline-size; }
 .vc-queue-tools .vc-search { max-width: none; min-width: 0; }
-.vc-queue-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* Stacked in the 300px queue; side by side only when the queue itself is wide enough. */
+.vc-queue-filters { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@container vc-queue-tools (min-width: 420px) {
+  .vc-queue-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .vc-queue-filters .vc-filter { min-width: 0; }
 .vc-queue-head { display: flex; justify-content: space-between; padding: 8px 14px; font-size: 12px; color: var(--muted-foreground); background: var(--background); border-bottom: 1px solid var(--border); }
 .vc-queue-list { list-style: none; margin: 0; padding: 6px; overflow: auto; display: grid; gap: 4px; }
@@ -936,8 +940,13 @@
 .vc-prio.is-risk { background: var(--tint-risk); color: var(--risk-strong); }
 .vc-prio.is-warning { background: var(--tint-warning); color: var(--warning-strong); }
 .vc-scorepill { font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
-.vc-case { display: grid; gap: 14px; min-width: 0; }
+.vc-case { display: grid; gap: 14px; min-width: 0; container: vc-case / inline-size; }
 .vc-case .vc-split { grid-template-columns: minmax(0, 1.4fr) minmax(270px, 1fr); }
+/* The side column (clauses, documents) moves below when the case itself is too narrow for both,
+   whatever the viewport or navigation sidebar width. */
+@container vc-case (max-width: 940px) {
+  .vc-case .vc-split { grid-template-columns: minmax(0, 1fr); }
+}
 .vc-casehead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; }
 .vc-casehead-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .vc-casehead h2 { margin: 0; font-size: 20px; color: var(--navy); }
@@ -1227,4 +1236,32 @@
 .vc-letterreview { display: grid; gap: 10px; }
 .vc-letterreview textarea { font: inherit; font-size: 13px; }
 .vc-compare-extra td { background: var(--background); padding-top: 0; }
+
+/* Declared vs extracted: the table scrolls inside its card instead of overflowing it. */
+.vc-compare-wrap { container: vc-compare / inline-size; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.vc-compare { min-width: 640px; }
+.vc-compare th, .vc-compare td { height: auto; padding-top: 10px; padding-bottom: 10px; vertical-align: top; }
+.vc-compare thead th { vertical-align: middle; }
+.vc-compare .is-topic { white-space: normal; min-width: 200px; width: 34%; line-height: 1.4; }
+.vc-compare td.is-topic small { margin-top: 2px; line-height: 1.4; }
+.vc-compare .is-num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vc-compare .is-diffcol { white-space: normal; min-width: 90px; overflow-wrap: anywhere; }
+.vc-compare .is-sources { white-space: normal; min-width: 110px; max-width: 200px; }
+.vc-compare .is-sources .vc-linkbtn, .vc-compare .is-sources code { display: inline-block; max-width: 100%; overflow-wrap: anywhere; text-align: left; margin-right: 6px; }
+.vc-compare .is-status { text-align: right; }
+.vc-compare .is-status .vc-badge { margin-left: 0; }
+.vc-compare-extra td { white-space: normal; height: auto; padding-bottom: 8px; }
+
+/* Very narrow: one card per comparison, every value labelled; no column is dropped. */
+@container vc-compare (max-width: 520px) {
+  .vc-compare { min-width: 0; }
+  .vc-compare thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .vc-compare, .vc-compare tbody, .vc-compare tr, .vc-compare td { display: block; width: auto; }
+  .vc-compare tbody tr:not(.vc-compare-extra) { padding: 10px 12px 6px; border-top: 1px solid var(--border); }
+  .vc-compare td { border: 0; padding: 3px 0; max-width: none; min-width: 0; text-align: left !important; white-space: normal; }
+  .vc-compare td.is-topic { font-weight: 600; color: var(--navy); padding-bottom: 6px; }
+  .vc-compare td[data-label] { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; }
+  .vc-compare td[data-label]::before { content: attr(data-label); color: var(--muted-foreground); font-size: 12px; }
+  .vc-compare-extra td { padding: 0 12px 10px; }
+}
 .vc-signals li .vc-annotations { margin-top: 6px; }

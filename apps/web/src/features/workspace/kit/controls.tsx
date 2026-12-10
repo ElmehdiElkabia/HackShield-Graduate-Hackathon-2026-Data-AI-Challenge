@@ -39,17 +39,20 @@ export function FilterSelect({
   value,
   onChange,
   options,
+  stacked = false,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: readonly (readonly [string, string])[];
+  /** Label above a full-width control, for narrow panels such as the review queues. */
+  stacked?: boolean;
 }) {
   const active = value !== options[0]?.[0];
   return (
-    <label className={"vc-filter" + (active ? " is-active" : "")}>
+    <label className={"vc-filter" + (stacked ? " is-stacked" : "") + (active ? " is-active" : "")}>
       <span>{label}</span>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} title={options.find(([v]) => v === value)?.[1]}>
         {options.map(([v, n]) => (
           <option key={v} value={v}>
             {n}

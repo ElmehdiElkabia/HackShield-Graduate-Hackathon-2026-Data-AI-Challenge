@@ -310,7 +310,7 @@ function Case({ mode, row, r, onReopen }: { mode: Mode; row: Row; r: ClaimResult
 }
 
 const statusFilters: [string, string][] = [
-  ["open", "Open (pending + in progress)"],
+  ["open", "Open: pending or in progress"],
   ["PENDING", "Pending"],
   ["IN_PROGRESS", "In progress"],
   ["EVIDENCE_REQUESTED", "Evidence requested"],
@@ -358,13 +358,14 @@ export function ReviewConsole({ mode }: { mode: Mode }) {
           <div className="vc-queue-tools">
             <SearchField label="Search queue" placeholder="Claim or policy ID" value={query} onChange={setQuery} />
             <div className="vc-queue-filters">
-              <FilterSelect label="Status" value={status} onChange={setStatus} options={statusFilters} />
+              <FilterSelect stacked label="Status" value={status} onChange={setStatus} options={statusFilters} />
               <FilterSelect
+                stacked
                 label="Risk"
                 value={risk}
                 onChange={setRisk}
                 options={[
-                  ["all", "Any"],
+                  ["all", "Any risk"],
                   ["high", "High"],
                   ["medium", "Medium"],
                   ["low", "Low"],

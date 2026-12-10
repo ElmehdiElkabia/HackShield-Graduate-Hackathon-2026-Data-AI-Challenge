@@ -43,29 +43,31 @@ export function ContradictionExplorer({
         <code>{r.fraud_score.toFixed(2)}</code>
         <span>· {r.fraud_signals.length} signals · {r.evidence_store.consistency.issues.length} issues</span>
       </div>
+      {/* Scrolls inside its card when the column is narrow; becomes stacked cards on very narrow widths. */}
+      <div className="vc-compare-wrap">
       <table className="vc-grid vc-compare">
         <thead>
           <tr>
-            <th scope="col">Comparison</th>
-            <th scope="col">Declared</th>
-            <th scope="col">Observed</th>
-            <th scope="col">Difference</th>
-            <th scope="col">Sources</th>
-            <th scope="col">Result</th>
+            <th scope="col" className="is-topic">Comparison</th>
+            <th scope="col" className="is-num">Declared</th>
+            <th scope="col" className="is-num">Observed</th>
+            <th scope="col" className="is-diffcol">Difference</th>
+            <th scope="col" className="is-sources">Sources</th>
+            <th scope="col" className="is-status">Result</th>
           </tr>
         </thead>
         <tbody>
           {list.map((c, i) => (
             <Fragment key={i}>
             <tr className={c.status === "differs" ? "is-diff" : c.status === "outside" ? "is-out" : ""}>
-              <td>
+              <td className="is-topic">
                 {c.label}
                 {c.note && <small>{c.note}</small>}
               </td>
-              <td className="is-num">{c.declared ?? "—"}</td>
-              <td className="is-num">{c.observed ?? "—"}</td>
-              <td>{c.difference ?? "—"}</td>
-              <td>
+              <td className="is-num" data-label="Declared">{c.declared ?? "—"}</td>
+              <td className="is-num" data-label="Observed">{c.observed ?? "—"}</td>
+              <td className="is-diffcol" data-label="Difference">{c.difference ?? "—"}</td>
+              <td className="is-sources" data-label="Sources">
                 {c.sources.length
                   ? c.sources.map((s) =>
                       onOpen ? (
@@ -80,7 +82,7 @@ export function ContradictionExplorer({
                     )
                   : "—"}
               </td>
-              <td className="is-status">
+              <td className="is-status" data-label="Result">
                 <span className={"vc-badge " + statusText[c.status].tone}>{statusText[c.status].label}</span>
               </td>
             </tr>
@@ -93,6 +95,7 @@ export function ContradictionExplorer({
           ))}
         </tbody>
       </table>
+      </div>
       <Notice>
         These comparisons explain the record; they do not change the engine&apos;s decision or score. A difference is a suspected inconsistency and a
         high fraud risk is a risk signal: both mean further investigation is required, not that fraud occurred.

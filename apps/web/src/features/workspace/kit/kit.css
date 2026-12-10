@@ -576,6 +576,52 @@
   border-color: #bcd0fb;
   background: #f5f8ff;
 }
+/* Stacked: visible label above a full-width select; the chevron stays inside the control. */
+.vc-filter.is-stacked {
+  display: grid;
+  gap: 4px;
+  height: auto;
+  min-width: 0;
+  border: 0;
+  background: none;
+}
+.vc-filter.is-stacked > span {
+  padding: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.vc-filter.is-stacked select {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 30px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vc-filter.is-stacked > svg {
+  top: auto;
+  bottom: 11px;
+}
+.vc-filter.is-stacked:focus-within {
+  border-color: transparent;
+}
+.vc-filter.is-stacked select:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.vc-filter.is-stacked.is-active {
+  background: none;
+}
+.vc-filter.is-stacked.is-active select {
+  border-color: #bcd0fb;
+  background: #f5f8ff;
+}
 .vc-tabs {
   display: flex;
   gap: 4px;
