@@ -10,6 +10,13 @@ import {
   validateFiles,
 } from "./validation.ts";
 import { AiError } from "./errors.ts";
+const NOT_CONNECTED = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH"]);
+function neverConnected(e: unknown) {
+  const cause = (e as { cause?: { code?: unknown; errors?: { code?: unknown }[] } })?.cause;
+  const codes = [cause?.code, ...(cause?.errors ?? []).map((x) => x?.code)].filter((c) => typeof c === "string");
+  return e instanceof TypeError && codes.length > 0 && codes.every((c) => NOT_CONNECTED.has(c));
+}
+
 export class FastApiClient implements AiClient {
   constructor(readonlyConfig = liveConfig(), fetcher = fetch) {
     this.config = readonlyConfig;
@@ -43,6 +50,10 @@ export class FastApiClient implements AiClient {
           false,
           502,
         );
+      // No connection was ever made (unknown host, refused, unreachable network): the request
+      // provably never reached the engine. Anything later (timeouts, resets) stays uncertain.
+      if (neverConnected(e))
+        throw new AiError("engine_unreachable", "Agents service unreachable.", true, 503);
       throw new AiError(
         "unavailable",
         "Agents service unavailable.",
@@ -52,6 +63,9 @@ export class FastApiClient implements AiClient {
     }
     if (!res.ok) {
       const detail = apiError.safeParse((data as { error?: unknown })?.error);
+      // The engine's own 503 means its queue is full and no job was created: a definite answer,
+      // unlike a timeout or a proxy error, after which the outcome stays unknown.
+      if (res.status === 503 && detail.success) throw new AiError("engine_busy", detail.data.message, true, 503);
       throw new AiError(
         detail.success ? detail.data.code : "unavailable",
         detail.success ? detail.data.message : "Agents service unavailable.",

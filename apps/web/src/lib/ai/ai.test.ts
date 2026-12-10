@@ -11,6 +11,7 @@ import {
   validateFiles,
 } from "./validation.ts";
 import { pollJob } from "./poll.ts";
+import { liveConfig, pollingConfig } from "./config.ts";
 const claim = {
   claim_id: "CLM-SYN-001",
   policy_id: "POL-SYN-AUTO-001",
@@ -168,6 +169,27 @@ test("HTTP failures, missing jobs, timeout and no submission replay", async () =
   );
   await assert.rejects(slow.getJob("j"), { status: 503 });
 });
+test("a full engine queue is a definite answer; other 503s stay unknown", async () => {
+  // The agents service answers 503 with its error body when its queue is full (no job created).
+  const busy = new FastApiClient(cfg, async () =>
+    Response.json(
+      { status: "error", claim_id: claim.claim_id, error: { code: "internal_error", message: "Too many claims are waiting. Please try again in a few minutes." } },
+      { status: 503 },
+    ),
+  );
+  await assert.rejects(busy.submitClaim(claim, files), { status: 503, code: "engine_busy", retryable: true });
+  // A proxy or gateway 503 without the engine's body gives no such guarantee.
+  const proxy = new FastApiClient(cfg, async () => new Response("<html>Service Unavailable</html>", { status: 503 }));
+  await assert.rejects(proxy.submitClaim(claim, files), (e: Error & { code?: string }) => e.code !== "engine_busy");
+});
+test("an engine that was never reached is definite; a timeout or reset stays unknown", async () => {
+  const failing = (cause: unknown) => new FastApiClient(cfg, async () => { throw new TypeError("fetch failed", { cause }); });
+  // Compose without the live profile: the "agents" host does not exist.
+  await assert.rejects(failing(Object.assign(new Error("getaddrinfo ENOTFOUND agents"), { code: "ENOTFOUND" })).submitClaim(claim, files), { code: "engine_unreachable", status: 503 });
+  await assert.rejects(failing(Object.assign(new AggregateError([Object.assign(new Error(), { code: "ECONNREFUSED" })]), { code: "ECONNREFUSED" })).submitClaim(claim, files), { code: "engine_unreachable" });
+  for (const code of ["ECONNRESET", "UND_ERR_SOCKET", undefined])
+    await assert.rejects(failing(Object.assign(new Error("x"), { code })).submitClaim(claim, files), (e: Error & { code?: string }) => e.code === "unavailable");
+});
 test("poll sequentially until terminal or deadline", async () => {
   let calls = 0;
   await pollJob(
@@ -196,4 +218,12 @@ test("poll sequentially until terminal or deadline", async () => {
   } finally {
     clearTimeout(keep);
   }
+});
+
+test("empty duration settings fall back to the defaults (Compose passes unset values as \"\")", () => {
+  assert.deepEqual(pollingConfig({ AI_ENGINE_POLL_INTERVAL_MS: "", AI_ENGINE_POLL_TIMEOUT_MS: "" }), { interval: 500, deadline: 20000 });
+  assert.deepEqual(pollingConfig({ AI_ENGINE_POLL_TIMEOUT_MS: "45000" }), { interval: 500, deadline: 45000 });
+  assert.equal(liveConfig({ AI_ENGINE_URL: "http://agents:8000", AI_ENGINE_SUBMIT_TIMEOUT_MS: "" }).submit, 5000);
+  assert.throws(() => pollingConfig({ AI_ENGINE_POLL_TIMEOUT_MS: "0" }));
+  assert.throws(() => pollingConfig({ AI_ENGINE_POLL_TIMEOUT_MS: "soon" }));
 });

@@ -1,4 +1,4 @@
-import type { ClaimInput, ClaimResult, Evidence, InputFile } from "../ai/types.ts";
+import type { ClaimInput, ClaimResult, Evidence, EvidenceDetail, InputFile } from "../ai/types.ts";
 import { clauseOf, mentionedEvidence, resolveSource } from "./refs.ts";
 
 export type Kind =
@@ -40,7 +40,8 @@ export type GEdge = { id: string; source: string; target: string; relation: stri
  * - file / declaration / contract document → evidence: `source_ref` or `inputs[].evidence_ids`
  * - evidence or clause → assertion: `assertions[].evidence_ids` / `assertions[].clause_ids`
  * - assertion → decision: `assertions[]` justify the result's decision
- * - signal or issue → evidence: only when the text names an evidence ID verbatim
+ * - signal or issue → evidence: `fraud.details[]` / `consistency.details[]` evidence_ids, matched by
+ *   the code that starts the text; otherwise only when the text names an evidence ID verbatim
  * References to IDs that are not in the EvidenceStore become "missing" nodes with broken edges.
  */
 export function buildGraph(claim: ClaimInput, r: ClaimResult) {
@@ -63,7 +64,10 @@ export function buildGraph(claim: ClaimInput, r: ClaimResult) {
       subtitle: `${f.file_id} · ${f.status.replace("_", " ")}`,
       col: 1,
       file: f,
-      warnings: f.status === "low_quality" ? ["The engine reported this file as low quality."] : f.status === "unreadable" ? ["The engine could not read this file."] : [],
+      warnings: [
+        ...(f.status === "low_quality" ? ["The engine reported this file as low quality."] : f.status === "unreadable" ? ["The engine could not read this file."] : []),
+        ...r.errors.filter((e) => e.file_id === f.file_id).map((e) => "Engine: " + e.message),
+      ],
     });
     edge("claim", id, "submitted as " + f.file_id, "inputs[]");
   }
@@ -118,8 +122,12 @@ export function buildGraph(claim: ClaimInput, r: ClaimResult) {
   });
 
   const ids = [...evidenceNode.keys()];
-  const attach = (prefix: string, kind: "contradiction" | "signal", text: string, i: number, basis: string) => {
-    const refs = mentionedEvidence(text, ids);
+  // The engine's structured details list the evidence each signal or issue compares. Its kit-format
+  // text starts with the same code ("amount_mismatch (+0.30): …" / "amount_mismatch: …").
+  const detailFor = (list: EvidenceDetail[] | undefined, text: string) => list?.find((d) => text === d.code || text.startsWith(d.code + " ") || text.startsWith(d.code + ":"));
+  const attach = (prefix: string, kind: "contradiction" | "signal", text: string, i: number, basis: string, details?: EvidenceDetail[], detailBasis = "") => {
+    const detail = detailFor(details, text);
+    const refs = detail ? detail.evidence_ids : mentionedEvidence(text, ids);
     const id = prefix + i;
     nodes.push({
       id,
@@ -130,10 +138,14 @@ export function buildGraph(claim: ClaimInput, r: ClaimResult) {
       warnings: [],
       unlinked: !refs.length,
     });
-    for (const ref of refs) edge(evidenceNode.get(ref)!, id, "named in", basis);
+    for (const ref of refs) {
+      const target = evidenceNode.get(ref);
+      if (target) edge(target, id, detail ? "compared in" : "named in", detail ? detailBasis : basis);
+      else edge(missing(ref, "Evidence"), id, "compared (missing)", detailBasis, true);
+    }
   };
-  r.evidence_store.consistency.issues.forEach((s, i) => attach("issue:", "contradiction", s, i, "evidence_store.consistency.issues"));
-  r.fraud_signals.forEach((s, i) => attach("signal:", "signal", s, i, "fraud_signals"));
+  r.evidence_store.consistency.issues.forEach((s, i) => attach("issue:", "contradiction", s, i, "evidence_store.consistency.issues", r.evidence_store.consistency.details, "evidence_store.consistency.details[].evidence_ids"));
+  r.fraud_signals.forEach((s, i) => attach("signal:", "signal", s, i, "fraud_signals", r.evidence_store.fraud.details, "evidence_store.fraud.details[].evidence_ids"));
 
   nodes.push({ id: "decision", kind: "decision", title: r.decision.replace("_", " "), subtitle: r.route.replace("_", " "), col: 4, warnings: [] });
   return { nodes, edges };

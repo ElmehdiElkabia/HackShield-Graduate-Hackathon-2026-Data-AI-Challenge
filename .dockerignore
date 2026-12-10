@@ -15,6 +15,11 @@ apps/web/**
 !apps/web/public/**
 !apps/web/src/
 !apps/web/src/**
+!apps/agents/
+apps/agents/**
+!apps/agents/requirements.txt
+!apps/agents/app/
+!apps/agents/app/**
 apps/web/src/generated/
 apps/web/src/generated/**
 **/*.test.ts
@@ -54,6 +59,14 @@ scripts/**
 **/uploads/**
 **/backups
 **/backups/**
+**/__pycache__
+**/__pycache__/**
+**/.venv
+**/.venv/**
+**/.cache
+**/.cache/**
+**/.pytest_cache
+**/.pytest_cache/**
 **/*.gguf
 **/*.safetensors
 **/*.pt

@@ -44,14 +44,24 @@ export interface Evidence {
   attributes?: Record<string, unknown>;
 }
 
+/** A fraud signal or consistency issue with the evidence it is based on (agents extension). */
+export interface EvidenceDetail {
+  code: string;
+  message: string;
+  evidence_ids: string[];
+  weight?: number;
+  contradiction?: boolean;
+}
+
 export interface EvidenceStore {
   claim_id: string;
   domain: "auto";
   evidences: Evidence[];
-  fraud: { score: number; signals: string[] };
+  fraud: { score: number; signals: string[]; risk?: FraudRisk; details?: EvidenceDetail[] };
   consistency: {
     status: "consistent" | "ambiguous" | "inconsistent";
     issues: string[];
+    details?: EvidenceDetail[];
   };
 }
 
@@ -90,6 +100,8 @@ export interface ClaimResult {
   timings_ms: { total: number } & Partial<Record<StepName, number>>;
   errors: ApiError[];
   produced_by: string;
+  /** Clauses the assertions rely on, in order (agents extension; absent from mock output). */
+  cited_clauses?: string[];
 }
 
 export interface Job {

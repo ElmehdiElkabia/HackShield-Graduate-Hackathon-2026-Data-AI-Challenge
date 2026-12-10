@@ -20,7 +20,8 @@ export type Comparison = {
 export type PolicyPeriod = { policy_id: string; effective_from: string | null; effective_to: string | null };
 
 const AMOUNT_KEYS = ["amount_eur", "total_eur", "total_amount_eur", "estimate_eur", "estimated_amount_eur"];
-const COMPONENT_KEYS = ["component", "damaged_component", "damaged_part", "damage_zone", "damage_location"];
+// "zone" is what the agents service extracts from the repair estimate and from photos or drawings.
+const COMPONENT_KEYS = ["component", "damaged_component", "damaged_part", "damage_zone", "damage_location", "zone"];
 const DAY = 86_400_000;
 const isDate = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v.slice(0, 10)));
 const days = (a: string, b: string) => Math.round((Date.parse(b.slice(0, 10)) - Date.parse(a.slice(0, 10))) / DAY);
@@ -76,26 +77,29 @@ export function compareClaim(input: ClaimInput, r: ClaimResult, policy?: PolicyP
   const pick = (list: Evidence[]) => list.flatMap((e) => COMPONENT_KEYS.filter((k) => typeof e.attributes![k] === "string").map((k) => ({ e, v: String(e.attributes![k]) })));
   const said = pick(declaredForm),
     seen = pick(extracted);
-  if (!said.length || !seen.length)
-    out.push({
-      topic: "component",
-      label: "Declared damaged component vs observed damage",
-      declared: said[0]?.v ?? null,
-      observed: seen[0]?.v ?? null,
-      difference: null,
-      status: !seen.length ? "not_extracted" : "not_comparable",
-      sources: [...said, ...seen].map((x) => ref(x.e)),
-      note: !seen.length ? "No extracted evidence names a damaged component." : "The declaration has no structured damaged component to compare with.",
-    });
+  if (!seen.length)
+    out.push({ topic: "component", label: "Declared damaged component vs observed damage", declared: said[0]?.v ?? null, observed: null, difference: null, status: "not_extracted", sources: said.map((x) => ref(x.e)), note: "No extracted evidence names a damaged component." });
+  else if (!said.length)
+    // Nothing structured to compare with: list every extracted value with its own source.
+    for (const x of seen)
+      out.push({ topic: "component", label: "Declared damaged component vs observed damage", declared: null, observed: x.v, difference: null, status: "not_comparable", sources: [ref(x.e)], note: "The declaration has no structured damaged component to compare with." });
   else
     for (const s of seen) {
       const same = said.some((x) => x.v.trim().toLowerCase() === s.v.trim().toLowerCase());
       out.push({ topic: "component", label: "Declared damaged component vs observed damage", declared: said.map((x) => x.v).join(", "), observed: s.v, difference: null, status: same ? "match" : "differs", sources: [...said.map((x) => ref(x.e)), ref(s.e)], note: "" });
     }
 
-  // Policy period: incident date versus the policy's effective dates (from the policy catalog).
+  // Policy period: incident date versus the policy's effective dates (from the policy catalog). The
+  // engine's own period evidence, when present, is cited as a source; its verdict is shown unchanged.
+  const period = r.evidence_store.evidences.find((e) => e.source_type === "contract" && isDate(e.attributes?.effective_from) && isDate(e.attributes?.effective_to));
+  const periodSources = period ? [ref(period)] : [];
+  const engineSays = typeof period?.attributes?.incident_in_period === "boolean" ? ` The engine found the incident ${period.attributes.incident_in_period ? "inside" : "outside"} the period.` : "";
   if (!policy || !policy.effective_from || !policy.effective_to)
-    out.push({ topic: "policy_period", label: "Incident date vs policy effective period", declared: input.incident.date, observed: null, difference: null, status: "not_comparable", sources: [], note: "The policy's effective dates are not recorded." });
+    out.push(
+      period
+        ? { topic: "policy_period", label: "Incident date vs policy effective period", declared: input.incident.date, observed: `${String(period.attributes!.effective_from).slice(0, 10)} – ${String(period.attributes!.effective_to).slice(0, 10)}`, difference: null, status: period.attributes!.incident_in_period === false ? "outside" : period.attributes!.incident_in_period === true ? "within" : "not_comparable", sources: periodSources, note: "From the engine's policy evidence; the policy catalog has no dates." + engineSays }
+        : { topic: "policy_period", label: "Incident date vs policy effective period", declared: input.incident.date, observed: null, difference: null, status: "not_comparable", sources: [], note: "The policy's effective dates are not recorded." },
+    );
   else {
     const before = days(policy.effective_from, input.incident.date),
       after = days(policy.effective_to, input.incident.date);
@@ -106,8 +110,8 @@ export function compareClaim(input: ClaimInput, r: ClaimResult, policy?: PolicyP
       observed: `${policy.effective_from} – ${policy.effective_to}`,
       difference: before < 0 ? `${plural(before, "day")} before cover starts` : after > 0 ? `${plural(after, "day")} after cover ends` : null,
       status: before < 0 || after > 0 ? "outside" : "within",
-      sources: [],
-      note: `From policy ${policy.policy_id} in the policy catalog.`,
+      sources: periodSources,
+      note: `From policy ${policy.policy_id} in the policy catalog.` + engineSays,
     });
   }
   return out;

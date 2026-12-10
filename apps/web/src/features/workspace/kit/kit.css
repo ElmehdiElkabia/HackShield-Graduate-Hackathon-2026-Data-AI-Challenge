@@ -1067,6 +1067,25 @@ a.vc-iconbtn:hover {
   margin-top: 1px;
   flex-shrink: 0;
 }
+/* Live-result provenance: one line per source, the badge then its explanation. */
+.vc-notice.vc-inference {
+  display: grid;
+  gap: 6px;
+}
+.vc-inference ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.vc-inference li {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.vc-inference .vc-badge {
+  margin-right: 6px;
+}
 .vc-notice b {
   font-weight: 600;
 }

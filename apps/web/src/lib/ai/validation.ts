@@ -90,16 +90,23 @@ export const resultSchema = obj({
     .and(obj({ total: z.number().nonnegative() })),
   errors: z.array(apiError),
   produced_by: text,
+  // Optional fields the agents service adds (apps/agents/app/models.py). Kept and checked when present.
+  cited_clauses: strings.optional(),
 }).refine((r) => {
   const store = r.evidence_store;
   const evidence = new Map(store.evidences.map((e) => [e.evidence_id, e]));
   const cited = new Set(r.assertions.flatMap((a) => a.evidence_ids));
+  const clauses = [...new Set(r.assertions.flatMap((a) => a.clause_ids))];
   return (
     store.claim_id === r.claim_id &&
     store.fraud.score === r.fraud_score &&
     JSON.stringify(store.fraud.signals) === JSON.stringify(r.fraud_signals) &&
     (r.route !== "automatic") === r.needs_human_review &&
-    (r.decision === "undetermined") === r.needs_human_review &&
+    // An undetermined decision always goes to a person. A covered or refused one may too: the
+    // engine routes a covered claim above its payout limit to human review.
+    (r.decision !== "undetermined" || r.needs_human_review) &&
+    (r.cited_clauses === undefined || JSON.stringify(r.cited_clauses) === JSON.stringify(clauses)) &&
+    detailsValid(store, evidence) &&
     (r.eligible_amount_eur === null || r.decision === "covered") &&
     evidence.size === store.evidences.length &&
     r.citations.every((id) => cited.has(id)) &&
@@ -136,6 +143,17 @@ export const resultSchema = obj({
     )
   );
 });
+/** `fraud.details` and `consistency.details` (agents extension): each names existing evidence. */
+const detail = obj({ code: text, message: z.string(), evidence_ids: strings.min(1), weight: score.optional(), contradiction: z.boolean().optional() });
+function detailsValid(store: EvidenceStore, evidence: Map<string, unknown>) {
+  const extra = store as EvidenceStore & { fraud: { details?: unknown }; consistency: { details?: unknown } };
+  return [extra.fraud.details, extra.consistency.details].every((list) => {
+    if (list === undefined) return true;
+    const parsed = z.array(detail).safeParse(list);
+    return parsed.success && parsed.data.every((d) => d.evidence_ids.every((id) => evidence.has(id)));
+  });
+}
+
 export const jobSchema = obj({
   job_id: jobId,
   claim_id: text,

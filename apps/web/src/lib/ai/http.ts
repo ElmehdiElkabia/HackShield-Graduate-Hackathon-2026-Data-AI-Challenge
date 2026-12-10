@@ -88,7 +88,12 @@ export function routeError(error: unknown, claim_id?: string) {
   const status = known.status ?? 502;
   return Response.json(
     status === 503
-      ? { status: "unavailable" }
+      ? // A full engine queue is worth telling apart from an outage; other details stay hidden.
+        known.code === "engine_busy"
+        ? { status: "unavailable", error: { code: known.code, message: "The AI engine is busy with other claims. Try again in a few minutes." } }
+        : known.code === "engine_unreachable"
+          ? { status: "unavailable", error: { code: known.code, message: "The AI engine is not running. Nothing was sent; try again once it is started." } }
+          : { status: "unavailable" }
       : {
           status: "error",
           claim_id,

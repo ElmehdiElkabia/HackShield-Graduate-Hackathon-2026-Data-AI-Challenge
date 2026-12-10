@@ -1,0 +1,392 @@
+{
+ "job_id": "job-bcfde37a9f33b644",
+ "claim_id": "CLM-2026-8000012",
+ "status": "done",
+ "progress": {
+  "steps": [
+   {
+    "name": "validation",
+    "status": "done",
+    "ms": 0.43
+   },
+   {
+    "name": "form_agent",
+    "status": "done",
+    "ms": 0.28
+   },
+   {
+    "name": "document_agent",
+    "status": "done",
+    "ms": 0.25
+   },
+   {
+    "name": "image_agent",
+    "status": "done",
+    "ms": 23.93
+   },
+   {
+    "name": "contract",
+    "status": "done",
+    "ms": 0.07
+   },
+   {
+    "name": "consistency",
+    "status": "done",
+    "ms": 0.22
+   },
+   {
+    "name": "fraud",
+    "status": "done",
+    "ms": 0.01
+   },
+   {
+    "name": "arbiter",
+    "status": "done",
+    "ms": 0.58
+   },
+   {
+    "name": "citation_check",
+    "status": "done",
+    "ms": 0.01
+   },
+   {
+    "name": "letter",
+    "status": "done",
+    "ms": 0.02
+   }
+  ],
+  "percent": 100,
+  "current_step": null
+ },
+ "created_at": "2026-12-10T18:01:17.750016Z",
+ "started_at": "2026-12-10T18:01:17.750177Z",
+ "finished_at": "2026-12-10T18:01:17.776363Z",
+ "result": {
+  "claim_id": "CLM-2026-8000012",
+  "decision": "undetermined",
+  "route": "human_review",
+  "confidence": 1,
+  "eligible_amount_eur": null,
+  "fraud_score": 0.05,
+  "fraud_risk": "unknown",
+  "fraud_signals": [],
+  "explanation": "A collision is declared, but there is no usable photo of the damage. Some files could not be used: photo.png: the vision model is not available.",
+  "assertions": [
+   {
+    "statement": "A collision is declared, but there is no usable photo of the damage.",
+    "evidence_ids": [
+     "ev-form-incident-type",
+     "ev-contract-c-03"
+    ],
+    "clause_ids": [
+     "C-03"
+    ]
+   },
+   {
+    "statement": "Some files could not be used: photo.png: the vision model is not available.",
+    "evidence_ids": [
+     "ev-contract-c-03"
+    ],
+    "clause_ids": [
+     "C-03"
+    ]
+   }
+  ],
+  "errors": [
+   {
+    "code": "internal_error",
+    "message": "photo.png: the vision model is not available",
+    "file_id": "f1"
+   }
+  ],
+  "produced_by": "rule-arbiter",
+  "inputs": [
+   {
+    "file_id": "f1",
+    "filename": "photo.png",
+    "kind": "image",
+    "content_type": "image/png",
+    "size_bytes": 10754,
+    "status": "unreadable",
+    "evidence_ids": []
+   },
+   {
+    "file_id": "f2",
+    "filename": "repair-estimate.txt",
+    "kind": "document",
+    "content_type": "text/plain",
+    "size_bytes": 194,
+    "status": "used",
+    "evidence_ids": [
+     "ev-pdf-estimate-amount",
+     "ev-pdf-estimate-date",
+     "ev-pdf-estimate-zone",
+     "ev-pdf-estimate-reference"
+    ]
+   }
+  ],
+  "evidence_store": {
+   "claim_id": "CLM-2026-8000012",
+   "domain": "auto",
+   "evidences": [
+    {
+     "evidence_id": "ev-form-incident-date",
+     "source_type": "form",
+     "source_ref": "claim#/incident/date",
+     "claim": "The declared incident date is 2026-11-17.",
+     "confidence": 1,
+     "attributes": {
+      "incident_date": "2026-11-17",
+      "in_future": false,
+      "confidence_reason": "Fixed at 1.00: copied from the form."
+     }
+    },
+    {
+     "evidence_id": "ev-form-incident-type",
+     "source_type": "form",
+     "source_ref": "claim#/incident/type",
+     "claim": "The declared incident type is collision.",
+     "confidence": 1,
+     "attributes": {
+      "incident_type": "collision",
+      "description": "Lateral impact while parking.",
+      "confidence_reason": "Fixed at 1.00: copied from the form."
+     }
+    },
+    {
+     "evidence_id": "ev-form-estimated-amount",
+     "source_type": "form",
+     "source_ref": "claim#/estimated_amount_eur",
+     "claim": "The policyholder asks for 1850 EUR.",
+     "confidence": 1,
+     "attributes": {
+      "amount_eur": 1850,
+      "confidence_reason": "Fixed at 1.00: copied from the form."
+     }
+    },
+    {
+     "evidence_id": "ev-policy-period",
+     "source_type": "contract",
+     "source_ref": "POL-SYN-AUTO-001#period",
+     "claim": "The policy runs from 2026-01-01 to 2026-12-31; the incident date is inside this period.",
+     "confidence": 1,
+     "attributes": {
+      "effective_from": "2026-01-01",
+      "effective_to": "2026-12-31",
+      "incident_in_period": true,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-policy-coverage",
+     "source_type": "contract",
+     "source_ref": "POL-SYN-AUTO-001#coverage",
+     "claim": "The policy (auto-premium) covers: collision_damage, theft, glass.",
+     "confidence": 1,
+     "attributes": {
+      "product": "auto-premium",
+      "coverage": [
+       "collision_damage",
+       "theft",
+       "glass"
+      ],
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-policy-deductible",
+     "source_type": "contract",
+     "source_ref": "POL-SYN-AUTO-001#deductible",
+     "claim": "The deductible is 300 EUR.",
+     "confidence": 1,
+     "attributes": {
+      "deductible_eur": 300,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-pdf-estimate-amount",
+     "source_type": "pdf",
+     "source_ref": "f2#Montant total TTC",
+     "claim": "The repair quote total is 1850 EUR.",
+     "confidence": 0.99,
+     "attributes": {
+      "amount_eur": 1850,
+      "confidence_reason": "Fixed at 0.99: read in a text file."
+     }
+    },
+    {
+     "evidence_id": "ev-pdf-estimate-date",
+     "source_type": "pdf",
+     "source_ref": "f2#Date du devis",
+     "claim": "The repair quote is dated 2026-11-18.",
+     "confidence": 0.99,
+     "attributes": {
+      "estimate_date": "2026-11-18",
+      "confidence_reason": "Fixed at 0.99: read in a text file."
+     }
+    },
+    {
+     "evidence_id": "ev-pdf-estimate-zone",
+     "source_type": "pdf",
+     "source_ref": "f2#Zone",
+     "claim": "The repair quote lists the damaged zone: aile avant gauche et portiere avant gauche.",
+     "confidence": 0.99,
+     "attributes": {
+      "zone": "aile avant gauche et portiere avant gauche",
+      "zone_parts": [
+       "aile avant gauche",
+       "portiere avant gauche"
+      ],
+      "confidence_reason": "Fixed at 0.99: read in a text file."
+     }
+    },
+    {
+     "evidence_id": "ev-pdf-estimate-reference",
+     "source_type": "pdf",
+     "source_ref": "f2#Reference",
+     "claim": "The repair quote reference is DEV-001.",
+     "confidence": 0.99,
+     "attributes": {
+      "reference": "DEV-001",
+      "confidence_reason": "Fixed at 0.99: read in a text file."
+     }
+    },
+    {
+     "evidence_id": "ev-contract-coverage",
+     "source_type": "contract",
+     "source_ref": "auto-policy-synthetic.md#C-01",
+     "claim": "A collision falls under collision_damage (clause C-01), which this policy includes.",
+     "confidence": 1,
+     "attributes": {
+      "incident_type": "collision",
+      "guarantee": "collision_damage",
+      "in_policy": true,
+      "excluded_by": null,
+      "clause_id": "C-01",
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-contract-c-01",
+     "source_type": "contract",
+     "source_ref": "auto-policy-synthetic.md#C-01",
+     "claim": "Clause C-01 (Collision damage): Collision damage is covered when the incident occurs between the policy effective dates and the reported damage is consistent with the declared event.",
+     "confidence": 1,
+     "attributes": {
+      "clause_id": "C-01",
+      "title": "Collision damage",
+      "rank": 1,
+      "score": 1.224,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-contract-c-02",
+     "source_type": "contract",
+     "source_ref": "auto-policy-synthetic.md#C-02",
+     "claim": "Clause C-02 (Mechanical failure): Mechanical failure without an insured collision is excluded from collision_damage coverage.",
+     "confidence": 1,
+     "attributes": {
+      "clause_id": "C-02",
+      "title": "Mechanical failure",
+      "rank": 2,
+      "score": 1.03,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-contract-c-03",
+     "source_type": "contract",
+     "source_ref": "auto-policy-synthetic.md#C-03",
+     "claim": "Clause C-03 (Evidence requirement): The claimant must provide a description of the incident and reasonable evidence of the damage. Missing evidence does not prove fraud; it requires human review.",
+     "confidence": 1,
+     "attributes": {
+      "clause_id": "C-03",
+      "title": "Evidence requirement",
+      "rank": null,
+      "score": 0,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-contract-c-04",
+     "source_type": "contract",
+     "source_ref": "auto-policy-synthetic.md#C-04",
+     "claim": "Clause C-04 (Fraud review): Material contradictions between the declared date, the damage description, the repair estimate and available history require a fraud review. A fraud signal is not, by itself, proof of fraud.",
+     "confidence": 1,
+     "attributes": {
+      "clause_id": "C-04",
+      "title": "Fraud review",
+      "rank": null,
+      "score": 0,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-contract-c-05",
+     "source_type": "contract",
+     "source_ref": "auto-policy-synthetic.md#C-05",
+     "claim": "Clause C-05 (Deductible): When a covered claim is accepted, the deductible stated in the policy is subtracted from the eligible repair amount.",
+     "confidence": 1,
+     "attributes": {
+      "clause_id": "C-05",
+      "title": "Deductible",
+      "rank": null,
+      "score": 0,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    }
+   ],
+   "fraud": {
+    "score": 0.05,
+    "signals": [],
+    "risk": "unknown",
+    "details": []
+   },
+   "consistency": {
+    "status": "ambiguous",
+    "issues": [
+     "missing_evidence: A collision is declared, but there is no usable photo of the damage."
+    ],
+    "details": [
+     {
+      "code": "missing_evidence",
+      "message": "A collision is declared, but there is no usable photo of the damage.",
+      "evidence_ids": [
+       "ev-form-incident-type"
+      ],
+      "contradiction": false
+     }
+    ]
+   }
+  },
+  "letter": {
+   "language": "en",
+   "text": "Claim CLM-2026-8000012\n\nDear customer,\n\nWe need a little more information before we can decide on your claim for the incident of 2026-11-17.\n\nA person will look at your file and contact you.\n\nThe claims team\n",
+   "needs_human_check": true
+  },
+  "timings_ms": {
+   "total": 26.01,
+   "validation": 0.43,
+   "form_agent": 0.28,
+   "document_agent": 0.25,
+   "image_agent": 23.93,
+   "contract": 0.07,
+   "consistency": 0.22,
+   "fraud": 0.01,
+   "arbiter": 0.58,
+   "citation_check": 0.01,
+   "letter": 0.02
+  },
+  "needs_human_review": true,
+  "citations": [
+   "ev-form-incident-type",
+   "ev-contract-c-03"
+  ],
+  "cited_clauses": [
+   "C-03"
+  ]
+ },
+ "error": null
+}

@@ -1,0 +1,482 @@
+{
+ "job_id": "job-f05c33d3ea5c1121",
+ "claim_id": "CLM-SYN-003",
+ "status": "done",
+ "progress": {
+  "steps": [
+   {
+    "name": "validation",
+    "status": "done",
+    "ms": 0.09
+   },
+   {
+    "name": "form_agent",
+    "status": "done",
+    "ms": 0.45
+   },
+   {
+    "name": "document_agent",
+    "status": "done",
+    "ms": 1.03
+   },
+   {
+    "name": "image_agent",
+    "status": "done",
+    "ms": 1.56
+   },
+   {
+    "name": "contract",
+    "status": "done",
+    "ms": 0.1
+   },
+   {
+    "name": "consistency",
+    "status": "done",
+    "ms": 0.45
+   },
+   {
+    "name": "fraud",
+    "status": "done",
+    "ms": 0.03
+   },
+   {
+    "name": "arbiter",
+    "status": "done",
+    "ms": 0.88
+   },
+   {
+    "name": "citation_check",
+    "status": "done",
+    "ms": 0.01
+   },
+   {
+    "name": "letter",
+    "status": "done",
+    "ms": 0.01
+   }
+  ],
+  "percent": 100,
+  "current_step": null
+ },
+ "created_at": "2026-12-10T18:01:18.277669Z",
+ "started_at": "2026-12-10T18:01:18.277824Z",
+ "finished_at": "2026-12-10T18:01:18.284414Z",
+ "result": {
+  "claim_id": "CLM-SYN-003",
+  "decision": "undetermined",
+  "route": "fraud_review",
+  "confidence": 0.99,
+  "eligible_amount_eur": null,
+  "fraud_score": 0.661,
+  "fraud_risk": "high",
+  "fraud_signals": [
+   "quote_before_incident (+0.40): The repair quote is dated 2026-11-18, before the incident on 2026-11-25. This is a signal, not proof of fraud.",
+   "amount_mismatch (+0.30): The amount asked (9800 EUR) differs from the repair quote (1850 EUR) by 430%. This is a signal, not proof of fraud.",
+   "severity_mismatch (+0.15): The description speaks of major damage, but the worst damage on the photos is moderate. This is a signal, not proof of fraud."
+  ],
+  "explanation": "The damage is not consistent with the declared event, so the coverage cannot be confirmed. The repair quote is dated 2026-11-18, before the incident on 2026-11-25. The amount asked (9800 EUR) differs from the repair quote (1850 EUR) by 430%.",
+  "assertions": [
+   {
+    "statement": "The damage is not consistent with the declared event, so the coverage cannot be confirmed.",
+    "evidence_ids": [
+     "ev-form-incident-type",
+     "ev-contract-coverage",
+     "ev-contract-c-01"
+    ],
+    "clause_ids": [
+     "C-01"
+    ]
+   },
+   {
+    "statement": "The repair quote is dated 2026-11-18, before the incident on 2026-11-25.",
+    "evidence_ids": [
+     "ev-pdf-estimate-date",
+     "ev-form-incident-date",
+     "ev-contract-c-04"
+    ],
+    "clause_ids": [
+     "C-04"
+    ]
+   },
+   {
+    "statement": "The amount asked (9800 EUR) differs from the repair quote (1850 EUR) by 430%.",
+    "evidence_ids": [
+     "ev-form-estimated-amount",
+     "ev-pdf-estimate-amount",
+     "ev-contract-c-04"
+    ],
+    "clause_ids": [
+     "C-04"
+    ]
+   }
+  ],
+  "errors": [],
+  "produced_by": "rule-arbiter",
+  "inputs": [
+   {
+    "file_id": "f1",
+    "filename": "damage-left-side.svg",
+    "kind": "image",
+    "content_type": "image/svg+xml",
+    "size_bytes": 1596,
+    "status": "used",
+    "evidence_ids": [
+     "ev-image-left-side-damage"
+    ]
+   },
+   {
+    "file_id": "f2",
+    "filename": "repair-estimate.txt",
+    "kind": "document",
+    "content_type": "text/plain",
+    "size_bytes": 194,
+    "status": "used",
+    "evidence_ids": [
+     "ev-pdf-estimate-amount",
+     "ev-pdf-estimate-date",
+     "ev-pdf-estimate-zone",
+     "ev-pdf-estimate-reference"
+    ]
+   }
+  ],
+  "evidence_store": {
+   "claim_id": "CLM-SYN-003",
+   "domain": "auto",
+   "evidences": [
+    {
+     "evidence_id": "ev-form-incident-date",
+     "source_type": "form",
+     "source_ref": "claim#/incident/date",
+     "claim": "The declared incident date is 2026-11-25.",
+     "confidence": 1,
+     "attributes": {
+      "incident_date": "2026-11-25",
+      "in_future": false,
+      "confidence_reason": "Fixed at 1.00: copied from the form."
+     }
+    },
+    {
+     "evidence_id": "ev-form-incident-type",
+     "source_type": "form",
+     "source_ref": "claim#/incident/type",
+     "claim": "The declared incident type is collision.",
+     "confidence": 1,
+     "attributes": {
+      "incident_type": "collision",
+      "description": "Major damage reported after an alleged overnight incident.",
+      "confidence_reason": "Fixed at 1.00: copied from the form."
+     }
+    },
+    {
+     "evidence_id": "ev-form-estimated-amount",
+     "source_type": "form",
+     "source_ref": "claim#/estimated_amount_eur",
+     "claim": "The policyholder asks for 9800 EUR.",
+     "confidence": 1,
+     "attributes": {
+      "amount_eur": 9800,
+      "confidence_reason": "Fixed at 1.00: copied from the form."
+     }
+    },
+    {
+     "evidence_id": "ev-policy-period",
+     "source_type": "contract",
+     "source_ref": "POL-SYN-AUTO-003#period",
+     "claim": "The policy runs from 2026-06-01 to 2026-12-31; the incident date is inside this period.",
+     "confidence": 1,
+     "attributes": {
+      "effective_from": "2026-06-01",
+      "effective_to": "2026-12-31",
+      "incident_in_period": true,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-policy-coverage",
+     "source_type": "contract",
+     "source_ref": "POL-SYN-AUTO-003#coverage",
+     "claim": "The policy (auto-standard) covers: collision_damage.",
+     "confidence": 1,
+     "attributes": {
+      "product": "auto-standard",
+      "coverage": [
+       "collision_damage"
+      ],
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-policy-deductible",
+     "source_type": "contract",
+     "source_ref": "POL-SYN-AUTO-003#deductible",
+     "claim": "The deductible is 750 EUR.",
+     "confidence": 1,
+     "attributes": {
+      "deductible_eur": 750,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-pdf-estimate-amount",
+     "source_type": "pdf",
+     "source_ref": "f2#Montant total TTC",
+     "claim": "The repair quote total is 1850 EUR.",
+     "confidence": 0.99,
+     "attributes": {
+      "amount_eur": 1850,
+      "confidence_reason": "Fixed at 0.99: read in a text file."
+     }
+    },
+    {
+     "evidence_id": "ev-pdf-estimate-date",
+     "source_type": "pdf",
+     "source_ref": "f2#Date du devis",
+     "claim": "The repair quote is dated 2026-11-18.",
+     "confidence": 0.99,
+     "attributes": {
+      "estimate_date": "2026-11-18",
+      "confidence_reason": "Fixed at 0.99: read in a text file."
+     }
+    },
+    {
+     "evidence_id": "ev-pdf-estimate-zone",
+     "source_type": "pdf",
+     "source_ref": "f2#Zone",
+     "claim": "The repair quote lists the damaged zone: aile avant gauche et portiere avant gauche.",
+     "confidence": 0.99,
+     "attributes": {
+      "zone": "aile avant gauche et portiere avant gauche",
+      "zone_parts": [
+       "aile avant gauche",
+       "portiere avant gauche"
+      ],
+      "confidence_reason": "Fixed at 0.99: read in a text file."
+     }
+    },
+    {
+     "evidence_id": "ev-pdf-estimate-reference",
+     "source_type": "pdf",
+     "source_ref": "f2#Reference",
+     "claim": "The repair quote reference is DEV-001.",
+     "confidence": 0.99,
+     "attributes": {
+      "reference": "DEV-001",
+      "confidence_reason": "Fixed at 0.99: read in a text file."
+     }
+    },
+    {
+     "evidence_id": "ev-image-left-side-damage",
+     "source_type": "image",
+     "source_ref": "f1#portiere-avant-gauche",
+     "claim": "The photo shows moderate damage on the portiere avant gauche.",
+     "confidence": 0.9,
+     "attributes": {
+      "zone": "portiere avant gauche",
+      "damage": true,
+      "severity": "moderate",
+      "sides": [
+       "front",
+       "left"
+      ],
+      "method": "svg-labels",
+      "confidence_reason": "Fixed at 0.90: a drawing of the kit, read with rules."
+     }
+    },
+    {
+     "evidence_id": "ev-contract-coverage",
+     "source_type": "contract",
+     "source_ref": "auto-policy-synthetic.md#C-01",
+     "claim": "A collision falls under collision_damage (clause C-01), which this policy includes.",
+     "confidence": 1,
+     "attributes": {
+      "incident_type": "collision",
+      "guarantee": "collision_damage",
+      "in_policy": true,
+      "excluded_by": null,
+      "clause_id": "C-01",
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-contract-c-01",
+     "source_type": "contract",
+     "source_ref": "auto-policy-synthetic.md#C-01",
+     "claim": "Clause C-01 (Collision damage): Collision damage is covered when the incident occurs between the policy effective dates and the reported damage is consistent with the declared event.",
+     "confidence": 1,
+     "attributes": {
+      "clause_id": "C-01",
+      "title": "Collision damage",
+      "rank": 1,
+      "score": 4.304,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-contract-c-02",
+     "source_type": "contract",
+     "source_ref": "auto-policy-synthetic.md#C-02",
+     "claim": "Clause C-02 (Mechanical failure): Mechanical failure without an insured collision is excluded from collision_damage coverage.",
+     "confidence": 1,
+     "attributes": {
+      "clause_id": "C-02",
+      "title": "Mechanical failure",
+      "rank": 3,
+      "score": 1.03,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-contract-c-03",
+     "source_type": "contract",
+     "source_ref": "auto-policy-synthetic.md#C-03",
+     "claim": "Clause C-03 (Evidence requirement): The claimant must provide a description of the incident and reasonable evidence of the damage. Missing evidence does not prove fraud; it requires human review.",
+     "confidence": 1,
+     "attributes": {
+      "clause_id": "C-03",
+      "title": "Evidence requirement",
+      "rank": 2,
+      "score": 1.334,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-contract-c-04",
+     "source_type": "contract",
+     "source_ref": "auto-policy-synthetic.md#C-04",
+     "claim": "Clause C-04 (Fraud review): Material contradictions between the declared date, the damage description, the repair estimate and available history require a fraud review. A fraud signal is not, by itself, proof of fraud.",
+     "confidence": 1,
+     "attributes": {
+      "clause_id": "C-04",
+      "title": "Fraud review",
+      "rank": 4,
+      "score": 0.457,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    },
+    {
+     "evidence_id": "ev-contract-c-05",
+     "source_type": "contract",
+     "source_ref": "auto-policy-synthetic.md#C-05",
+     "claim": "Clause C-05 (Deductible): When a covered claim is accepted, the deductible stated in the policy is subtracted from the eligible repair amount.",
+     "confidence": 1,
+     "attributes": {
+      "clause_id": "C-05",
+      "title": "Deductible",
+      "rank": null,
+      "score": 0,
+      "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
+     }
+    }
+   ],
+   "fraud": {
+    "score": 0.661,
+    "signals": [
+     "quote_before_incident (+0.40): The repair quote is dated 2026-11-18, before the incident on 2026-11-25. This is a signal, not proof of fraud.",
+     "amount_mismatch (+0.30): The amount asked (9800 EUR) differs from the repair quote (1850 EUR) by 430%. This is a signal, not proof of fraud.",
+     "severity_mismatch (+0.15): The description speaks of major damage, but the worst damage on the photos is moderate. This is a signal, not proof of fraud."
+    ],
+    "risk": "high",
+    "details": [
+     {
+      "code": "quote_before_incident",
+      "weight": 0.4,
+      "message": "The repair quote is dated 2026-11-18, before the incident on 2026-11-25.",
+      "evidence_ids": [
+       "ev-pdf-estimate-date",
+       "ev-form-incident-date"
+      ]
+     },
+     {
+      "code": "amount_mismatch",
+      "weight": 0.3,
+      "message": "The amount asked (9800 EUR) differs from the repair quote (1850 EUR) by 430%.",
+      "evidence_ids": [
+       "ev-form-estimated-amount",
+       "ev-pdf-estimate-amount"
+      ]
+     },
+     {
+      "code": "severity_mismatch",
+      "weight": 0.15,
+      "message": "The description speaks of major damage, but the worst damage on the photos is moderate.",
+      "evidence_ids": [
+       "ev-form-incident-type",
+       "ev-image-left-side-damage"
+      ]
+     }
+    ]
+   },
+   "consistency": {
+    "status": "inconsistent",
+    "issues": [
+     "quote_before_incident: The repair quote is dated 2026-11-18, before the incident on 2026-11-25.",
+     "amount_mismatch: The amount asked (9800 EUR) differs from the repair quote (1850 EUR) by 430%.",
+     "severity_mismatch: The description speaks of major damage, but the worst damage on the photos is moderate."
+    ],
+    "details": [
+     {
+      "code": "quote_before_incident",
+      "message": "The repair quote is dated 2026-11-18, before the incident on 2026-11-25.",
+      "evidence_ids": [
+       "ev-pdf-estimate-date",
+       "ev-form-incident-date"
+      ],
+      "contradiction": true
+     },
+     {
+      "code": "amount_mismatch",
+      "message": "The amount asked (9800 EUR) differs from the repair quote (1850 EUR) by 430%.",
+      "evidence_ids": [
+       "ev-form-estimated-amount",
+       "ev-pdf-estimate-amount"
+      ],
+      "contradiction": true
+     },
+     {
+      "code": "severity_mismatch",
+      "message": "The description speaks of major damage, but the worst damage on the photos is moderate.",
+      "evidence_ids": [
+       "ev-form-incident-type",
+       "ev-image-left-side-damage"
+      ],
+      "contradiction": false
+     }
+    ]
+   }
+  },
+  "letter": {
+   "language": "en",
+   "text": "Claim CLM-SYN-003\n\nDear customer,\n\nWe need to check a few points before we can decide on your claim for the incident of 2026-11-25.\nA specialist will look at your file and contact you.\nIt would help if you could tell us more about:\n- the date on the repair quote\n- the amount requested, compared with the repair quote\n\nThis check is part of your contract (clause C-04). Nothing has been decided against you.\n\nThe claims team\n",
+   "needs_human_check": true
+  },
+  "timings_ms": {
+   "total": 4.9,
+   "validation": 0.09,
+   "form_agent": 0.45,
+   "document_agent": 1.03,
+   "image_agent": 1.56,
+   "contract": 0.1,
+   "consistency": 0.45,
+   "fraud": 0.03,
+   "arbiter": 0.88,
+   "citation_check": 0.01,
+   "letter": 0.01
+  },
+  "needs_human_review": true,
+  "citations": [
+   "ev-form-incident-type",
+   "ev-contract-coverage",
+   "ev-contract-c-01",
+   "ev-pdf-estimate-date",
+   "ev-form-incident-date",
+   "ev-contract-c-04",
+   "ev-form-estimated-amount",
+   "ev-pdf-estimate-amount"
+  ],
+  "cited_clauses": [
+   "C-01",
+   "C-04"
+  ]
+ },
+ "error": null
+}

@@ -6,8 +6,9 @@ export function configuredMode(env: Env) {
     ? env.AI_ENGINE_MODE
     : "unconfigured";
 }
+// An empty value means unset: Docker Compose passes `VAR: ${VAR:-}` through as "".
 const duration = (fallback: number) =>
-  z.coerce.number().int().positive().max(300000).default(fallback);
+  z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().positive().max(300000).default(fallback));
 export function pollingConfig(env: Env = process.env) {
   return {
     interval: duration(500).parse(env.AI_ENGINE_POLL_INTERVAL_MS),

@@ -48,6 +48,26 @@ python -m app.cli 1
 
 Le modèle de vision n'est pas nécessaire pour ces commandes. Pour lire de vraies photos ou lancer l'API, voir [le guide du service](apps/agents/README.md).
 
+### L'application web
+
+L'application web (`apps/web`, Next.js et PostgreSQL) est l'espace de travail du gestionnaire : saisie et import des dossiers, stockage privé des pièces, graphe des preuves, explorateur de contradictions, revue humaine et revue fraude, et laboratoire d'évaluation. Il faut Docker.
+
+```bash
+cp .env.example .env            # puis remplir les valeurs, voir docs/DEPLOYMENT.md
+docker compose build web migrations
+docker compose up -d --wait
+```
+
+Ouvrir `http://localhost:3000` et se connecter avec le compte administrateur. Les quatre cas du kit sont chargés au démarrage. Par défaut, l'application utilise un moteur fictif : ses résultats vérifient le parcours, pas la qualité de l'IA, et sont marqués « Mock ».
+
+Pour utiliser le vrai moteur (`apps/agents`) et le modèle de vision (llama.cpp sur le processeur), télécharger le modèle avec `apps/agents/scripts/get_model.sh`, mettre `AI_ENGINE_MODE=live` et `AI_ENGINE_URL=http://agents:8000` dans `.env`, puis :
+
+```bash
+docker compose --profile live up -d --build --wait
+```
+
+Les deux services restent privés : seul le conteneur web peut les joindre. Détails : [le déploiement](docs/DEPLOYMENT.md) et [l'intégration de l'IA](docs/AI_INTEGRATION.md).
+
 ## Comment ça marche
 
 1. **Lire.** Des agents lisent la déclaration, le devis et les photos.
@@ -74,7 +94,7 @@ La liste complète est dans [l'architecture](apps/agents/ARCHITECTURE.md#limits)
 | Dossier | Contenu |
 |---|---|
 | [`apps/agents/`](apps/agents) | Le service d'IA : agents, règles, API, tests |
-| [`apps/web/`](apps/web) | L'application web |
+| [`apps/web/`](apps/web) | L'application web : dossiers, pièces, preuves, revue humaine et fraude, évaluation |
 | [`results/`](results) | Nos mesures et un exemple de décision |
 | [`contracts/`](contracts) | Le schéma de l'EvidenceStore |
 | [`data/`](data) | Les données du kit |

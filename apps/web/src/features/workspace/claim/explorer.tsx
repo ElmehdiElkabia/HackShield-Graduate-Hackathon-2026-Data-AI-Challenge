@@ -46,6 +46,7 @@ import type { ClaimResult } from "@/lib/ai/types";
 import { State } from "../shared";
 import { label, link, money, type Row } from "../model";
 import { useSelectedRun } from "./use-run";
+import { fileWarning } from "@/lib/analysis/inference";
 import { ProvenanceBadge, ProvenanceNotice, RunSelector } from "./provenance";
 import { PageHeader, KeyValues } from "../kit/page";
 import { StatusBadge, Confidence } from "../kit/status";
@@ -723,7 +724,7 @@ export function Explorer() {
           {!r.evidence_store.evidences.length && <Notice tone="warning">The EvidenceStore of this run is empty. Nothing was extracted; the graph shows only the declaration, inputs and decision.</Notice>}
           {!!r.errors.length && (
             <Notice tone="warning">
-              Partial extraction: {r.errors.map((e) => `${e.code.replace("_", " ")}${e.file_id ? " (" + e.file_id + ")" : ""}: ${e.message}`).join(" · ")}
+              <b>Partial extraction.</b> {r.errors.map((e) => fileWarning(e, r)).join(" ")}
             </Notice>
           )}
           <ReactFlowProvider key={selected ?? "none"}>

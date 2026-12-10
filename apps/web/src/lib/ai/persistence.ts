@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { getPrisma } from "../prisma";
 import { AiError } from "./errors.ts";
 import { getAiClient } from "./index.ts";
-import { ackSchema, parseJob } from "./validation.ts";
+import { ackSchema, names, parseJob } from "./validation.ts";
 import type { AiClient, ClaimInput, Job } from "./types.ts";
 import type { Prisma } from "../../generated/prisma/client";
 import { z } from "zod";
@@ -141,21 +141,27 @@ export async function submit(reference: string, attempt: string, actor: Actor, o
     });
     return ack;
   } catch (error) {
+    // Definite answers end the run: a rejected claim (422), a full engine queue (engine_busy) or an
+    // engine that could not be reached at all (engine_unreachable). In the last two no job exists,
+    // so the claim returns to its previous status and can be sent again. Anything else leaves the
+    // outcome unknown, and the run is never resubmitted automatically.
     const rejected = error instanceof AiError && error.status === 422;
+    const notSent = error instanceof AiError && (error.code === "engine_busy" || error.code === "engine_unreachable") ? error.code : null;
+    const busy = notSent !== null;
     await db.$transaction([
-      ...(rejected
+      ...(rejected || busy
         ? [
             db.claim.update({
               where: { id: run.claimId },
-              data: { status: "FAILED" as const },
+              data: { status: rejected ? ("FAILED" as const) : record.status },
             }),
           ]
         : []),
       db.analysisRun.update({
         where: { id: runId },
         data: {
-          errorCode: rejected ? "invalid_input" : "submission_unknown",
-          ...(rejected
+          errorCode: rejected ? "invalid_input" : notSent ?? "submission_unknown",
+          ...(rejected || busy
             ? { submissionKey: null, status: "FAILED", finishedAt: new Date() }
             : {}),
         },
@@ -166,13 +172,43 @@ export async function submit(reference: string, attempt: string, actor: Actor, o
           actorId: actor.id,
           action: rejected
             ? "analysis.rejected"
-            : "analysis.submission_unknown",
+            : notSent
+              ? "analysis." + notSent
+              : "analysis.submission_unknown",
           metadata: { run_id: runId },
         },
       }),
     ]);
     throw error;
   }
+}
+
+/** Records the engine's "job not found" for an open run as a failed job; earlier runs are untouched. */
+async function lostJob(run: { id: string; claimId: string; createdAt: Date; jobSnapshot: unknown; acknowledgement: unknown; claim: { reference: string } }, id: string): Promise<Job> {
+  const db = getPrisma();
+  return db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "AnalysisRun" WHERE id=${run.id}::uuid FOR UPDATE`;
+    const current = await tx.analysisRun.findUniqueOrThrow({ where: { id: run.id } });
+    if (current.jobSnapshot && (current.status === "SUCCEEDED" || current.status === "FAILED")) return parseJob(current.jobSnapshot, id);
+    const prior = current.jobSnapshot ? parseJob(current.jobSnapshot, id) : null;
+    const ack = current.acknowledgement as { created_at?: string } | null;
+    const job: Job = {
+      job_id: id,
+      claim_id: run.claim.reference,
+      status: "failed",
+      progress: { percent: prior?.progress.percent ?? 0, current_step: null, steps: (prior?.progress.steps ?? names.map((name) => ({ name, status: "pending" as const }))).map((s) => (s.status === "running" ? { ...s, status: "failed" as const } : s)) },
+      created_at: prior?.created_at ?? ack?.created_at ?? run.createdAt.toISOString(),
+      started_at: prior?.started_at ?? null,
+      finished_at: new Date().toISOString(),
+      result: null,
+      error: { code: "job_not_found", message: "The engine no longer knows this job: it expired or the engine restarted. Start a new analysis." },
+    };
+    await tx.analysisRun.update({ where: { id: run.id }, data: { jobSnapshot: json(job), status: "FAILED", finishedAt: new Date(), errorCode: "job_lost" } });
+    const latest = await tx.analysisRun.findFirst({ where: { claimId: run.claimId }, orderBy: { createdAt: "desc" }, select: { id: true } });
+    if (latest?.id === run.id) await tx.claim.update({ where: { id: run.claimId }, data: { status: statusAfterRun("failed") } });
+    await tx.auditLog.create({ data: { claimId: run.claimId, action: "analysis.job_lost", metadata: { run_id: run.id, job_id: id } } });
+    return job;
+  });
 }
 
 export async function retrieve(id: string): Promise<Job> {
@@ -189,7 +225,15 @@ export async function retrieve(id: string): Promise<Job> {
     return parseJob(run.jobSnapshot, id);
   if (run.engineMode !== process.env.AI_ENGINE_MODE)
     throw new AiError("unavailable", "Job engine mode differs.", false, 503);
-  const job = await getAiClient().getJob(id);
+  let job: Job;
+  try {
+    job = await getAiClient().getJob(id);
+  } catch (e) {
+    // The engine keeps jobs in memory for one hour after they finish and forgets them on restart.
+    // Its explicit "unknown job" answer closes the open run; other errors are retried by polling.
+    if (e instanceof AiError && e.code === "job_not_found" && e.status === 404) return lostJob(run, id);
+    throw e;
+  }
   if (job.claim_id !== run.claim.reference)
     throw new AiError("invalid_response", "Claim mismatch.", false, 502);
   if (job.result) {

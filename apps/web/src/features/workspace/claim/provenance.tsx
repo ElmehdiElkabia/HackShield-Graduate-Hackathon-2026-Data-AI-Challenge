@@ -1,6 +1,7 @@
 "use client";
 import { History } from "lucide-react";
 import type { AnalysisRunSummary, Provenance, RunView } from "@/lib/claims/types";
+import { inferenceSources } from "@/lib/analysis/inference";
 
 const text: Record<Provenance, { label: string; tone: string; note: string }> = {
   live: { label: "Live engine", tone: "is-success", note: "Returned by the configured AI service." },
@@ -23,12 +24,28 @@ export function ProvenanceBadge({ view }: { view: RunView }) {
 
 export function ProvenanceNotice({ view }: { view: RunView }) {
   const p = view.run.provenance;
-  if (p === "live")
-    return view.run.producedBy && /mock/i.test(view.run.producedBy) ? (
-      <div className="vc-notice is-warning" role="note">
-        The live service labels this result <code>{view.run.producedBy}</code>: it may come from the AI team&apos;s mock, not inference.
+  if (p === "live") {
+    if (view.run.producedBy && /mock/i.test(view.run.producedBy))
+      return (
+        <div className="vc-notice is-warning" role="note">
+          The live service labels this result <code>{view.run.producedBy}</code>: it may come from the AI team&apos;s mock, not inference.
+        </div>
+      );
+    const r = view.job?.result;
+    if (!r) return null;
+    return (
+      <div className="vc-notice vc-inference" role="note">
+        <b>How this live result was produced.</b>
+        <ul>
+          {inferenceSources(r).map((s) => (
+            <li key={s.key}>
+              <span className={"vc-badge " + s.tone}>{s.label}</span> {s.detail}
+            </li>
+          ))}
+        </ul>
       </div>
-    ) : null;
+    );
+  }
   return (
     <div className="vc-notice is-warning" role="note">
       <b>{text[p].label}.</b> {text[p].note} Expected labels from the dataset are never shown as measured performance.

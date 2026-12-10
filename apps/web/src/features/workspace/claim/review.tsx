@@ -1,4 +1,5 @@
 "use client";
+import { fileWarning } from "@/lib/analysis/inference";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -196,7 +197,7 @@ function Case({ mode, row, r, onReopen }: { mode: Mode; row: Row; r: ClaimResult
                 {r.errors.map((e, i) => (
                   <li key={"e" + i} className="is-neutral">
                     <b>{label(e.code)}</b>
-                    {e.message}
+                    {fileWarning(e, r)}
                   </li>
                 ))}
                 {problems.map((f) => (

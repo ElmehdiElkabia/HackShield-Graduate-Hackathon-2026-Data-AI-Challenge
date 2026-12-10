@@ -78,6 +78,7 @@ services:
       AI_ENGINE_MODE: ${AI_ENGINE_MODE:-mock}
       AI_ENGINE_URL: ${AI_ENGINE_URL:-}
       AI_ENGINE_TOKEN: ${AI_ENGINE_TOKEN:-}
+      AI_ENGINE_POLL_TIMEOUT_MS: ${AI_ENGINE_POLL_TIMEOUT_MS:-}
       VERICLAIM_RECOVER_ON_START: "true"
       VERICLAIM_APP_VERSION: ${VERICLAIM_APP_VERSION:-}
     init: true
@@ -91,6 +92,9 @@ services:
       - "${WEB_BIND_HOST:-127.0.0.1}:${WEB_PORT:-3000}:3000"
     volumes:
       - vericlaim_files:/var/lib/vericlaim/files
+    networks:
+      - default
+      - ai
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,6 +107,86 @@ services:
       start_period: 15s
       retries: 6
 
+  # Live AI, optional. Start it with `docker compose --profile live up -d` and set
+  # AI_ENGINE_MODE=live, AI_ENGINE_URL=http://agents:8000 in .env. Without the profile the app
+  # runs in mock mode and neither service exists. Neither publishes a port: only the web container
+  # reaches them, over the internal "ai" network, which has no route to the internet.
+  agents:
+    profiles: ["live"]
+    image: ${VERICLAIM_AGENTS_IMAGE:-vericlaim-agents:local}
+    build:
+      context: .
+      dockerfile: apps/agents/Dockerfile
+    environment:
+      LLM_BASE_URL: http://vision:8080/v1
+      LLM_MODEL: qwen3-vl-2b-instruct-q4_k_m
+      # Seconds the vision model may use per claim. 14 fits the 15 s budget on a GPU; a CPU-only
+      # host may need more (then raise AI_ENGINE_POLL_TIMEOUT_MS for the web app as well).
+      LLM_TIMEOUT_S: ${VISION_TIMEOUT_S:-14}
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    volumes:
+      - agents_photo_cache:/srv/apps/agents/.cache
+    networks:
+      - ai
+
+  # llama.cpp serving the Qwen3-VL 2B vision model on the CPU. The weights are not in any image:
+  # they are mounted read-only from VISION_MODEL_DIR (download them with
+  # apps/agents/scripts/get_model.sh).
+  vision:
+    profiles: ["live"]
+    # Official llama.cpp CPU server image, pinned (build 13151); override to use a GPU build.
+    image: ${VERICLAIM_VISION_IMAGE:-ghcr.io/ggml-org/llama.cpp:server@sha256:a43fd2e2f8bb0caf7cf5ba80cbd017e4ba350ee72cfa91dcde8777b6950b444b}
+    command:
+      - --model
+      - /models/Qwen3VL-2B-Instruct-Q4_K_M.gguf
+      - --mmproj
+      - /models/mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --ctx-size
+      - "2048"
+      - --parallel
+      - "1"
+      - --cache-ram
+      - "0"
+      - --no-webui
+    user: "10002:10002"
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    volumes:
+      - ${VISION_MODEL_DIR:-./apps/agents/models}:/models:ro
+    networks:
+      - ai
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "3", "http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+
+networks:
+  default:
+  ai:
+    internal: true
+
 volumes:
   postgres_data:
   vericlaim_files:
+  agents_photo_cache:

@@ -49,6 +49,18 @@ keep(await fetch(origin + "/api/auth/callback/credentials", { method: "POST", re
 if (![...jar.keys()].some((k) => k.includes("session-token"))) throw new Error(`Sign-in failed for ${email}. Check the password (and ADMIN_EMAIL).`);
 console.log(`Signed in as ${email} on ${origin}\n`);
 
+// Without a reachable engine every analysis would fail, so check first and say how to fix it.
+const ai = await json(await call("/api/ai/health"), "Checking the AI engine");
+if (!ai.available) {
+  console.log(
+    ai.mode === "live"
+      ? "The AI engine is not running (AI_ENGINE_MODE=live). Start it with:\n  docker compose --profile live up -d\nthen load the samples again:\n  docker compose up samples"
+      : `The AI engine is ${ai.status} (mode ${ai.mode}). Sample dossiers skipped.`,
+  );
+  process.exit(0);
+}
+console.log(`AI engine: ${ai.mode}, ${ai.status}\n`);
+
 const rows = [];
 for (const s of samples) {
   const created = await json(
@@ -69,14 +81,24 @@ for (const s of samples) {
   const id = created.claim.id;
   const files = created.replayed ? "existing" : created.sampleFiles?.error ? "ERROR: " + created.sampleFiles.error : `${created.sampleFiles?.attached ?? 0} stored`;
   let detail = await json(await call("/api/claims/" + encodeURIComponent(id)), `Reading ${id}`);
-  if (!detail.runs?.length) {
-    const ack = await json(await call(`/api/claims/${encodeURIComponent(id)}/analyses`, { method: "POST", headers: { "Idempotency-Key": "load-samples-run-" + s.claim_id } }), `Analysing ${id}`);
+  const poll = async (statusUrl) => {
     for (let i = 0; i < 240; i++) {
-      const job = await json(await call(ack.status_url), `Polling ${id}`);
+      const job = await json(await call(statusUrl), `Polling ${id}`);
       if (job.status === "done" || job.status === "failed") break;
       await new Promise((r) => setTimeout(r, 500));
     }
     detail = await json(await call("/api/claims/" + encodeURIComponent(id)), `Reading ${id}`);
+  };
+  const active = detail.runs?.find((r) => (r.status === "queued" || r.status === "running") && r.jobId);
+  // Attempts that ended before reaching the engine (not running, or queue full) created no job.
+  const neverSent = (r) => r.status === "failed" && !r.jobId && (r.errorCode === "engine_unreachable" || r.errorCode === "engine_busy");
+  if (!detail.runs?.length || detail.runs.every(neverSent)) {
+    const ack = await json(await call(`/api/claims/${encodeURIComponent(id)}/analyses`, { method: "POST", headers: { "Idempotency-Key": "load-samples-run-" + s.claim_id } }), `Analysing ${id}`);
+    await poll(ack.status_url);
+  } else if (active) {
+    // An earlier start was interrupted while its job was still running: follow that job to the
+    // end. Nothing is submitted again.
+    await poll("/api/claims/jobs/" + encodeURIComponent(active.jobId));
   }
   const run = detail.runs?.[0];
   const view = run ? await json(await call(`/api/claims/${encodeURIComponent(id)}/analyses/${run.id}`), `Reading run of ${id}`).catch(() => null) : null;
