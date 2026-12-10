@@ -3,11 +3,13 @@
 Task T09. It reads only the structured facts in the store, never the raw files or the free
 text, so a hidden instruction cannot reach it. The rules run in order and the first that
 matches wins. Rules 1 to 3 mean "nothing to pay", so they come before any fraud question.
+A breakdown after an impact is not refused by rule 1: the contract may cover it.
 """
 
 from app.agents.form import eur
-from app.consistency import MIN_CONFIDENCE, attribute, damaged_photos, names, outside_policy, sides_of
+from app.consistency import MIN_CONFIDENCE, attribute, damaged_photos, exclusion_in_doubt, outside_policy, sides_of
 from app.models import Assertion, Decision, DecisionValue, ErrorInfo, EvidenceStore, Route
+from app.places import names
 
 PAYOUT_LIMIT_EUR = 5000  # a covered claim above this amount still goes to a person
 
@@ -23,7 +25,7 @@ def decide(store: EvidenceStore, errors: list[ErrorInfo] | None = None) -> Decis
     clauses = [coverage.attributes["clause_id"]] if coverage.attributes["clause_id"] else []
 
     # 1. The contract excludes this type of incident.
-    if excluded_by:
+    if excluded_by and not exclusion_in_doubt(store):
         reason = f"{coverage.claim} The claim is not covered."
         return build(store, "not_covered", "automatic", errors, [
             assertion(reason, ["ev-form-incident-type", "ev-contract-coverage"], clauses),
@@ -44,7 +46,7 @@ def decide(store: EvidenceStore, errors: list[ErrorInfo] | None = None) -> Decis
         ])
 
     # 4. The contract says nothing about this type of incident.
-    if guarantee is None:
+    if guarantee is None and not excluded_by:
         reason = f"{coverage.claim} A person must decide."
         return build(store, "undetermined", "human_review", errors, [
             assertion(reason, ["ev-form-incident-type", "ev-contract-coverage"], clauses),
@@ -65,6 +67,13 @@ def decide(store: EvidenceStore, errors: list[ErrorInfo] | None = None) -> Decis
     quote = attribute(store, "ev-pdf-estimate-amount", "amount_eur")
     doubts = [issue for issue in store.consistency.details if not issue.contradiction]
     reasons = [assertion(issue.message, issue.evidence_ids, ["C-03"]) for issue in doubts]
+    if excluded_by:
+        reasons.append(assertion(
+            f"Clause {excluded_by} excludes it only if no insured collision caused it, "
+            "so a person must check what happened first: the impact or the breakdown.",
+            ["ev-contract-coverage", "ev-form-described-impact"],
+            [excluded_by, "C-03"],
+        ))
     if not clauses:  # theft and glass: in the policy, but no clause to check the claim against
         reasons.append(assertion(
             f"The policy includes {guarantee}, but no clause of the contract describes it, so a person must decide.",
@@ -76,6 +85,9 @@ def decide(store: EvidenceStore, errors: list[ErrorInfo] | None = None) -> Decis
         reasons.append(assertion(f"Some files could not be used: {unread}.", [], ["C-03"]))
     if quote is None and not reasons:
         reasons.append(assertion("There is no repair quote, so no amount can be paid.", [], ["C-03"]))
+    # A payment can't rest on a fact we are not sure about, so a person checks it.
+    if weak := weak_facts(store):
+        reasons.append(weak)
     if reasons:
         return build(store, "undetermined", "human_review", errors, reasons)
 
@@ -103,11 +115,6 @@ def decide(store: EvidenceStore, errors: list[ErrorInfo] | None = None) -> Decis
         ))
     reasons.append(amount_reason)
 
-    # A payment can't rest on a fact we are not sure about, so a person checks it (clause C-03).
-    doubt = weak_facts(store)
-    if doubt:
-        return build(store, "undetermined", "human_review", errors, [doubt])
-
     route = "human_review" if amount > PAYOUT_LIMIT_EUR else "automatic"
     return build(store, "covered", route, errors, reasons, amount)
 
@@ -122,7 +129,9 @@ def weak_facts(store: EvidenceStore) -> Assertion | None:
     statements = " ".join(dict.fromkeys(e.claim for e in weak))  # two photos often say the same
     lowest = min(e.confidence for e in weak)
     return assertion(
-        f"{statements} The confidence is only {lowest:.0%}, so a person must check.",
+        f"{statements} The confidence is only {lowest:.0%}, so a person must check. "
+        f"This is our fixed rule for this kind of proof, under the {MIN_CONFIDENCE:.0%} we need to pay. "
+        "It is not a chance of being right.",
         [e.evidence_id for e in weak],
         ["C-03"],
     )

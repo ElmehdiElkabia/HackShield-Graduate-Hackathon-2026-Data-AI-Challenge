@@ -16,6 +16,7 @@ from app.agents.image_svg import read_images
 from app.agents.image_vlm import read_photos
 from app.arbiter import decide
 from app.citations import apply_citation_check, check_store
+from app.confidence import explain_confidence
 from app.consistency import check_consistency
 from app.contract import read_contract
 from app.fraud import nothing_to_pay, score_fraud
@@ -113,6 +114,7 @@ def collect(
 
     with steps.run("contract"):
         facts += read_contract(checked)
+    explain_confidence(facts)
     return EvidenceStore(claim_id=checked.claim.claim_id, evidences=facts), errors
 
 def judge(store: EvidenceStore, errors: list[ErrorInfo], steps: Steps) -> tuple[Decision, str]:

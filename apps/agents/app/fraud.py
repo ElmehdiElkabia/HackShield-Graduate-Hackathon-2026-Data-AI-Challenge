@@ -10,7 +10,7 @@ A fact we are not sure about, like what the model saw on a photo, never raises t
 
 from datetime import date
 
-from app.consistency import attribute, is_sure, outside_policy
+from app.consistency import exclusion_in_doubt, is_sure, outside_policy
 from app.models import EvidenceStore, Fraud, FraudRisk, Signal
 
 BASE_RISK = 0.05
@@ -20,6 +20,7 @@ WEIGHTS = {
     "quote_not_for_incident": 0.25,
     "photo_quote_zone_mismatch": 0.25,
     "declared_side_mismatch": 0.25,
+    "impact_denied": 0.25,
     "different_dates": 0.25,
     "severity_mismatch": 0.15,
     "no_visible_damage": 0.15,
@@ -64,7 +65,7 @@ def score_fraud(store: EvidenceStore) -> Fraud:
 def nothing_to_pay(store: EvidenceStore) -> str | None:
     """Why the arbiter refuses this claim whatever the fraud score. None when it could be paid."""
     coverage = store.get("ev-contract-coverage")
-    if coverage and coverage.attributes["excluded_by"]:
+    if coverage and coverage.attributes["excluded_by"] and not exclusion_in_doubt(store):
         return f"the contract excludes this claim ({coverage.attributes['excluded_by']})"
     if coverage and coverage.attributes["guarantee"] and not coverage.attributes["in_policy"]:
         return f"the policy does not include {coverage.attributes['guarantee']}"

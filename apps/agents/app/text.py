@@ -25,7 +25,7 @@ SPOKEN_MONTH_FIRST = re.compile(
 
 def plain(text: str) -> str:
     """Lowercase, without accents: "Portière" becomes "portiere"."""
-    text = unicodedata.normalize("NFKD", text)
+    text = unicodedata.normalize("NFKD", text).replace("\u2019", "'")  # the apostrophe of a phone
     return "".join(c for c in text if not unicodedata.combining(c)).lower().strip()
 
 def parse_date(value: str) -> date | None:

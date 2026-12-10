@@ -17,7 +17,7 @@ from app.validation import CheckedClaim
 
 LABEL_TAGS = {"title", "desc", "text"}
 MAX_SVG_BYTES = 50_000  # the kit drawings are under 2 KB; a huge one could keep us busy for minutes
-UNKNOWN_CONFIDENCE = 0.6  # below the arbiter's limit of 0.7, so a person checks it
+UNKNOWN_CONFIDENCE = 0.6  # a fixed rule: below the arbiter's limit of 0.7, so a person checks it
 
 # Read on lowercase text without accents. The no-damage phrases are removed before looking
 # for damage words, because "sans dommage" also contains "dommage".

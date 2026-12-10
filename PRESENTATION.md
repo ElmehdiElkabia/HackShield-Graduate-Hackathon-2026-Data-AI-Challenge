@@ -81,7 +81,9 @@ Pour mesurer, nous avons écrit 40 nouveaux dossiers, avec les bonnes réponses,
 
 Au premier essai : 36 bonnes réponses sur 40. Ensuite, nous avons corrigé nos erreurs, et nous avons 40 sur 40. Mais après, on connaît déjà les dossiers. Donc pour nous, le vrai score, c'est 36.
 
-Sur 353 preuves citées, aucune n'est inventée. Aucun client honnête n'est parti en revue fraude.
+Dans ce test, nous faisons confiance à nos propres dessins. Envoyés comme un vrai client, 24 dossiers sur 40 ont la bonne réponse. Les 16 autres vont à une personne, et aucun n'est payé ou refusé par erreur.
+
+Sur 357 preuves citées, aucune n'est inventée. Aucun client honnête n'est parti en revue fraude.
 
 Avec de vraies photos, le dossier le plus lent a pris 13 secondes. Et cela coûte zéro euro d'API, parce que tout tourne sur notre ordinateur.
 
@@ -89,7 +91,7 @@ Avec de vraies photos, le dossier le plus lent a pris 13 secondes. Et cela coût
 
 VeriClaim ne remplace pas les gens.
 
-Sur nos 40 dossiers, il en décide 18 tout seul : ceux où tout est clair. Pour 12 dossiers, une personne regarde, parce qu'il manque une pièce, qu'il y a un doute, ou que le montant est élevé. Et pour 10 dossiers, les faits se contredisent : c'est la revue fraude.
+Sur nos 40 dossiers, avec des dessins sûrs, il en décide 18 tout seul : ceux où tout est clair. Pour 12 dossiers, une personne regarde, parce qu'il manque une pièce, qu'il y a un doute, ou que le montant est élevé. Et pour 10 dossiers, les faits se contredisent : c'est la revue fraude.
 
 Un score de fraude n'est pas une preuve. Donc VeriClaim n'accuse jamais le client. Il montre les signaux, et une personne décide.
 
@@ -119,7 +121,7 @@ Il tourne sur un ordinateur avec 8 Go de mémoire. Les photos ne sortent pas, et
 
 ### Et si le modèle se trompe ?
 
-Il ne peut pas faire payer un dossier. Ses réponses comptent pour 60 % de confiance, et il en faut 70 % pour payer sans personne.
+Il ne peut pas faire payer un dossier. Ses réponses ont toujours une confiance de 0,60, et il faut 0,70 pour payer sans personne. C'est une règle que nous avons fixée, pas une probabilité.
 
 ### Peut-on tromper VeriClaim avec un texte caché ?
 

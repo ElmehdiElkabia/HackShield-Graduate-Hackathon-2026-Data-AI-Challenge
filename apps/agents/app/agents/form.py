@@ -6,7 +6,9 @@ Task T03. It only writes facts. Whether the claim is covered is decided later, b
 import re
 from datetime import date
 
-from app.models import Evidence
+from app.impact import MECHANICAL_TYPES, impact_in
+from app.models import Evidence, Incident
+from app.places import names, places_in
 from app.text import dates_in, plain
 from app.validation import CheckedClaim
 
@@ -66,6 +68,7 @@ def read_form(checked: CheckedClaim) -> list[Evidence]:
             confidence=0.9,
             attributes={"described_date": described.isoformat()},
         ))
+    evidence += described_facts(incident)
 
     where = "inside" if in_period else "outside"
     evidence += [
@@ -102,6 +105,37 @@ def read_form(checked: CheckedClaim) -> list[Evidence]:
         ),
     ]
     return evidence
+
+def described_facts(incident: Incident) -> list[Evidence]:
+    """What the description says about the impact and the damaged place."""
+    found = []
+    mechanical = incident.type in MECHANICAL_TYPES
+    impact = impact_in(incident.description, mechanical)
+    # An impact in a collision is normal, so it doesn't need a fact.
+    if impact in ("denied", "unclear") or (impact == "reported" and mechanical):
+        statement = {
+            "reported": "The description speaks of an impact.",
+            "denied": "The description says there was no collision.",
+            "unclear": "The description is not clear about whether there was a collision.",
+        }[impact]
+        found.append(("ev-form-described-impact", statement, {"impact": impact}))
+
+    places = [place for place in places_in(incident.description) if place != {"left", "right"}]
+    if places:
+        statement = f"The description points to the {names(set().union(*places))} of the car."
+        found.append(("ev-form-described-place", statement, {"places": [sorted(place) for place in places]}))
+
+    return [
+        Evidence(
+            evidence_id=evidence_id,
+            source_type="form",
+            source_ref="claim#/incident/description",
+            claim=statement,
+            confidence=0.9,
+            attributes=attributes,
+        )
+        for evidence_id, statement, attributes in found
+    ]
 
 def described_date(description: str, declared: date) -> date | None:
     """The date of the accident in the customer's own words, or None when it isn't clear."""

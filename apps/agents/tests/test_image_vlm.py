@@ -201,7 +201,8 @@ def test_several_photos_give_one_short_explanation(model, tmp_path):
 
     assert result.explanation == (
         "The photo shows moderate damage on the door. The photo shows moderate damage on the hood. "
-        "The confidence is only 60%, so a person must check."
+        "The confidence is only 60%, so a person must check. This is our fixed rule for this kind of proof, "
+        "under the 70% we need to pay. It is not a chance of being right."
     )
     assert result.citations == ["ev-photo-f1", "ev-photo-f2", "ev-photo-f3", "ev-contract-c-03"]
 

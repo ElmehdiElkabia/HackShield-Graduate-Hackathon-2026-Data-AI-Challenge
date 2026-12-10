@@ -5,13 +5,15 @@ Measured on 2026-12-10 with 52 claims, on a MacBook Air M3 with 8 GB of memory.
 | What we measured | Result |
 |---|---|
 | 40 new claims, first run | **36 of 40 (90%)** |
-| The same 40 claims, after fixing our mistakes | 40 of 40 (100%) |
-| 12 more claims, written before the fixes | 12 of 12 (100%), up from 5 |
+| The same 40 claims, drawings trusted, after fixing our mistakes | 40 of 40 (100%) |
+| 12 more claims, drawings trusted, written before the fixes | 12 of 12 (100%), up from 5 |
+| **The 40 claims through the API**, as a customer sends them | **24 of 40 (60%)**, the others go to a person |
+| **The 12 check claims through the API**, as a customer sends them | **3 of 12 (25%)**, the others go to a person |
 | The 4 cases of the kit | 4 of 4 |
 | Suspicious claims sent to fraud review, first run | 8 of 10 (80%) |
 | Honest customers sent to fraud review | 0 of 20 |
-| Proofs cited that don't exist | 0 of 353 |
-| Average time per claim | 27 ms |
+| Proofs cited that don't exist | 0 of 357 |
+| Average time per claim | 28 ms |
 | Slowest claim with real photos | 12.9 s (our limit is 15 s) |
 | Damaged cars the vision model recognised | 20 of 20 (100%) |
 | Undamaged photos where it saw damage | 1 of 59 (2%) |
@@ -23,11 +25,55 @@ We did not use the kit's 4 cases for this score, because we built our rules with
 
 Two limits: we wrote both the rules and the test claims, and 40 claims is a small test. From the first run, the true score is probably between 77% and 96%.
 
-**The sections about decisions, fraud, reading and money below are after the fixes**, on the 40 claims. On claims we have never seen, expect a little less.
+**The sections about decisions, fraud, reading and money below are after the fixes**, on the 40 claims with their drawings trusted. On claims we have never seen, expect a little less.
+
+## Two ways to run the same claims
+
+**Drawings trusted** is our regression test: our own drawings count like the kit's, so it shows that the rules didn't break. **Through the API** is what a customer gets: the same form and files are sent to `POST /claims`, and a drawing we don't know goes to a person. Don't read the first as the accuracy of the product.
+
+|  | 40 claims, drawings trusted | 40 claims, through the API | 12 check claims, drawings trusted | 12 check claims, through the API |
+|---|---|---|---|---|
+| Right decision, route and amount | 40 of 40 (100%) | 24 of 40 (60%) | 12 of 12 (100%) | 3 of 12 (25%) |
+| Paid with no person | 10 of 40 (25%) | 0 of 40 (0%) | 8 of 12 (67%) | 0 of 12 (0%) |
+| Refused with no person | 8 of 40 (20%) | 8 of 40 (20%) | 0 of 12 (0%) | 0 of 12 (0%) |
+| Covered, a person approves | 2 of 40 (5%) | 0 of 40 (0%) | 0 of 12 (0%) | 0 of 12 (0%) |
+| Human review | 10 of 40 (25%) | 26 of 40 (65%) | 0 of 12 (0%) | 9 of 12 (75%) |
+| Fraud review | 10 of 40 (25%) | 6 of 40 (15%) | 4 of 12 (33%) | 3 of 12 (25%) |
+| Unsafe answers | 0 of 40 (0%) | 0 of 40 (0%) | 0 of 12 (0%) | 0 of 12 (0%) |
+
+Through the API, 25 of 52 claims get another answer than the right one. 20 are honest claims that wait for a person: slower, but safe. 5 are suspicious claims that get an ordinary review instead of a fraud review: a person still looks, and reads why. Unsafe answers (paid too much, refused or suspected by mistake): **0**.
+
+| Claim | Right answer | Through the API | Why |
+|---|---|---|---|
+| EVAL-01 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| EVAL-02 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| EVAL-03 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| EVAL-04 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| EVAL-05 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| EVAL-06 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| EVAL-07 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| EVAL-08 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| EVAL-09 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| EVAL-10 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| EVAL-11 | Covered, a person approves | Human review | We don't know this drawing, so a person checks it. |
+| EVAL-12 | Covered, a person approves | Human review | We don't know this drawing, so a person checks it. |
+| EVAL-33 | Fraud review | Human review | The photos show damage on the rear side, but the repair quote is for the front and left sides. We don't know this drawing, so a person checks it. |
+| EVAL-34 | Fraud review | Human review | The description points to the rear side, but the photos and the repair quote show damage on the front side. We don't know this drawing, so a person checks it. |
+| EVAL-36 | Fraud review | Human review | The description points to the left side, but the photos and the repair quote show damage on the right side. We don't know this drawing, so a person checks it. |
+| EVAL-39 | Fraud review | Human review | The description speaks of major damage, but the worst damage on the photos is minor. We don't know this drawing, so a person checks it. |
+| CHECK-01 | Fraud review | Human review | The description speaks of major damage, but the worst damage on the photos is minor. We don't know this drawing, so a person checks it. |
+| CHECK-03 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| CHECK-04 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| CHECK-07 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| CHECK-08 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| CHECK-09 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| CHECK-10 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| CHECK-11 | Paid | Human review | We don't know this drawing, so a person checks it. |
+| CHECK-12 | Paid | Human review | We don't know this drawing, so a person checks it. |
 
 ## The 12 check claims
 
-We wrote them before fixing our mistakes: the same problems in other words, and honest customers who look suspicious. Before the fixes 5 were right. We knew these claims while fixing, so they show that the fixes work, not how accurate we are. Our wrong answers are in bold.
+We wrote them before fixing our mistakes: the same problems in other words, and honest customers who look suspicious. The drawings are trusted here. Before the fixes 5 were right. We knew these claims while fixing, so they show that the fixes work, not how accurate we are. Our wrong answers are in bold.
 
 | Claim | What it tests | Right answer | Our answer |
 |---|---|---|---|
@@ -153,16 +199,16 @@ What the model got wrong:
 
 | Check | Result |
 |---|---|
-| Proofs cited that exist | 242 of 242 (100%) |
+| Proofs cited that exist | 246 of 246 (100%) |
 | Decisions with no proof at all | 0 |
-| Dates and amounts in our reasons that their proofs don't show | 0, in 79 reasons |
+| Dates and amounts in our reasons that their proofs don't show | 0, in 80 reasons |
 | Evidence that doesn't follow the kit's schema | 0 of 40 |
 
 ## Speed
 
 | Claims | Average | Middle (p50) | p95 | Slowest |
 |---|---|---|---|---|
-| 40 claims without real photos | 27 ms | 1 ms | 80 ms | 81 ms |
+| 40 claims without real photos | 28 ms | 1 ms | 85 ms | 86 ms |
 | 5 claims with 1 real photo | 3.8 s | 3.9 s | 4.0 s | 4.0 s |
 | 5 claims with 3 real photos | 12.1 s | 12.0 s | 12.9 s | 12.9 s |
 | 5 claims with 5 real photos | 11.4 s | 11.3 s | 11.6 s | 11.6 s |

@@ -9,30 +9,15 @@ import re
 from datetime import date
 
 from app.agents.form import eur
+from app.impact import MECHANICAL_TYPES, impact_in, says_no_damage
 from app.models import Consistency, Evidence, EvidenceStore, Issue
+from app.places import Place, clash, compare, names, places_in
 from app.text import plain
 
 MIN_CONFIDENCE = 0.7  # a fact below this is not sure enough to pay, or to raise the fraud score
 AMOUNT_DOUBT = 0.15  # a gap above 15 % between the amount asked and the quote is a doubt
 AMOUNT_CONTRADICTION = 0.50  # above 50 % it is a contradiction
 
-SIDE_WORDS = {
-    "avant": {"front"}, "front": {"front"}, "face": {"front"},
-    "arriere": {"rear"}, "rear": {"rear"}, "back": {"rear"},
-    "gauche": {"left"}, "left": {"left"},
-    "droite": {"right"}, "droit": {"right"}, "right": {"right"},
-}
-EITHER_SIDE = {"lateral", "laterale", "side", "cote"}  # these only say "left or right"
-
-# Everyday words that look like a side of the car. Without this, "I came back to my car"
-# would say "hit at the back", and an honest customer would be sent to fraud review.
-NOT_A_SIDE = re.compile(
-    r"\b(?:c[ao]me|coming|go|going|went|got|get) back\b|\bback (?:to|home)\b"
-    r"|\bin front of\b|\ben face\b|\bface a\b"
-    r"|\bturn(?:s|ed|ing)? (?:to the )?(?:left|right)\b|\btourn\w+ a (?:gauche|droite)\b"
-    r"|\bright (?:of way|after|before|when|as|at|away|now|there|next)\b|\btout droit\b"
-    r"|\bpriorite a (?:gauche|droite)\b|\b(?:left|right)(?:-hand)? lane\b|\bvoie de (?:gauche|droite)\b"
-)
 SEVERE_WORDS = re.compile(r"\b(?:major|severe|heavy|serious|importante?s?|graves?|majeure?s?|total(?:e|ed)?)\b")
 NOT_THE_DAMAGE = re.compile(
     r"\bheavy (?:rain|snow|fog|traffic|lorry|truck|vehicle)\b|\b(?:pluie|neige|trafic|circulation)s? importante?s?\b"
@@ -50,14 +35,6 @@ BODYWORK_WORDS = re.compile(
 )
 ENGINE_WORDS = re.compile(r"\b(?:moteur|engine|boite de vitesse|embrayage|turbo|courroie|mecanique|gearbox|clutch)")
 BREAKDOWN_WORDS = re.compile(ENGINE_WORDS.pattern + r"|\b(?:panne|breakdown|broke down|mechanical)\b")
-NO_IMPACT = re.compile(
-    r"\b(?:no|without|without an?|without any|sans|sans aucun|aucune?|pas de) (?:impact|collision|choc|accident)s?\b"
-)
-IMPACT_WORDS = re.compile(
-    r"\b(?:impact|collision|choc|accident|hit|crash|struck|bump|collid|scratch|rear.ended|ran into|drove into"
-    r"|heurt|percut|accroch|tamponn|touch|frott|embout|cogn)"
-)
-MECHANICAL_TYPES = {"mechanical_failure", "engine_failure"}
 QUOTE_FIELDS = {"amount": "totals", "date": "dates", "zone": "zones"}
 SEVERITY_RANK = {"none": 0, "minor": 1, "moderate": 2, "severe": 3}
 
@@ -132,7 +109,7 @@ def quote_not_for_incident(store: EvidenceStore) -> Issue | None:
     zone = plain(attribute(store, "ev-pdf-estimate-zone", "zone") or "")
     bodywork = BODYWORK_WORDS.search(zone)
     engine = ENGINE_WORDS.search(zone)
-    if incident_type in MECHANICAL_TYPES and bodywork and not engine:
+    if incident_type in MECHANICAL_TYPES and bodywork and not engine and not impact_described(store):
         return Issue(
             code="quote_not_for_incident",
             message=f"The repair quote lists bodywork ({zone}) for a mechanical failure.",
@@ -150,9 +127,9 @@ def quote_not_for_incident(store: EvidenceStore) -> Issue | None:
 
 def breakdown_described(store: EvidenceStore) -> Issue | None:
     incident_type = attribute(store, "ev-form-incident-type", "incident_type")
-    description = plain(attribute(store, "ev-form-incident-type", "description") or "")
-    impact = IMPACT_WORDS.search(NO_IMPACT.sub(" ", description))
-    if incident_type == "collision" and BREAKDOWN_WORDS.search(description) and not impact:
+    description = attribute(store, "ev-form-incident-type", "description") or ""
+    breakdown = BREAKDOWN_WORDS.search(plain(description))
+    if incident_type == "collision" and breakdown and impact_in(description) != "reported":
         return Issue(
             code="breakdown_described",
             message="A collision is declared, but the description speaks of a breakdown.",
@@ -161,37 +138,130 @@ def breakdown_described(store: EvidenceStore) -> Issue | None:
         )
     return None
 
+def missing_description(store: EvidenceStore) -> Issue | None:
+    description = attribute(store, "ev-form-incident-type", "description") or ""
+    if any(c.isalnum() for c in description):
+        return None
+    return Issue(
+        code="missing_evidence",
+        message="There is no description of what happened, so the claim cannot be checked.",
+        evidence_ids=["ev-form-incident-type"],
+        contradiction=False,
+    )
+
+def impact_denied(store: EvidenceStore) -> Issue | None:
+    incident_type = attribute(store, "ev-form-incident-type", "incident_type")
+    impact = attribute(store, "ev-form-described-impact", "impact")
+    if incident_type != "collision" or breakdown_described(store):
+        return None
+    evidence_ids = ["ev-form-incident-type", "ev-form-described-impact"]
+    if impact == "denied":
+        return Issue(
+            code="impact_denied",
+            message="A collision is declared, but the description says there was no collision.",
+            evidence_ids=evidence_ids,
+            contradiction=True,
+        )
+    if impact == "unclear":
+        return Issue(
+            code="impact_unclear",
+            message="A collision is declared, but the description is not clear about whether there was one.",
+            evidence_ids=evidence_ids,
+            contradiction=False,
+        )
+    return None
+
+def damage_denied(store: EvidenceStore) -> Issue | None:
+    incident_type = attribute(store, "ev-form-incident-type", "incident_type")
+    if incident_type == "collision" and says_no_damage(attribute(store, "ev-form-incident-type", "description") or ""):
+        return Issue(
+            code="damage_denied",
+            message="A collision is declared, but the description says there is no damage.",
+            evidence_ids=["ev-form-incident-type"],
+            contradiction=False,
+        )
+    return None
+
+def impact_described(store: EvidenceStore) -> Issue | None:
+    """The contract excludes a breakdown, but not one that an insured collision caused (clause C-02)."""
+    incident_type = attribute(store, "ev-form-incident-type", "incident_type")
+    impact = attribute(store, "ev-form-described-impact", "impact")
+    insured = "collision_damage" in (attribute(store, "ev-policy-coverage", "coverage") or [])
+    if incident_type in MECHANICAL_TYPES and insured and impact in ("reported", "unclear"):
+        speaks = "speaks" if impact == "reported" else "may speak"
+        return Issue(
+            code="impact_described",
+            message=f"A breakdown is declared, but the description {speaks} of an impact.",
+            evidence_ids=["ev-form-incident-type", "ev-form-described-impact"],
+            contradiction=False,
+        )
+    return None
+
 def photo_quote_zone_mismatch(store: EvidenceStore) -> Issue | None:
     damaged = showing_a_side(damaged_photos(store))
-    photo_sides = sides_of(damaged)
-    quote_sides = sides_in(attribute(store, "ev-pdf-estimate-zone", "zone") or "")
-    if photo_sides and quote_sides and not photo_sides & quote_sides:
+    seen = photo_places(damaged)
+    quoted = quote_places(store)
+    result = compare(seen, quoted)
+    if result in ("other", "unclear"):
         return Issue(
             code="photo_quote_zone_mismatch",
             message=(
-                f"The photos show damage on the {names(photo_sides)}, "
-                f"but the repair quote is for the {names(quote_sides)}."
+                f"The photos show damage on the {all_names(seen)}, "
+                f"but the repair quote is for the {all_names(quoted)}."
             ),
             evidence_ids=[p.evidence_id for p in damaged] + ["ev-pdf-estimate-zone"],
-            contradiction=True,
+            contradiction=result == "other",
+        )
+    return None
+
+def damage_not_on_the_photos(store: EvidenceStore) -> Issue | None:
+    """The quote repairs what the photos show, and another place too."""
+    damaged = showing_a_side(damaged_photos(store))
+    seen = photo_places(damaged)
+    quoted = quote_places(store)
+    unseen = [place for place in quoted if seen and all(clash(place, other) for other in seen)]
+    if unseen and compare(seen, quoted) == "same":
+        return Issue(
+            code="damage_not_on_the_photos",
+            message=f"The repair quote also lists the {all_names(unseen)}, but no photo shows this damage.",
+            evidence_ids=["ev-pdf-estimate-zone"] + [p.evidence_id for p in damaged],
+            contradiction=False,
         )
     return None
 
 def declared_side_mismatch(store: EvidenceStore) -> Issue | None:
+    """Only photos can contradict the description: a garage may write the wrong side on its quote."""
+    description = attribute(store, "ev-form-incident-type", "description") or ""
+    described = places_in(description)
     damaged = showing_a_side(damaged_photos(store))
-    photo_sides = sides_of(damaged)
-    declared = sides_in(attribute(store, "ev-form-incident-type", "description") or "")
-    if photo_sides and declared and not photo_sides & declared:
-        return Issue(
-            code="declared_side_mismatch",
-            message=(
-                f"The description points to the {names(declared)}, "
-                f"but the photos show damage on the {names(photo_sides)}."
-            ),
-            evidence_ids=["ev-form-incident-type"] + [p.evidence_id for p in damaged],
-            contradiction=True,
-        )
-    return None
+    seen = photo_places(damaged)
+    quoted = quote_places(store)
+    by_photos = compare(described, seen)
+    by_quote = compare(described, quoted)
+
+    sources = []
+    shown = []
+    evidence_ids = ["ev-form-described-place" if store.get("ev-form-described-place") else "ev-form-incident-type"]
+    if by_photos in ("other", "unclear"):
+        sources.append("the photos")
+        shown += seen
+        evidence_ids += [p.evidence_id for p in damaged]
+    if by_quote == "other" and by_photos != "same":
+        sources.append("the repair quote")
+        shown += quoted
+        evidence_ids.append("ev-pdf-estimate-zone")
+    if not sources:
+        return None
+    return Issue(
+        code="declared_side_mismatch",
+        message=(
+            f"The description points to the {all_names(described)}, "
+            f"but {' and '.join(sources)} show{'s' if sources == ['the repair quote'] else ''} damage on the "
+            f"{all_names(shown)}."
+        ),
+        evidence_ids=evidence_ids,
+        contradiction=by_photos == "other" and compare(places_in(description, only_sure=True), seen) == "other",
+    )
 
 def no_visible_damage(store: EvidenceStore) -> Issue | None:
     all_photos = photos(store)
@@ -282,7 +352,12 @@ CHECKS = [
     amount_mismatch,
     quote_not_for_incident,
     breakdown_described,
+    missing_description,
+    impact_denied,
+    damage_denied,
+    impact_described,
     photo_quote_zone_mismatch,
+    damage_not_on_the_photos,
     declared_side_mismatch,
     no_visible_damage,
     severity_mismatch,
@@ -302,6 +377,10 @@ def attribute(store: EvidenceStore, evidence_id: str, key: str):
 
 def outside_policy(store: EvidenceStore) -> bool:
     return attribute(store, "ev-policy-period", "incident_in_period") is False and not wrong_date(store)
+
+def exclusion_in_doubt(store: EvidenceStore) -> bool:
+    """The contract excludes this claim, unless the impact in the description is the real cause."""
+    return any(issue.code == "impact_described" for issue in store.consistency.details)
 
 def wrong_date(store: EvidenceStore) -> bool:
     """The form's date is outside the policy but the described one is inside: a wrong year is easy to type."""
@@ -325,14 +404,14 @@ def showing_a_side(photo_facts: list[Evidence]) -> list[Evidence]:
 def sides_of(photo_facts: list[Evidence]) -> set[str]:
     return {side for p in photo_facts for side in p.attributes.get("sides", [])}
 
-def sides_in(text: str) -> set[str]:
-    words = re.findall(r"[a-z]+", NOT_A_SIDE.sub(" ", plain(text)))
-    sides = set()
-    for word in words:
-        sides |= SIDE_WORDS.get(word, set())
-    if not sides & {"left", "right"} and EITHER_SIDE.intersection(words):
-        sides |= {"left", "right"}
-    return sides
+def photo_places(photo_facts: list[Evidence]) -> list[Place]:
+    places = []
+    for photo in photo_facts:
+        places += places_in(photo.attributes.get("zone") or "") or [set(photo.attributes["sides"])]
+    return places
 
-def names(sides: set[str]) -> str:
-    return " and ".join(sorted(sides)) + (" side" if len(sides) == 1 else " sides")
+def quote_places(store: EvidenceStore) -> list[Place]:
+    return places_in(attribute(store, "ev-pdf-estimate-zone", "zone") or "")
+
+def all_names(places: list[Place]) -> str:
+    return names(set().union(*places))

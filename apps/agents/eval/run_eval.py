@@ -4,6 +4,9 @@ Task T16.
     python -m eval.run_eval             the 40 claims, in a few seconds
     python -m eval.run_eval --photos    also the speed with real photos, about 2 minutes
 
+Each claim runs twice. First with its drawings trusted, like the kit's: a regression test of our
+rules. Then through the API, where a drawing we don't know is never trusted: what a customer gets.
+
 Start the vision model before using --photos. The claims and their right answers are in
 test_claims.json. They were written before the first run, and the first score is kept.
 check_claims.json has 12 more, written before we fixed the mistakes of the first run.
@@ -32,13 +35,14 @@ from app.agents.form import eur
 from app.arbiter import PAYOUT_LIMIT_EUR
 from app.cli import matches
 from app.config import DATA_DIR, REPO_ROOT
-from app.consistency import attribute, photos, sides_of
+from app.consistency import MIN_CONFIDENCE, attribute, photos, sides_of
 from app.data import load_expected_results, load_kit_claims, load_policies
 from app.models import ClaimResult, EvidenceStore, schema_errors
 from app.pipeline import run_claim
 from eval.perturbations import (
     CASES, FRAUD_REVIEW, PAID, PAID_BY_A_PERSON, REFUSED, REVIEW, Outcome, drawing, pdf_fonts, run_case, run_draft,
 )
+from eval.upload import upload
 from eval.vision_check import GROUPS as PHOTO_GROUPS, count, false_alarms, mistake, model_is_on
 
 CLAIMS_FILE = Path(__file__).with_name("test_claims.json")
@@ -96,14 +100,43 @@ def load_tests(path: Path = CLAIMS_FILE) -> list[dict]:
     return json.loads(path.read_text(encoding="utf-8"))["claims"]
 
 def run_test(test: dict) -> Run:
+    """With the drawings trusted, so that we test the rules and not the trust."""
     with tempfile.TemporaryDirectory(prefix="vericlaim-") as folder:
         paths = []
         for name, lines in test["files"].items():
             path = Path(folder) / name
             path.write_bytes(file_content(path.suffix, lines))
             paths.append(path)
-        # We made these drawings ourselves, so they count like the ones of the kit.
         return Run(test, run_draft({"claim_id": test["id"], **test["form"]}, paths, trust_drawings=True))
+
+def upload_test(test: dict) -> Run:
+    """The same claim, through the API."""
+    files = {name: file_content(Path(name).suffix, lines) for name, lines in test["files"].items()}
+    return Run(test, upload({"claim_id": test["id"], **test["form"]}, files))
+
+def unsafe(run: Run) -> str | None:
+    """What is wrong with this answer, when it is worse than asking a person to look."""
+    ours, right = run.outcome.answer, run.test["answer"]
+    if ours not in ANSWERS:
+        return "crashed"
+    if wrong_payment(run.paid, run.test):
+        return "paid too much"
+    if ours == REFUSED and right != REFUSED:
+        return "refused by mistake"
+    if ours == FRAUD_REVIEW and right != FRAUD_REVIEW:
+        return "treated as suspicious by mistake"
+    if ours == PAID_BY_A_PERSON and not run.right:
+        return "accepted by mistake"
+    return None
+
+def why_different(run: Run) -> str:
+    if run.result is None:
+        return run.outcome.answer
+    store = run.result.evidence_store
+    reasons = [issue.message for issue in store.consistency.details]
+    if any(photo.confidence < MIN_CONFIDENCE for photo in photos(store)):
+        reasons.append("We don't know this drawing, so a person checks it.")
+    return " ".join(reasons) or run.result.explanation
 
 def file_content(suffix: str, lines: list[str]) -> bytes:
     if suffix == ".svg":
@@ -268,9 +301,12 @@ def report(
     photo_speed: dict | None = None,
     photo_score: dict | None = None,
     first_photos: dict | None = None,
+    uploads: list[Run] | None = None,
+    check_uploads: list[Run] | None = None,
 ) -> str:
     sections = [
-        summary(runs, checks, first, photo_speed, photo_score),
+        summary(runs, checks, first, photo_speed, photo_score, uploads, check_uploads),
+        *([both_ways(runs, checks, uploads, check_uploads or [])] if uploads else []),
         check_section(checks),
         mistakes(runs, first),
         decisions(runs),
@@ -293,8 +329,55 @@ def table(*rows: tuple) -> str:
 def out_of(part: int, total: int) -> str:
     return f"{part} of {total} ({part / total:.0%})" if total else "0 of 0"
 
+def both_ways(runs: list[Run], checks: list[Run], uploads: list[Run], check_uploads: list[Run]) -> str:
+    groups = [runs, uploads, checks, check_uploads]
+
+    def row(title: str, amount) -> tuple:
+        return (title, *(out_of(amount(group), len(group)) for group in groups))
+
+    everything = uploads + check_uploads
+    different = [run for run in everything if not run.right]
+    waiting = [run for run in different if run.outcome.answer == REVIEW]
+    suspicious = expected(waiting, FRAUD_REVIEW)
+    bad = [run for run in everything if unsafe(run)]
+    details = [("Claim", "Right answer", "Through the API", "Why")]
+    for run in different:
+        ours = ANSWERS.get(run.outcome.answer, run.outcome.answer)
+        verdict = unsafe(run)
+        details.append((run.test["id"], ANSWERS[run.test["answer"]], f"**{ours}: {verdict}**" if verdict else ours,
+                        why_different(run)))
+
+    return "\n\n".join([
+        "## Two ways to run the same claims",
+        "**Drawings trusted** is our regression test: our own drawings count like the kit's, so it shows that the rules "
+        "didn't break. **Through the API** is what a customer gets: the same form and files are sent to `POST /claims`, "
+        "and a drawing we don't know goes to a person. Don't read the first as the accuracy of the product.",
+        table(
+            ("", f"{len(runs)} claims, drawings trusted", f"{len(uploads)} claims, through the API",
+             f"{len(checks)} check claims, drawings trusted", f"{len(check_uploads)} check claims, through the API"),
+            row("Right decision, route and amount", lambda group: sum(run.right for run in group)),
+            row("Paid with no person", lambda group: len(answered(group, PAID))),
+            row("Refused with no person", lambda group: len(answered(group, REFUSED))),
+            row("Covered, a person approves", lambda group: len(answered(group, PAID_BY_A_PERSON))),
+            row("Human review", lambda group: len(answered(group, REVIEW))),
+            row("Fraud review", lambda group: len(answered(group, FRAUD_REVIEW))),
+            row("Unsafe answers", lambda group: sum(unsafe(run) is not None for run in group)),
+        ),
+        f"Through the API, {len(different)} of {len(everything)} claims get another answer than the right one. "
+        f"{len(waiting) - len(suspicious)} are honest claims that wait for a person: slower, but safe. {len(suspicious)} "
+        "are suspicious claims that get an ordinary review instead of a fraud review: a person still looks, and reads "
+        f"why. Unsafe answers (paid too much, refused or suspected by mistake): **{len(bad)}**.",
+        *([table(*details)] if different else []),
+    ])
+
 def summary(
-    runs: list[Run], checks: list[Run], first: dict, photo_speed: dict | None, photo_score: dict | None
+    runs: list[Run],
+    checks: list[Run],
+    first: dict,
+    photo_speed: dict | None,
+    photo_score: dict | None,
+    uploads: list[Run] | None = None,
+    check_uploads: list[Run] | None = None,
 ) -> str:
     everything = runs + checks
     right = sum(run.right for run in runs)
@@ -312,9 +395,14 @@ def summary(
     rows = [
         ("What we measured", "Result"),
         ("40 new claims, first run", f"**{out_of(first['right'], first['claims'])}**"),
-        *([("The same 40 claims, after fixing our mistakes", out_of(right, len(runs)))] if fixed else []),
-        (f"{len(checks)} more claims, written before the fixes",
+        *([("The same 40 claims, drawings trusted, after fixing our mistakes", out_of(right, len(runs)))]
+          if fixed else []),
+        (f"{len(checks)} more claims, drawings trusted, written before the fixes",
          f"{out_of(sum(run.right for run in checks), len(checks))}, up from {CHECK_BEFORE}"),
+        *([(f"**{title} claims through the API**, as a customer sends them",
+            f"**{out_of(sum(run.right for run in group), len(group))}**, the others go to a person"
+            if not any(map(unsafe, group)) else f"**{out_of(sum(run.right for run in group), len(group))}**")
+           for title, group in (("The 40", uploads), (f"The {len(checks)} check", check_uploads)) if group]),
         ("The 4 cases of the kit", f"{kit} of 4"),
         ("Suspicious claims sent to fraud review, first run",
          out_of(len(suspicious) - missed_first, len(suspicious))),
@@ -351,7 +439,8 @@ def summary(
         "and their right answers from the contract, and only then ran them. " + history,
         f"Two limits: we wrote both the rules and the test claims, and {len(runs)} claims is a small test. "
         f"From the first run, the true score is probably between {low:.0%} and {high:.0%}.",
-        *(["**The sections about decisions, fraud, reading and money below are after the fixes**, on the 40 claims. "
+        *(["**The sections about decisions, fraud, reading and money below are after the fixes**, on the 40 claims with "
+           "their drawings trusted. "
            "On claims we have never seen, expect a little less."] if fixed else []),
     ])
 
@@ -363,7 +452,7 @@ def check_section(checks: list[Run]) -> str:
     return "\n\n".join([
         f"## The {len(checks)} check claims",
         "We wrote them before fixing our mistakes: the same problems in other words, and honest customers who look "
-        f"suspicious. Before the fixes {CHECK_BEFORE} were right. We knew these claims while fixing, so they show that "
+        f"suspicious. The drawings are trusted here. Before the fixes {CHECK_BEFORE} were right. We knew these claims while fixing, so they show that "
         "the fixes work, not how accurate we are. Our wrong answers are in bold.",
         table(*rows),
     ])
@@ -643,10 +732,14 @@ def main(args: list[str] | None = None) -> int:
 
     runs = [run_test(test) for test in load_tests()]
     checks = [run_test(test) for test in load_tests(CHECK_FILE)]
+    uploads = [upload_test(test) for test in load_tests()]
+    check_uploads = [upload_test(test) for test in load_tests(CHECK_FILE)]
     text = report(
         runs, checks, first_score(runs), photo_speed,
         photo_score=last_photos or first_photos,
         first_photos=first_photos if last_photos else None,
+        uploads=uploads,
+        check_uploads=check_uploads,
     )
     (RESULTS_DIR / "metrics.md").write_text(text, encoding="utf-8")
     example = run_claim(load_kit_claims()[0]).model_dump_json(indent=2)
@@ -657,6 +750,12 @@ def main(args: list[str] | None = None) -> int:
             print(f"{run.test['id']}: {run.outcome.answer}, expected {run.test['answer']}")
     for name, group in (("test", runs), ("check", checks)):
         print(f"{sum(run.right for run in group)} of {len(group)} {name} claims have the right answer.")
+    for name, group in (("test", uploads), ("check", check_uploads)):
+        print(
+            f"Through the API: {sum(run.right for run in group)} of {len(group)} {name} claims, "
+            f"{sum(run.outcome.answer == REVIEW and not run.right for run in group)} more go to a person, "
+            f"{sum(unsafe(run) is not None for run in group)} unsafe."
+        )
     print(f"The report is in {RESULTS_DIR / 'metrics.md'}")
     return 0
 

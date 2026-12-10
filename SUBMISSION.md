@@ -62,7 +62,7 @@ Un dossier que le contrat refuse clairement est refusé sans attendre. Sinon, un
 
 Mesuré, dans [metrics.md](results/metrics.md) :
 
-- les décisions : 36 sur 40 au premier essai, 40 sur 40 après correction ;
+- les décisions : 36 sur 40 au premier essai, 40 sur 40 après correction, avec nos dessins considérés comme sûrs. Envoyés par l'API comme un vrai client, 24 sur 40, et les 16 autres vont à une personne ;
 - la fraude : 8 dossiers suspects sur 10 trouvés au premier essai, et 0 client honnête sur 20 envoyé en revue fraude ;
 - les photos : les 20 voitures abîmées sont reconnues, mais le modèle a vu un dégât sur 4 photos sans dégât sur 30 au premier essai, et sur 1 photo sur 59 avec une meilleure question ;
 - les preuves, la vitesse, les pannes et les fichiers cassés.

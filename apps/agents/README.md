@@ -45,14 +45,14 @@ Claim 4 is a real photo, so start the [vision model](#vision-model) first and do
 python -m eval.perturbations
 ```
 
-It sends 58 broken or tricky claims (missing files, wrong dates, fake totals, hidden instructions, files made to be slow) and 300 random mixes of them. For each case we wrote the right answer before fixing the code. Whatever the claim, the agents must never crash, cite a fake proof, accuse the customer or pay a broken claim automatically.
+It sends 65 broken or tricky claims (missing files, wrong dates, fake totals, hidden instructions, files made to be slow) and 300 random mixes of them. For each case we wrote the right answer before fixing the code. Whatever the claim, the agents must never crash, cite a fake proof, accuse the customer or pay a broken claim automatically.
 
-The first run had 40 of 57 cases right; now it's 58 of 58. We fixed the code with these claims, so this is not our accuracy score.
+The first run had 40 of 57 cases right; now it's 65 of 65. We fixed the code with these claims, so this is not our accuracy score.
 
 ## Metrics
 
 ```bash
-python -m eval.run_eval             # the 40 test claims, in a few seconds
+python -m eval.run_eval             # the 52 test claims, in both ways, in a few seconds
 python -m eval.run_eval --photos    # also times real photos, about 2 minutes
 ```
 
@@ -66,6 +66,15 @@ The second one needs the vision model, see below. Both write these files in [`re
 | `photo-speed.json` | The last measure with real photos |
 | `photo-score.json` | The first score of the vision model, never changed, see [Photo check](#photo-check) |
 | `photo-score-latest.json` | Its last score |
+
+It runs the same claims in two ways, and only the second says what a customer gets:
+
+| | 40 claims | 12 check claims |
+|---|---|---|
+| **Drawings trusted**: a regression test, our own drawings count like the kit's | 40 of 40 | 12 of 12 |
+| **Through the API**: the same files sent to `POST /claims`, where a drawing we don't know is not trusted | 24 of 40 | 3 of 12 |
+
+The other 25 claims all go to a person: 20 honest ones that wait, and 5 suspicious ones that get an ordinary review instead of a fraud review. None is paid, refused or suspected by mistake. `tests/test_upload.py` checks both ways.
 
 The 40 claims are in `eval/test_claims.json`. Their right answers come from the contract and were written before the first run. `eval/check_claims.json` has 12 more, written before we fixed the mistakes of the first run. Never change an answer because the code got it wrong.
 
@@ -111,7 +120,7 @@ We use **768 px** for 1 to 3 photos and **512 px** for 4 to 6. All the photos of
 
 The model is ready about 10 s after it starts. Its answers are saved in `.cache/photos/`, so a photo it has already seen takes 0.1 s. You can delete that folder at any time.
 
-The model only fills in a short form (car, damage, part, severity). Its facts have 60 % confidence, so a person checks any claim that would be paid on a real photo. It is never asked for the side of the car, because it often guesses wrong.
+The model only fills in a short form (car, damage, part, severity). Its facts always get a confidence of 0.60, under the 0.70 we need to pay, so a person checks any claim that would be paid on a real photo. This is [our rule](ARCHITECTURE.md#three-numbers-three-meanings), not a chance of being right. It is never asked for the side of the car, because it often guesses wrong.
 
 ### Photo check
 
@@ -131,7 +140,7 @@ It shows 121 photos to the model and compares its answers with `eval/photo_label
 | The same, on 29 new close-ups | | 25 of 29 |
 | See the damage on 42 new close-ups | | 42 of 42 |
 
-After the first score, we told the model that reflections, shadows and dirt are not damage, and we stopped refusing smooth car doors as too blurry. We knew the first 10 close-ups by then, so the new ones are the fairer test. It is still small, and the model still sees damage that isn't there (1 photo of 59), so we keep its confidence at 60 %.
+After the first score, we told the model that reflections, shadows and dirt are not damage, and we stopped refusing smooth car doors as too blurry. We knew the first 10 close-ups by then, so the new ones are the fairer test. It is still small, and the model still sees damage that isn't there (1 photo of 59), so we keep its confidence at 0.60.
 
 The first score is kept in `results/photo-score.json` and never changes. The last one is in `results/photo-score-latest.json`. Run `eval.run_eval` to put it in the report.
 
@@ -160,6 +169,9 @@ Each file says in its first lines what it does and which task builds it.
 | `app/agents/pdf_text.py` | Reads a PDF in its own program, stopped after 2 s | T15 |
 | `app/agents/image_svg.py` | Reads the labels in the kit SVG photos | T05 |
 | `app/contract.py` | Contract clauses and BM25 search | T06 |
+| `app/places.py` | Finds the damaged side of the car in a text, and compares two of them | T27 |
+| `app/impact.py` | Reads if the customer speaks of an impact, or says there was none | T27 |
+| `app/confidence.py` | Says why each fact has its confidence | T27 |
 | `app/consistency.py` | Finds contradictions | T07 |
 | `app/fraud.py` | Fraud score | T08 |
 | `app/arbiter.py` | Blind arbiter: decision and route | T09 |
@@ -178,6 +190,7 @@ Each file says in its first lines what it does and which task builds it.
 | `eval/new_photo_labels.json` | The right answers for 71 more close-ups | T23 |
 | `eval/perturbations.py` | Stress tests | T15 |
 | `eval/run_eval.py` | Writes `results/metrics.md` | T16 |
+| `eval/upload.py` | Sends a test claim through the API | T27 |
 | `eval/test_claims.json` | The 40 test claims and their right answers | T16 |
 | `eval/check_claims.json` | 12 more claims, to check the fixes of T16 | T16 |
 | `eval/demo.py` | The demo for the jury | T18 |

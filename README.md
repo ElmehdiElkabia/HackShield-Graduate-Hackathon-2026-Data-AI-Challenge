@@ -9,16 +9,17 @@ VeriClaim aide un assureur à traiter un sinistre automobile. Il lit la déclara
 | Ce que nous avons mesuré | Résultat |
 |---|---|
 | 40 nouveaux dossiers, au premier essai | **36 sur 40 (90 %)** |
-| Les mêmes dossiers, après correction de nos erreurs | 40 sur 40 |
+| Les mêmes dossiers, après correction de nos erreurs, avec nos dessins considérés comme sûrs | 40 sur 40 |
+| Les mêmes dossiers, envoyés par l'API comme un vrai client | 24 sur 40, les 16 autres vont à une personne |
 | Les 4 cas du kit | 4 sur 4 |
 | Dossiers suspects envoyés en revue fraude, au premier essai | 8 sur 10 |
 | Clients honnêtes envoyés en revue fraude | 0 sur 20 |
-| Preuves citées qui n'existent pas | 0 sur 353 |
+| Preuves citées qui n'existent pas | 0 sur 357 |
 | Temps d'un dossier sans vraie photo | moins de 0,1 seconde |
 | Temps d'un dossier avec de vraies photos | 12,9 secondes au maximum |
 | Coût par dossier | 0 € d'API : tout tourne sur notre ordinateur |
 
-Le premier essai est le score honnête. Après correction, nous connaissons déjà les dossiers. Le détail et toutes nos erreurs sont dans [le rapport de mesures](results/metrics.md).
+Le premier essai est le score honnête. Après correction, nous connaissons déjà les dossiers. Par l'API, un dessin que nous ne connaissons pas n'est jamais cru : une personne regarde, et rien n'est payé ni refusé par erreur. Le détail et toutes nos erreurs sont dans [le rapport de mesures](results/metrics.md).
 
 ## Lancer VeriClaim
 

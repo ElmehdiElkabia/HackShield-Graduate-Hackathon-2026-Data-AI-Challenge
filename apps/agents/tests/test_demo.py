@@ -72,7 +72,7 @@ def test_a_letter_that_accuses_is_not_called_polite():
 def test_the_real_photo():
     text = describe(run_scene(REAL_PHOTO))
     assert "REVUE HUMAINE" in text
-    assert "dégât grave sur la porte, sûr à 60 % seulement" in text
+    assert "dégât grave sur la porte, à vérifier par une personne" in text
 
 def test_the_model_looks_at_the_photo_each_time(model):
     run_scene(REAL_PHOTO)

@@ -64,19 +64,51 @@ It tries these rules in order. The first that matches wins.
 
 | | When | Decision | Who handles it |
 |---|---|---|---|
-| 1 | The contract excludes this incident (clause C-02) | Not covered | Automatic |
+| 1 | The contract excludes this incident (clause C-02). If the customer speaks of an impact too, a person checks (rule 6) | Not covered | Automatic |
 | 2 | The policy doesn't include the guarantee | Not covered | Automatic |
 | 3 | The incident is outside the policy dates. If the description gives a date inside them, a person checks (rule 6) | Not covered | Automatic |
 | 4 | The contract says nothing about this incident | Undetermined | A person |
 | 5 | Facts we are sure about contradict each other, or the fraud score is 0.50 or more | Undetermined | Fraud review |
-| 6 | Something is missing, doubtful or unreadable, or no clause describes the guarantee (theft, glass) | Undetermined | A person |
+| 6 | Something is missing, doubtful, unreadable or not sure enough, or no clause describes the guarantee (theft, glass) | Undetermined | A person |
 | 7 | Everything checks out | Covered | Automatic |
 
-A claim that reaches rule 7 still goes to a person in two cases:
-- **We aren't sure**: a fact has less than 70 % confidence. All real photos are in this case, and every drawing that isn't exactly one of the kit's.
-- **It's expensive**: the payment is above 5000 EUR.
+**Not sure enough** (rule 6) means that a fact has a confidence under 0.70. All real photos are in this case, and every drawing that isn't exactly one of the kit's. A claim that reaches rule 7 still goes to a person when the payment is above 5000 EUR.
+
+The customer's own words are compared with the rest:
+
+| The description | What happens |
+|---|---|
+| Is missing or empty | A person checks, and the letter asks for one (C-03) |
+| Says clearly that there was no collision | Fraud review (C-04) |
+| May say it: someone else says so, or it isn't clear | A person checks (C-03) |
+| Says that there is no damage | A person checks (C-03) |
+| Gives another side of the car than a photo we are sure about | Fraud review (C-04) |
+| Gives another side than the quote only | A person checks (C-03): a garage can write the wrong side |
+| Speaks of an impact, but a breakdown is declared, and the policy covers collisions | A person checks what happened first (C-02, C-03) |
+
+Front or rear and left or right are compared apart: front left and front right are not the same place.
 
 The payment is the repair quote, or the amount asked if it's lower, minus the deductible. When there are two quotes, they must say the same. If not, or if we can't read one of them, a person chooses (rule 6).
+
+## Three numbers, three meanings
+
+None of them is a chance of being right. We chose them by hand, and the kit has no data to check them.
+
+| Number | What it says | Where it comes from |
+|---|---|---|
+| **Confidence of a fact** | How much we trust this kind of proof | A fixed rule for each kind. Each fact says why, in `confidence_reason` |
+| **Fraud score** | How many facts don't fit together | The weights below. A high score asks a person to look, and proves nothing |
+| **Confidence of a decision** | How good its weakest proof is | The lowest confidence among the facts it cites |
+
+| Kind of proof | Confidence | Why |
+|---|---|---|
+| The form, the policy, the contract | 1.00 | Copied as it is |
+| A quote in a text file | 0.99 | Read with rules |
+| A quote in a PDF, a kit drawing, the customer's own words | 0.90 | Read with rules, which can be wrong |
+| A real photo | 0.60 | The model can be wrong, and can't know if it is the customer's car |
+| Any other drawing | 0.60 | Anybody can write in a drawing |
+
+The 0.60 is not how often the model is right, which we measure in the [photo check](README.md#photo-check). It is only there to be under 0.70, so that a person always looks. And a decision at 1.00 can still be wrong: its proofs were copied, not guessed, and that is all it says.
 
 ## The fraud score
 
@@ -91,6 +123,7 @@ Each signal has a weight. The score starts at 0.05 and grows with each signal, b
 | The quote is for another kind of problem | 0.25 |
 | The photos and the quote show different sides of the car | 0.25 |
 | The photos and the description give different sides | 0.25 |
+| A collision is declared, but the description says there was none | 0.25 |
 | The form and the description give different dates | 0.25 |
 | The amount asked and the quote differ by 15 to 50 % | 0.15 |
 | The description is much worse than the photos | 0.15 |
@@ -140,11 +173,13 @@ If our own code crashes, the job ends as `failed` and the customer can send the 
 
 **Fraud**
 - We look at one claim at a time, so we don't notice when the same claim is sent twice.
-- We look for words in the customer's description and the quote, in French and English. Other words can fool us.
+- We look for words in the customer's description and the quote, in French and English. Other words can fool us. We tried 57 new sentences on these rules: 48 got the right answer the first time. We fixed 7 of the 9 others since, and the last 2 go to a person.
 - The weights and the limits are our own choice. They were not learned from real cases.
 
 **Tests**
 - We wrote both the rules and the test claims, and 40 claims is a small test. See [metrics.md](../../results/metrics.md).
+- The 40 of 40 trusts our own test drawings. Sent through the API like a customer does, 24 of 40 get the right answer and the 16 others go to a person.
+- A claim with the customer's own photos is never paid without a person, so today only refusals are automatic for real customers.
 
 **Service**
 - It handles one claim at a time, and a restart forgets the jobs.

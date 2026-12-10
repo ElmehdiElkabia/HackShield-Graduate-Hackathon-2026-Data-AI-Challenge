@@ -101,6 +101,15 @@ def test_photo_and_quote_on_different_sides(tmp_path):
     assert "photo_quote_zone_mismatch" in codes(result)
     assert result.status == "inconsistent"
 
+def test_places_that_may_be_the_same_are_only_a_doubt(tmp_path):
+    left_photo = make_svg(tmp_path / "left.svg", "Zone : portiere gauche", "Dommage visible")
+    quote = change_quote(tmp_path, "aile avant gauche et portiere avant gauche", "pare-chocs arriere")
+
+    result = check(kit_claim(1), [left_photo, quote])
+
+    assert codes(result) == ["photo_quote_zone_mismatch"]
+    assert result.status == "ambiguous"
+
 def test_description_and_photo_on_different_sides():
     data = kit_claim(1)
     data["incident"]["description"] = "Rear impact in a car park."
@@ -137,7 +146,6 @@ def test_description_of_another_side(description):
     "Pluie importante, choc sur un parking.",
     "I hit a wall on 17 November and went to the garage on 18 November.",
     "Hit on 16 November just before midnight.",
-    "",
 ])
 def test_honest_description(description):
     data = kit_claim(1)

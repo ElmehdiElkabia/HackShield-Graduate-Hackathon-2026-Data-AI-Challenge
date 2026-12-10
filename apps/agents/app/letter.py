@@ -6,7 +6,7 @@ doesn't say. It never mentions fraud, the score or evidence IDs: a signal is not
 """
 
 from app.agents.form import eur
-from app.consistency import attribute, damaged_photos, photos, wrong_date
+from app.consistency import attribute, damaged_photos, missing_description, photos, wrong_date
 from app.data import load_clauses
 from app.models import Decision, EvidenceStore
 
@@ -17,6 +17,7 @@ POINTS_TO_CHECK = {
     "quote_not_for_incident": "what the repair quote covers",
     "photo_quote_zone_mismatch": "which part of the car is damaged",
     "declared_side_mismatch": "where the car was hit",
+    "impact_denied": "whether there was a collision",
     "different_dates": "the date of the incident",
     "severity_mismatch": "how badly the car is damaged",
 }
@@ -79,7 +80,7 @@ def more_information(decision: Decision, store: EvidenceStore, day: str) -> list
     if wanted:
         lines += ["", "Please send us:", *bullets(wanted)]
         if "C-03" in decision.cited_clauses:
-            lines += ["", "Clause C-03 of your contract asks for evidence of the damage."]
+            lines += ["", "Clause C-03 of your contract asks for a description and evidence of the damage."]
     else:
         lines += ["", "A person will look at your file and contact you."]
     return lines
@@ -87,7 +88,14 @@ def more_information(decision: Decision, store: EvidenceStore, day: str) -> list
 def documents_to_send(decision: Decision, store: EvidenceStore) -> list[str]:
     # Our own problem, like the vision model being off: a new photo would not help.
     our_problem = any(error.code == "internal_error" for error in decision.errors)
+    doubts = {issue.code for issue in store.consistency.details}
     wanted = []
+    if missing_description(store):
+        wanted.append("a description of what happened")
+    if "impact_unclear" in doubts:
+        wanted.append("a short note that says how the car was damaged")
+    if "impact_described" in doubts:
+        wanted.append("a short note that says which came first, the impact or the breakdown")
     if store.get("ev-pdf-estimate-amount") is None:
         wanted.append("a repair quote showing the total cost")
     elif store.get("ev-pdf-estimate-date") is None or store.get("ev-pdf-estimate-zone") is None:

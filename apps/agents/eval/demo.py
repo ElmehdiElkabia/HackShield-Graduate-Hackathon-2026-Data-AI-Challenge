@@ -171,7 +171,7 @@ def seen(photo: Evidence) -> str:
     elif value["zone"]:
         words += f" : {value['zone']}"  # the kit drawings are already in French
     if photo.confidence < 0.7:
-        words += f", sûr à {photo.confidence:.0%} seulement".replace("%", " %")
+        words += ", à vérifier par une personne"
     return words
 
 def day(text: str) -> str:

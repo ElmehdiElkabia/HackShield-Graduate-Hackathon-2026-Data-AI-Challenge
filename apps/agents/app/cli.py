@@ -69,7 +69,7 @@ def describe(result: ClaimResult) -> str:
         f"Route:      {result.route}",
         f"Amount:     {amount(result)}",
         f"Fraud risk: {result.fraud_risk} (score {result.fraud_score:.2f})",
-        f"Confidence: {result.confidence:.0%}",
+        f"Confidence: {result.confidence:.0%} (our weakest proof, not a chance of being right)",
         "",
         "Why:",
     ]

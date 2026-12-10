@@ -87,7 +87,8 @@
         "confidence": 1.0,
         "attributes": {
           "incident_date": "2026-11-17",
-          "in_future": false
+          "in_future": false,
+          "confidence_reason": "Fixed at 1.00: copied from the form."
         }
       },
       {
@@ -98,7 +99,8 @@
         "confidence": 1.0,
         "attributes": {
           "incident_type": "collision",
-          "description": "Lateral impact while parking."
+          "description": "Lateral impact while parking.",
+          "confidence_reason": "Fixed at 1.00: copied from the form."
         }
       },
       {
@@ -108,7 +110,8 @@
         "claim": "The policyholder asks for 1850 EUR.",
         "confidence": 1.0,
         "attributes": {
-          "amount_eur": 1850.0
+          "amount_eur": 1850.0,
+          "confidence_reason": "Fixed at 1.00: copied from the form."
         }
       },
       {
@@ -120,7 +123,8 @@
         "attributes": {
           "effective_from": "2026-01-01",
           "effective_to": "2026-12-31",
-          "incident_in_period": true
+          "incident_in_period": true,
+          "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
         }
       },
       {
@@ -135,7 +139,8 @@
             "collision_damage",
             "theft",
             "glass"
-          ]
+          ],
+          "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
         }
       },
       {
@@ -145,7 +150,8 @@
         "claim": "The deductible is 300 EUR.",
         "confidence": 1.0,
         "attributes": {
-          "deductible_eur": 300.0
+          "deductible_eur": 300.0,
+          "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
         }
       },
       {
@@ -155,7 +161,8 @@
         "claim": "The repair quote total is 1850 EUR.",
         "confidence": 0.99,
         "attributes": {
-          "amount_eur": 1850.0
+          "amount_eur": 1850.0,
+          "confidence_reason": "Fixed at 0.99: read in a text file."
         }
       },
       {
@@ -165,7 +172,8 @@
         "claim": "The repair quote is dated 2026-11-18.",
         "confidence": 0.99,
         "attributes": {
-          "estimate_date": "2026-11-18"
+          "estimate_date": "2026-11-18",
+          "confidence_reason": "Fixed at 0.99: read in a text file."
         }
       },
       {
@@ -179,7 +187,8 @@
           "zone_parts": [
             "aile avant gauche",
             "portiere avant gauche"
-          ]
+          ],
+          "confidence_reason": "Fixed at 0.99: read in a text file."
         }
       },
       {
@@ -189,7 +198,8 @@
         "claim": "The repair quote reference is DEV-001.",
         "confidence": 0.99,
         "attributes": {
-          "reference": "DEV-001"
+          "reference": "DEV-001",
+          "confidence_reason": "Fixed at 0.99: read in a text file."
         }
       },
       {
@@ -206,7 +216,8 @@
             "front",
             "left"
           ],
-          "method": "svg-labels"
+          "method": "svg-labels",
+          "confidence_reason": "Fixed at 0.90: a drawing of the kit, read with rules."
         }
       },
       {
@@ -220,7 +231,8 @@
           "guarantee": "collision_damage",
           "in_policy": true,
           "excluded_by": null,
-          "clause_id": "C-01"
+          "clause_id": "C-01",
+          "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
         }
       },
       {
@@ -233,7 +245,8 @@
           "clause_id": "C-01",
           "title": "Collision damage",
           "rank": 1,
-          "score": 1.224
+          "score": 1.224,
+          "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
         }
       },
       {
@@ -246,7 +259,8 @@
           "clause_id": "C-02",
           "title": "Mechanical failure",
           "rank": 2,
-          "score": 1.03
+          "score": 1.03,
+          "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
         }
       },
       {
@@ -259,7 +273,8 @@
           "clause_id": "C-03",
           "title": "Evidence requirement",
           "rank": null,
-          "score": 0.0
+          "score": 0.0,
+          "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
         }
       },
       {
@@ -272,7 +287,8 @@
           "clause_id": "C-04",
           "title": "Fraud review",
           "rank": null,
-          "score": 0.0
+          "score": 0.0,
+          "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
         }
       },
       {
@@ -285,7 +301,8 @@
           "clause_id": "C-05",
           "title": "Deductible",
           "rank": null,
-          "score": 0.0
+          "score": 0.0,
+          "confidence_reason": "Fixed at 1.00: copied from the contract or the policy."
         }
       }
     ],
@@ -307,15 +324,15 @@
     "needs_human_check": true
   },
   "timings_ms": {
-    "total": 0.81,
-    "validation": 0.03,
-    "form_agent": 0.03,
-    "document_agent": 0.08,
-    "image_agent": 0.14,
+    "total": 0.96,
+    "validation": 0.04,
+    "form_agent": 0.06,
+    "document_agent": 0.09,
+    "image_agent": 0.15,
     "contract": 0.02,
-    "consistency": 0.04,
+    "consistency": 0.11,
     "fraud": 0.01,
-    "arbiter": 0.38,
+    "arbiter": 0.4,
     "citation_check": 0.01,
     "letter": 0.03
   },
