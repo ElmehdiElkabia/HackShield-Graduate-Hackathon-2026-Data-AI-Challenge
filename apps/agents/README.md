@@ -2,7 +2,7 @@
 
 The AI service of VeriClaim. It reads a car-insurance claim, collects evidence from the form, the repair quote and the photos, and returns a decision with citations.
 
-The model only extracts facts. Rules make every decision.
+The model only extracts facts. Rules make every decision. [How it works](ARCHITECTURE.md) explains the steps, our choices, the errors and the limits.
 
 ## Run it
 
@@ -136,6 +136,7 @@ Each file says in its first lines what it does and which task builds it.
 
 | Path | What it does | Task |
 |---|---|---|
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | How it works, our choices, the errors and the limits | T17 |
 | `app/main.py` | The API (FastAPI) | T01, T11 |
 | `app/config.py` | Settings from `.env` | T01 |
 | `app/models.py` | Data shapes: claim, evidence, decision | T02 |
