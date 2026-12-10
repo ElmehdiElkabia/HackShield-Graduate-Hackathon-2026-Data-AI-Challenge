@@ -131,15 +131,19 @@ def xml_bomb() -> bytes:
         entities += f'<!ENTITY a{i + 1} "{f"&a{i};" * 10}">'
     return f"<!DOCTYPE svg [{entities}]><svg><text>&a9;</text></svg>".encode()
 
-def slow_pdf() -> bytes:
-    """One page that draws the same heavy block 50 times: 5 KB, and minutes to read."""
-    writer = PdfWriter()
+def pdf_fonts() -> DictionaryObject:
     font = DictionaryObject({
         NameObject("/Type"): NameObject("/Font"),
         NameObject("/Subtype"): NameObject("/Type1"),
         NameObject("/BaseFont"): NameObject("/Helvetica"),
+        NameObject("/Encoding"): NameObject("/WinAnsiEncoding"),
     })
-    fonts = DictionaryObject({NameObject("/F1"): font})
+    return DictionaryObject({NameObject("/F1"): font})
+
+def slow_pdf() -> bytes:
+    """One page that draws the same heavy block 50 times: 5 KB, and minutes to read."""
+    writer = PdfWriter()
+    fonts = pdf_fonts()
     block = DecodedStreamObject()
     block.set_data(b"BT /F1 12 Tf " + b"(x) Tj 0 -1 Td " * 100_000 + b"ET")
     block[NameObject("/Subtype")] = NameObject("/Form")

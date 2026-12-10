@@ -40,6 +40,24 @@ It sends 58 broken or tricky claims (missing files, wrong dates, fake totals, hi
 
 The first run had 40 of 57 cases right; now it's 58 of 58. We fixed the code with these claims, so this is not our accuracy score.
 
+## Metrics
+
+```bash
+python -m eval.run_eval             # the 40 test claims, in a few seconds
+python -m eval.run_eval --photos    # also times real photos, about 2 minutes
+```
+
+The second one needs the vision model, see below. Both write these files in [`results/`](../../results):
+
+| File | What it is |
+|---|---|
+| [`metrics.md`](../../results/metrics.md) | The report: accuracy, fraud, proofs, speed and every mistake |
+| [`example-decision.json`](../../results/example-decision.json) | Case 001, as the API sends it |
+| `first-score.json` | Our first score, never changed |
+| `photo-speed.json` | The last measure with real photos |
+
+The 40 claims are in `eval/test_claims.json`. Their right answers come from the contract and were written before the first run. Never change an answer because the code got it wrong.
+
 ## API
 
 | Endpoint | What it does |
@@ -118,4 +136,5 @@ Each file says in its first lines what it does and which task builds it.
 | `eval/vision_check.py` | Photo accuracy check | T14 |
 | `eval/perturbations.py` | Stress tests | T15 |
 | `eval/run_eval.py` | Writes `results/metrics.md` | T16 |
+| `eval/test_claims.json` | The 40 test claims and their right answers | T16 |
 | `tests/` | Tests, run with `pytest` | all |

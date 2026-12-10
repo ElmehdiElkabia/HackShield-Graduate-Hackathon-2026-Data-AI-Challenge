@@ -3,11 +3,13 @@
 Task T08. score = 1 - (1 - BASE_RISK) x (1 - weight 1) x (1 - weight 2) x ...
 A high score means "a person must look at this", never "this is fraud" (clause C-04).
 The weights are set by hand, not learned: the kit has no labelled fraud data.
-An excluded claim is not scored, because nothing will be paid (case 004).
+Facts that contradict each other are never below "medium".
+A claim we refuse is not scored, because nothing will be paid (case 004).
 """
 
 from datetime import date
 
+from app.consistency import attribute
 from app.models import EvidenceStore, Fraud, FraudRisk, Signal
 
 BASE_RISK = 0.05
@@ -29,11 +31,9 @@ NOT_PROOF = "This is a signal, not proof of fraud."
 
 def score_fraud(store: EvidenceStore) -> Fraud:
     """Reads the store after the consistency check has filled it in."""
-    coverage = store.get("ev-contract-coverage")
-    excluded_by = coverage.attributes.get("excluded_by") if coverage else None
-    if excluded_by:
+    if reason := nothing_to_pay(store):
         note = (
-            f"Not scored: the contract excludes this claim ({excluded_by}), so nothing will be paid. "
+            f"Not scored: {reason}, so nothing will be paid. "
             "The consistency issues stay in the store for the audit."
         )
         return Fraud(score=0.0, risk="low", signals=[note])
@@ -47,13 +47,28 @@ def score_fraud(store: EvidenceStore) -> Fraud:
         keep *= 1 - signal.weight
     score = round(1 - keep, 3)
 
+    contradiction = any(issue.contradiction for issue in store.consistency.details)
+    if contradiction:
+        score = max(score, MEDIUM)
+
     risk = risk_band(score)
     evidence_missing = any(issue.code == "missing_evidence" for issue in store.consistency.details)
-    if evidence_missing and risk != "high":
+    if evidence_missing and not contradiction and risk != "high":
         risk = "unknown"  # we could not check everything, so we cannot say the risk is low
 
     lines = [f"{s.code} (+{s.weight:.2f}): {s.message} {NOT_PROOF}" for s in found]
     return Fraud(score=score, risk=risk, signals=lines, details=found)
+
+def nothing_to_pay(store: EvidenceStore) -> str | None:
+    """Why the arbiter refuses this claim whatever the fraud score. None when it could be paid."""
+    coverage = store.get("ev-contract-coverage")
+    if coverage and coverage.attributes["excluded_by"]:
+        return f"the contract excludes this claim ({coverage.attributes['excluded_by']})"
+    if coverage and coverage.attributes["guarantee"] and not coverage.attributes["in_policy"]:
+        return f"the policy does not include {coverage.attributes['guarantee']}"
+    if attribute(store, "ev-policy-period", "incident_in_period") is False:
+        return "the incident is outside the policy dates"
+    return None
 
 def consistency_signals(store: EvidenceStore) -> list[Signal]:
     signals = []

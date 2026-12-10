@@ -74,11 +74,39 @@ def test_small_amount_gap_weighs_less():
     assert fraud.details[0].weight == 0.15
 
 def test_missing_evidence_is_never_a_signal():
-    fraud = score_fraud(store_with_issues("missing_evidence"))
+    fraud = score_fraud(store_with_issues("missing_evidence", contradiction=False))
 
     assert fraud.details == []
     assert fraud.score == 0.05
     assert fraud.risk == "unknown"
+
+@pytest.mark.parametrize("code", ["declared_side_mismatch", "photo_quote_zone_mismatch", "quote_not_for_incident"])
+def test_a_contradiction_is_never_a_low_risk(code):
+    fraud = score_fraud(store_with_issues(code))
+
+    assert fraud.score == 0.30
+    assert fraud.risk == "medium"
+
+def test_a_doubt_alone_is_still_a_low_risk():
+    fraud = score_fraud(store_with_issues("quote_not_for_incident", contradiction=False))
+
+    assert fraud.risk == "low"
+
+def test_missing_evidence_does_not_hide_a_contradiction():
+    store = store_with_issues("declared_side_mismatch")
+    store.consistency.details += store_with_issues("missing_evidence", contradiction=False).consistency.details
+
+    assert score_fraud(store).risk == "medium"
+
+@pytest.mark.parametrize("change, reason", [
+    ({"policy_id": "POL-SYN-AUTO-004"}, "the policy does not include collision_damage"),
+    ({"incident": {"date": "2027-01-05", "type": "collision"}}, "the incident is outside the policy dates"),
+])
+def test_refused_claim_is_not_scored(change, reason):
+    fraud = score_fraud(build_store(kit_claim(1) | change))
+
+    assert (fraud.score, fraud.risk) == (0.0, "low")
+    assert fraud.signals[0].startswith(f"Not scored: {reason}")
 
 def test_missing_evidence_does_not_hide_a_high_score():
     store = store_with_issues("quote_before_incident", "amount_mismatch", "quote_not_for_incident", "missing_evidence")

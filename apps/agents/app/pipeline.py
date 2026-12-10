@@ -15,9 +15,9 @@ from app.agents.image_svg import read_images
 from app.agents.image_vlm import read_photos
 from app.arbiter import decide
 from app.citations import apply_citation_check
-from app.consistency import attribute, check_consistency
+from app.consistency import check_consistency
 from app.contract import read_contract
-from app.fraud import score_fraud
+from app.fraud import nothing_to_pay, score_fraud
 from app.letter import write_letter
 from app.models import Attachment, ClaimResult, Decision, ErrorInfo, EvidenceStore, InputFile, Letter
 from app.validation import CheckedClaim, check_claim
@@ -109,8 +109,8 @@ def judge(store: EvidenceStore, errors: list[ErrorInfo], steps: Steps) -> tuple[
     with steps.run("consistency"):
         store.consistency = check_consistency(store)
 
-    if attribute(store, "ev-contract-coverage", "excluded_by"):
-        store.fraud = score_fraud(store)  # only notes that an excluded claim is not scored
+    if nothing_to_pay(store):
+        store.fraud = score_fraud(store)  # only notes that a refused claim is not scored
         steps.skip("fraud")
     else:
         with steps.run("fraud"):

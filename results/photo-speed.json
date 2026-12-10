@@ -1,0 +1,110 @@
+{
+  "date": "2026-12-10",
+  "claims": [
+    {
+      "photos": 1,
+      "seconds": 2.83,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 3,
+      "seconds": 8.75,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 5,
+      "seconds": 7.9,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 1,
+      "seconds": 2.82,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 3,
+      "seconds": 8.57,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 5,
+      "seconds": 7.95,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 1,
+      "seconds": 2.92,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 3,
+      "seconds": 8.64,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 5,
+      "seconds": 8.77,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 1,
+      "seconds": 2.89,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 3,
+      "seconds": 8.61,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 5,
+      "seconds": 8.04,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 1,
+      "seconds": 2.73,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 3,
+      "seconds": 8.2,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    },
+    {
+      "photos": 5,
+      "seconds": 7.6,
+      "answer": "undetermined human_review",
+      "no_answer": 0,
+      "bad_photos": 0
+    }
+  ]
+}
