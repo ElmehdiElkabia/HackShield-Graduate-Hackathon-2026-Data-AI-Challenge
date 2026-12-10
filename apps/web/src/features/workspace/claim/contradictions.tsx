@@ -1,6 +1,7 @@
 "use client";
 import type { ClaimInput, ClaimResult } from "@/lib/ai/types";
-import { compareClaim, type ComparisonStatus, type PolicyPeriod } from "@/lib/analysis/contradictions";
+import { Fragment, type ReactNode } from "react";
+import { compareClaim, type Comparison, type ComparisonStatus, type PolicyPeriod } from "@/lib/analysis/contradictions";
 import { StatusBadge } from "../kit/status";
 import { Notice } from "../kit/states";
 
@@ -17,7 +18,20 @@ const statusText: Record<ComparisonStatus, { label: string; tone: string }> = {
  * Declared facts next to what the engine extracted, for the analyst to read. It never recomputes or
  * overrides the engine: the engine's consistency status, fraud score and signals are shown as returned.
  */
-export function ContradictionExplorer({ input, r, policy, onOpen }: { input: ClaimInput; r: ClaimResult; policy?: PolicyPeriod | null; onOpen?: (evidenceId: string) => void }) {
+export function ContradictionExplorer({
+  input,
+  r,
+  policy,
+  onOpen,
+  extra,
+}: {
+  input: ClaimInput;
+  r: ClaimResult;
+  policy?: PolicyPeriod | null;
+  onOpen?: (evidenceId: string) => void;
+  /** Optional content under each comparison topic (e.g. reviewer annotations), shown once per topic. */
+  extra?: (topic: Comparison["topic"]) => ReactNode;
+}) {
   const list = compareClaim(input, r, policy);
   return (
     <div>
@@ -42,7 +56,8 @@ export function ContradictionExplorer({ input, r, policy, onOpen }: { input: Cla
         </thead>
         <tbody>
           {list.map((c, i) => (
-            <tr key={i} className={c.status === "differs" ? "is-diff" : c.status === "outside" ? "is-out" : ""}>
+            <Fragment key={i}>
+            <tr className={c.status === "differs" ? "is-diff" : c.status === "outside" ? "is-out" : ""}>
               <td>
                 {c.label}
                 {c.note && <small>{c.note}</small>}
@@ -69,12 +84,18 @@ export function ContradictionExplorer({ input, r, policy, onOpen }: { input: Cla
                 <span className={"vc-badge " + statusText[c.status].tone}>{statusText[c.status].label}</span>
               </td>
             </tr>
+            {extra && list.findLastIndex((x) => x.topic === c.topic) === i && (
+              <tr className="vc-compare-extra">
+                <td colSpan={6}>{extra(c.topic)}</td>
+              </tr>
+            )}
+            </Fragment>
           ))}
         </tbody>
       </table>
       <Notice>
-        These comparisons explain the record; they do not change the engine&apos;s decision or score. A difference or a high fraud risk is a reason to investigate,
-        not proof of fraud.
+        These comparisons explain the record; they do not change the engine&apos;s decision or score. A difference is a suspected inconsistency and a
+        high fraud risk is a risk signal: both mean further investigation is required, not that fraud occurred.
       </Notice>
     </div>
   );

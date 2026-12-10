@@ -106,7 +106,7 @@ export function ClaimRecord({ detail }: { detail: ClaimDetail }) {
       {!detail.allowed.edit && !c.archived && (
         <p className="vc-muted vc-small vc-gap">
           {c.status === "received" || c.status === "failed"
-            ? "Your role cannot edit claim details."
+            ? "Claim details cannot be edited right now."
             : "Details are locked once an analysis has used them, so the AI decision stays traceable to its inputs."}
         </p>
       )}

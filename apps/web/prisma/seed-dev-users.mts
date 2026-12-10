@@ -1,17 +1,18 @@
 /**
- * Creates or refreshes the three synthetic demonstration accounts.
- * Opt-in only: VERICLAIM_DEV_SEED=true and DEV_*_PASSWORD in .env.local (never committed).
+ * Creates or refreshes the single designated administrator account (idempotent).
+ * Opt-in only: VERICLAIM_DEV_SEED=true and DEV_ADMIN_PASSWORD in .env.local (never committed);
+ * optional ADMIN_EMAIL / ADMIN_NAME. Other accounts are never created, changed or promoted.
  * Usage: npm run seed:dev-users
  */
 import { config } from "dotenv";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client.ts";
-import { devAccountsFromEnv, seedAccounts } from "../src/lib/auth/seed.ts";
+import { adminAccountFromEnv, seedAccounts } from "../src/lib/auth/seed.ts";
 import { hashPassword, verifyPassword } from "../src/lib/auth/password.ts";
 
 config({ path: [".env.local", ".env"], quiet: true });
 
-const accounts = devAccountsFromEnv(process.env);
+const accounts = adminAccountFromEnv(process.env);
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL is required");
 const db = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
@@ -31,7 +32,7 @@ try {
     },
     { hash: hashPassword, verify: verifyPassword },
   );
-  console.log(`Demonstration accounts: ${result.created} created, ${result.updated} updated, ${result.unchanged} unchanged.`);
+  console.log(`Administrator account: ${result.created} created, ${result.updated} updated, ${result.unchanged} unchanged.`);
 } finally {
   await db.$disconnect();
 }

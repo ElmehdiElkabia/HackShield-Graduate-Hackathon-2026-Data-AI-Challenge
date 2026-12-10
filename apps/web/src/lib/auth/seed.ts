@@ -1,7 +1,7 @@
 import type { Role } from "./permissions.ts";
 
 export type SeedAccount = { email: string; name: string; role: Role; password: string };
-export type ExistingAccount = { id: string; name: string; role: string; active: boolean; passwordHash: string | null };
+export type ExistingAccount = { id: string; name: string; role: string | null; active: boolean; passwordHash: string | null };
 export type SeedStore = {
   find: (email: string) => Promise<ExistingAccount | null>;
   create: (data: { email: string; name: string; role: Role; passwordHash: string }) => Promise<{ id: string }>;
@@ -10,24 +10,20 @@ export type SeedStore = {
 };
 export type Hasher = { hash: (p: string) => Promise<string>; verify: (p: string, h: string | null) => Promise<boolean> };
 
-const demo: [string, string, Role, string][] = [
-  ["admin@vericlaim.example", "Demo Insurance Analyst", "ADMIN", "DEV_ADMIN_PASSWORD"],
-  ["handler@vericlaim.example", "Demo Claim Handler", "CLAIM_HANDLER", "DEV_HANDLER_PASSWORD"],
-  ["analyst@vericlaim.example", "Demo Fraud Analyst", "FRAUD_ANALYST", "DEV_ANALYST_PASSWORD"],
-];
-
 /**
- * Synthetic demonstration accounts. Refuses to run unless explicitly enabled outside production,
- * and reads every password from the local environment (never from source control).
+ * The single designated administrator. Refuses to run unless explicitly enabled outside production.
+ * The password always comes from the local environment (never from source control):
+ *   VERICLAIM_DEV_SEED=true, DEV_ADMIN_PASSWORD (12+ characters),
+ *   optional ADMIN_EMAIL (default admin@vericlaim.example) and ADMIN_NAME.
  */
-export function devAccountsFromEnv(env: Record<string, string | undefined>): SeedAccount[] {
-  if (env.NODE_ENV === "production") throw new Error("Refusing to seed demonstration accounts in production.");
-  if (env.VERICLAIM_DEV_SEED !== "true") throw new Error("Set VERICLAIM_DEV_SEED=true in your local environment to create demonstration accounts.");
-  return demo.map(([email, name, role, key]) => {
-    const password = env[key];
-    if (!password || password.length < 12) throw new Error(`${key} must be set locally to at least 12 characters.`);
-    return { email, name, role, password };
-  });
+export function adminAccountFromEnv(env: Record<string, string | undefined>): SeedAccount[] {
+  if (env.NODE_ENV === "production") throw new Error("Refusing to seed the development administrator in production.");
+  if (env.VERICLAIM_DEV_SEED !== "true") throw new Error("Set VERICLAIM_DEV_SEED=true in your local environment to create the administrator account.");
+  const password = env.DEV_ADMIN_PASSWORD;
+  if (!password || password.length < 12) throw new Error("DEV_ADMIN_PASSWORD must be set locally to at least 12 characters.");
+  const email = (env.ADMIN_EMAIL ?? "admin@vericlaim.example").trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("ADMIN_EMAIL is not a valid email address.");
+  return [{ email, name: env.ADMIN_NAME?.trim() || "VeriClaim Administrator", role: "ADMIN", password }];
 }
 
 /**
@@ -44,6 +40,8 @@ export async function seedAccounts(accounts: SeedAccount[], store: SeedStore, ha
       result.created++;
       continue;
     }
+    // No automatic privilege escalation: a retired account (no role) is never turned into an administrator.
+    if (existing.role === null) throw new Error(`${a.email} is a retired account kept for traceability; choose another ADMIN_EMAIL.`);
     const passwordOk = await hasher.verify(a.password, existing.passwordHash);
     const change = {
       ...(existing.name !== a.name ? { name: a.name } : {}),

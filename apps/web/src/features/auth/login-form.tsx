@@ -101,7 +101,7 @@ export function LoginForm({ returnTo, notice }: { returnTo: string; notice?: str
           {pending ? <Loader2 size={16} className="vc-spin" aria-hidden /> : <LockKeyhole size={16} aria-hidden />}
           {pending ? "Signing in…" : "Sign in"}
         </button>
-        <p className="vc-loginhelp">Accounts are created by an administrator. There is no self-registration.</p>
+        <p className="vc-loginhelp">Access is limited to the VeriClaim administrator. There is no self-registration.</p>
       </form>
     </div>
   );

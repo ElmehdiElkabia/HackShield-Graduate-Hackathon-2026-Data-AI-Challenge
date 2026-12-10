@@ -26,7 +26,7 @@ From another terminal, check database connectivity through the app.
 curl -i http://localhost:3000/api/db/health
 ```
 
-The endpoint returns HTTP 200 when PostgreSQL responds and HTTP 503 when it is unavailable. The seed uses the official sample claim and EvidenceStore fixture, adds three synthetic users, and creates file metadata, a failed run, a successful retry, a human review and an audit event. You can rerun the seed without duplicating the fixture records.
+The endpoint returns HTTP 200 when PostgreSQL responds and HTTP 503 when it is unavailable. `npx prisma db seed` loads the official synthetic policy catalog and the standalone sample policy. The optional evaluation seed (`prisma/seed-evaluation.mts`) uses the official sample claim and EvidenceStore fixture, adds one retired, inactive historical reviewer (never able to sign in), and creates file metadata, a failed run, a successful retry, a human review and an audit event. Both can be rerun without duplicating records.
 
 From `apps/web`, run `npm run build` and then `npm run start` for a production-mode smoke test. The build generates the Prisma client automatically.
 
@@ -69,23 +69,13 @@ echo "AUTH_SECRET=$(openssl rand -base64 32)" >> .env.local
 
 In production behind a proxy or on a custom domain, also set `AUTH_URL` and `AUTH_TRUST_HOST=true`.
 
-For local demonstration accounts, add `VERICLAIM_DEV_SEED=true` and `DEV_ADMIN_PASSWORD`, `DEV_HANDLER_PASSWORD` and `DEV_ANALYST_PASSWORD` (12+ characters each) to `.env.local`, then run the seed. It is idempotent and refuses to run when `NODE_ENV=production`. It creates `admin@vericlaim.example`, `handler@vericlaim.example` and `analyst@vericlaim.example`.
+VeriClaim has **one application role, the administrator**, with access to the whole workspace (claims, dossier intake, evidence, analyses, human review, fraud investigation, evaluation, audit trail and settings). Provision the single designated administrator locally: add `VERICLAIM_DEV_SEED=true` and `DEV_ADMIN_PASSWORD` (12+ characters) to `.env.local`, optionally `ADMIN_EMAIL` (default `admin@vericlaim.example`) and `ADMIN_NAME`, then run the seed. It is idempotent, hashes the password with Argon2id, refuses to run when `NODE_ENV=production`, never touches other accounts and never promotes a retired account.
 
 ```bash
 npm run seed:dev-users
 ```
 
-| Capability | Administrator | Claim handler | Fraud analyst |
-| --- | :-: | :-: | :-: |
-| View authorized claims, analyses, evidence, evaluation | ✓ | ✓ | ✓ |
-| Create claims and launch analyses | ✓ | ✓ | — |
-| Human review decisions | ✓ | ✓ | — |
-| Escalate to fraud review | ✓ | ✓ | — |
-| Fraud review decisions on authorized claims | ✓ | ✓ | ✓ |
-| Audit trail | ✓ | — | — |
-| Manage users and workspace settings | ✓ | — | — |
-
-Claim visibility: administrators see every claim. Handlers see claims they created, claims assigned to them and unassigned claims in either review queue. Fraud analysts see claims assigned to them and claims in the fraud review queue. The four static synthetic fixtures are visible to every signed-in role. Permissions are checked on the server in every page, API route and action; the sidebar only hides what a role cannot use. `GET /api/db/health` stays public as a liveness probe and returns no data.
+There is no registration and no in-app account creation. Accounts that held the former `CLAIM_HANDLER` or `FRAUD_ANALYST` roles were retired by migration `20261213000000_single_admin_role`: they stay in the database so historical claims, reviews and audit records keep their author, their former role is kept in `User.retiredRole`, they are inactive, their sessions were revoked, and a database check prevents any account without a role from being active. Every page, API route and action still verifies on the server that the session belongs to an active administrator, and every service still checks that files, runs, reviews and annotations belong to the claim in the URL. `GET /api/db/health` stays public as a liveness probe and returns no data.
 
 Integration checks against a running dev server with the demonstration accounts seeded:
 

@@ -19,8 +19,10 @@ export function useWorkspace(scope: WorkspaceScope = "all", enabled = true) {
           r.status === 401
             ? "Your session has ended. Sign in again."
             : r.status === 403
-              ? "Your role cannot open this workspace."
-              : "The claims database is unavailable (" + r.status + "). No data is shown instead.",
+              ? "Your account is not authorized to open this workspace."
+              : r.status === 503
+                ? "The claims database is unavailable. No data is shown instead; try again shortly."
+                : "The workspace could not be loaded (" + r.status + "). No data is shown instead.",
         );
       return r.json();
     },

@@ -178,7 +178,7 @@ export function ClaimEvidence({ id }: { id: string }) {
               />
             </label>
           )}
-          {!data.allowed.upload && <p className="vc-muted vc-small">Evidence is locked while an analysis runs, on archived claims, or for your role.</p>}
+          {!data.allowed.upload && <p className="vc-muted vc-small">Evidence is locked while an analysis runs, and on archived claims.</p>}
           {notice && (
             <Notice tone="risk">
               <span role="alert">{notice}</span>

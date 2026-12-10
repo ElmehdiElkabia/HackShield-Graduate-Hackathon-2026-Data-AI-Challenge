@@ -19,6 +19,8 @@ import { State } from "./shared";
 import { useSelectedRun } from "./claim/use-run";
 import { ProvenanceBadge, ProvenanceNotice, RunSelector } from "./claim/provenance";
 import { ContradictionExplorer } from "./claim/contradictions";
+import { useReviewState } from "./claims-api";
+import { AssertionReviews, LetterReview, SemanticSummary } from "./claim/human-review";
 import { ClaimHistory, ClaimRecord } from "./claim/record";
 import { ClaimEvidence } from "./claim/evidence-files";
 import { label, money, link, type Row } from "./model";
@@ -154,6 +156,7 @@ function Assertions({ r, onOpen, graphHref }: { r: ClaimResult; onOpen: (id: str
 
 export function Detail() {
   const { id, q, row, detail, view, viewQuery, runs, selected, select } = useSelectedRun();
+  const review = useReviewState(id, view?.validation.status === "valid" ? selected : null).data;
   const [tab, setTab] = useState<Tab>("overview"),
     [inspect, setInspect] = useState<string | null>(null),
     [copied, setCopied] = useState(false);
@@ -278,7 +281,14 @@ export function Detail() {
                   </section>
                   <section className="vc-card vc-card-pad">
                     <SectionHeader title="Evidence-backed assertions" count={r.assertions.length} aside={<button type="button" className="vc-linkbtn" onClick={() => setTab("reasoning")}>Full reasoning</button>} />
+                    {review && selected ? (
+                    <>
+                      <SemanticSummary metrics={review.metrics} />
+                      <AssertionReviews claimId={id} runId={selected} r={r} state={review} onOpen={setInspect} graphHref={graphHref} />
+                    </>
+                  ) : (
                     <Assertions r={r} onOpen={setInspect} graphHref={graphHref} />
+                  )}
                   </section>
                 </div>
                 <div className="vc-colstack">
@@ -469,8 +479,17 @@ export function Detail() {
             )}
             {tab === "letter" && (
               <div className="vc-letterwrap">
-                <Notice tone="warning">
-                  <b>Draft.</b> A person must check this letter before it is sent to the policyholder.
+                {review && selected && (
+                  <section className="vc-card vc-card-pad">
+                    <SectionHeader title="Letter review" />
+                    <LetterReview key={review.tasks.map((t) => t.id + t.version).join()} claimId={id} runId={selected} r={r} state={review} />
+                  </section>
+                )}
+                <Notice tone={review?.aiLetterRequiresRevision ? "risk" : "warning"}>
+                  <b>{review?.aiLetterRequiresRevision ? "AI draft requires revision." : "AI draft."}</b>{" "}
+                  {review?.aiLetterRequiresRevision
+                    ? "The human decision differs from the AI decision, so this original draft is inconsistent and must not be used as is."
+                    : "A person must check this letter before it is sent to the policyholder. It is kept unchanged."}
                 </Notice>
                 <article className="vc-letter" lang={r.letter.language}>
                   <header>

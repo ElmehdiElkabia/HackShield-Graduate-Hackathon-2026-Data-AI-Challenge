@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { MAX_PASSWORD_LENGTH } from "./password.ts";
 import type { AttemptLimiter } from "./rate-limit.ts";
-import type { Role } from "./permissions.ts";
+import { isRole, type Role } from "./permissions.ts";
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
 
@@ -15,7 +15,7 @@ export type StoredUser = {
   id: string;
   email: string;
   name: string;
-  role: Role;
+  role: Role | null;
   active: boolean;
   passwordHash: string | null;
   sessionVersion: number;
@@ -70,13 +70,14 @@ export async function authenticate(raw: unknown, client: string, deps: AuthDeps)
       await deps.audit({ action: "auth.login_throttled", actorId: user?.id, metadata: { outcome: "blocked", email_ref: ref } });
     return { ok: false, reason: "invalid" };
   }
-  if (!user.active) {
+  // Retired accounts (no application role) are refused like disabled ones.
+  if (!user.active || !isRole(user.role)) {
     await deps.audit({ action: "auth.login_denied", actorId: user.id, metadata: { outcome: "failure", reason: "account_disabled" } });
     return { ok: false, reason: "disabled" };
   }
   deps.accountLimiter.clear(email);
   await deps.audit({ action: "auth.login_succeeded", actorId: user.id, metadata: { outcome: "success" } });
-  return { ok: true, user: { id: user.id, email: user.email, name: user.name, role: user.role, sessionVersion: user.sessionVersion } };
+  return { ok: true, user: { id: user.id, email: user.email, name: user.name, role: user.role as Role, sessionVersion: user.sessionVersion } };
 }
 
 /** Absolute session lifetime, independent of the sliding JWT expiry. */

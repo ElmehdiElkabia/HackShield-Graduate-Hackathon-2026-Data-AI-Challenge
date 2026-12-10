@@ -1,5 +1,6 @@
 import type { ClaimResult } from "../ai/types.ts";
 import { clauseOf, resolveSource } from "./refs.ts";
+import type { SemanticMetrics } from "./semantic.ts";
 
 export type CheckStatus = "pass" | "fail" | "not_verified" | "human_reviewed" | "not_available";
 export type Check = { id: "schema" | "references" | "sources" | "semantic"; label: string; status: CheckStatus; detail: string };
@@ -14,7 +15,14 @@ export type FileAvailability = { file_id: string; available: boolean };
  */
 export function traceability(
   r: ClaimResult,
-  opts: { schemaValid: boolean; schemaIssues?: string[]; files?: FileAvailability[]; review?: { decision: string; reviewer: string } | null } = { schemaValid: true },
+  opts: {
+    schemaValid: boolean;
+    schemaIssues?: string[];
+    files?: FileAvailability[];
+    review?: { decision: string; reviewer: string } | null;
+    /** Per-assertion human assessments of this run (Task 11). Takes precedence over a decision-level review. */
+    semantic?: SemanticMetrics;
+  } = { schemaValid: true },
 ) {
   const ids = new Set(r.evidence_store.evidences.map((e) => e.evidence_id));
   const refs = r.assertions.flatMap((a) => a.evidence_ids);
@@ -63,7 +71,14 @@ export function traceability(
           ? `${unresolvedSources.length} evidence sources cannot be resolved; ${unavailableFiles.length} input files are not available for inspection.`
           : "Every evidence source resolves to an input file, the declaration or a contract document, and every input file can be opened.",
     },
-    opts.review
+    opts.semantic && opts.semantic.reviewed > 0
+      ? {
+          id: "semantic",
+          label: "Semantic support (human)",
+          status: opts.semantic.reviewed === opts.semantic.total && opts.semantic.supported === opts.semantic.total ? "pass" : opts.semantic.unsupported ? "fail" : "human_reviewed",
+          detail: `${opts.semantic.reviewed} of ${opts.semantic.total} assertions assessed by a reviewer: ${opts.semantic.supported} supported, ${opts.semantic.insufficient} insufficient, ${opts.semantic.unsupported} unsupported, ${opts.semantic.unreviewed} unreviewed. Human judgement, not an automated accuracy measure.`,
+        }
+      : opts.review
       ? {
           id: "semantic",
           label: "Semantic support",

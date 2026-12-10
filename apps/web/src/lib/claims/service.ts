@@ -121,6 +121,7 @@ const runSelect = {
   jobSnapshot: true,
   fileManifest: true,
   reviews: { orderBy: { createdAt: "desc" }, take: 1, select: { decision: true, createdAt: true, reviewer: { select: { name: true } } } },
+  reviewTasks: { select: { type: true, status: true, humanDecision: true } },
 } satisfies Prisma.AnalysisRunSelect;
 type RunRecord = Prisma.AnalysisRunGetPayload<{ select: typeof runSelect }>;
 
@@ -160,6 +161,10 @@ export function toRow(c: SummaryRecord, runs: RunRecord[]): Row {
       : undefined,
     history: runs.map((a) => ({ status: a.status, date: a.createdAt.toISOString() })),
     fileUrls: manifestUrls(c.reference, run?.fileManifest),
+    runId: run?.id,
+    engineMode: run?.engineMode ?? null,
+    queue: c.queue,
+    reviewTasks: run?.reviewTasks ?? [],
   };
 }
 

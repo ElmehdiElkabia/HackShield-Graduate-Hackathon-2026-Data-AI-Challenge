@@ -124,3 +124,57 @@ export type RunView = {
   review: { decision: string; rationale: string; reviewer: string; date: string } | null;
   policy: PolicyInfo;
 };
+
+export type ReviewTypeName = "HUMAN" | "FRAUD";
+export type ReviewTaskView = {
+  id: string;
+  type: ReviewTypeName;
+  status: "IN_PROGRESS" | "EVIDENCE_REQUESTED" | "ESCALATED" | "COMPLETED";
+  aiDecision: string;
+  humanDecision: "CONFIRM_COVERAGE" | "DECLINE_COVERAGE" | "UNDETERMINED" | null;
+  override: boolean;
+  justification: string | null;
+  evidenceIds: string[];
+  clauseIds: string[];
+  startedBy: string;
+  completedBy: string | null;
+  createdAt: string;
+  completedAt: string | null;
+  version: number;
+  letter: { status: "NOT_REVIEWED" | "REQUIRES_REVISION" | "REVIEWED"; text: string | null; reviewedBy: string | null; reviewedAt: string | null };
+};
+export type AssessmentView = {
+  id: string;
+  index: number;
+  verdict: "SUPPORTED" | "UNSUPPORTED" | "INSUFFICIENT_EVIDENCE";
+  justification: string | null;
+  evidenceIds: string[];
+  reviewer: string;
+  date: string;
+};
+export type AnnotationView = {
+  id: string;
+  targetType: "EVIDENCE" | "CONSISTENCY_ISSUE" | "FRAUD_SIGNAL" | "COMPARISON";
+  target: string;
+  category: "OBSERVATION" | "CLARIFICATION" | "CONCERN" | "CONTRADICTION" | "MISSING_INFORMATION";
+  body: string;
+  author: string;
+  editedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+  revisions: number;
+};
+/** Human review state of one analysis run. The AI result itself comes from the run view. */
+export type ReviewState = {
+  runId: string;
+  latest: boolean;
+  tasks: ReviewTaskView[];
+  /** Current assessment per assertion index (absent = unreviewed) and every earlier revision. */
+  assessments: AssessmentView[];
+  history: AssessmentView[];
+  annotations: AnnotationView[];
+  metrics: import("@/lib/analysis/semantic").SemanticMetrics;
+  /** The AI draft letter must be revised when the human decision differs from the AI decision. */
+  aiLetterRequiresRevision: boolean;
+};

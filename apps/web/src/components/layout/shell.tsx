@@ -23,7 +23,7 @@ import { api } from "@/features/workspace/claims-api";
 import type { DashboardStats } from "@/lib/claims/types";
 import { initials } from "@/features/workspace/kit/primitives";
 import { UserProvider, useUser, type ClientUser } from "@/features/auth/user-context";
-import { can, type Permission } from "@/lib/auth/permissions";
+import { can, roleLabel, type Permission } from "@/lib/auth/permissions";
 import { logout } from "@/app/login/actions";
 
 type NavLink = {
@@ -179,7 +179,7 @@ function Frame({ children }: { children: React.ReactNode }) {
           </nav>
           <div className="profile">
             <Link href="/profile" className="account-profile" title={user.email} aria-label={"Profile for " + user.name} onClick={close}>
-              <i aria-hidden>{initials(user.name)}</i><span><b>{user.name}</b><small>{user.email}</small></span>
+              <i aria-hidden>{initials(user.name)}</i><span><b>{user.name}</b><small>{roleLabel[user.role]}</small></span>
             </Link>
             <button type="button" className="account-logout" aria-label="Logout" disabled={leaving} onClick={async () => {
               setLeaving(true);

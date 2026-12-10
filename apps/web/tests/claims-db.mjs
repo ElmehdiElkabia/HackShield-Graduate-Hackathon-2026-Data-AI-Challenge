@@ -5,9 +5,9 @@ import pg from "pg";
 config({ path: [".env.local", ".env"], quiet: true });
 const origin = process.env.CLAIMS_TEST_URL ?? "http://127.0.0.1:3000";
 assert.ok(["127.0.0.1", "localhost"].includes(new URL(origin).hostname));
-assert.ok(process.env.DEV_HANDLER_PASSWORD, "seed the demonstration accounts first");
+assert.ok(process.env.DEV_ADMIN_PASSWORD, "seed the administrator first (npm run seed:dev-users)");
 
-// Sign in as the demonstration claim handler through Auth.js (double-submit CSRF token).
+// Sign in as the administrator through Auth.js (double-submit CSRF token).
 const jar = new Map();
 const remember = (res) => {
   for (const c of res.headers.getSetCookie()) {
@@ -24,10 +24,10 @@ remember(
     method: "POST",
     redirect: "manual",
     headers: { cookie: cookie() },
-    body: new URLSearchParams({ csrfToken, email: "handler@vericlaim.example", password: process.env.DEV_HANDLER_PASSWORD }),
+    body: new URLSearchParams({ csrfToken, email: "admin@vericlaim.example", password: process.env.DEV_ADMIN_PASSWORD }),
   }),
 );
-assert.ok([...jar.keys()].some((k) => k.includes("session-token")), "handler sign-in failed");
+assert.ok([...jar.keys()].some((k) => k.includes("session-token")), "administrator sign-in failed");
 const headers = { cookie: cookie(), origin, "Idempotency-Key": crypto.randomUUID() };
 const health = await fetch(origin + "/api/ai/health", { headers });
 assert.equal((await health.json()).mode, "mock");

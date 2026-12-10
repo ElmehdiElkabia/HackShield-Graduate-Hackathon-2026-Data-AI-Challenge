@@ -16,10 +16,11 @@ export class ApiError extends Error {
 
 const generic: Record<number, string> = {
   401: "Your session has ended. Sign in again.",
-  403: "Your role cannot perform this action.",
+  403: "Your account is not authorized to perform this action.",
   404: "This claim does not exist or is not available to you.",
   409: "The claim changed or is in a state that does not allow this action.",
   422: "Some details are invalid.",
+  503: "The claims database is unavailable. Try again shortly.",
 };
 
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {
@@ -32,7 +33,7 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-export const sendJson = <T>(url: string, method: "POST" | "PATCH", body: unknown, headers: Record<string, string> = {}) =>
+export const sendJson = <T>(url: string, method: "POST" | "PATCH" | "PUT", body: unknown, headers: Record<string, string> = {}) =>
   api<T>(url, { method, headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
 
 const claimUrl = (id: string) => "/api/claims/" + encodeURIComponent(id);
@@ -96,3 +97,14 @@ export function useRunView(id: string, runId: string | null) {
     retry: false,
   });
 }
+
+/** Human review state (tasks, assessments, annotations, semantic metrics) of one analysis run. */
+export function useReviewState(id: string, runId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["claim", id, "review", runId],
+    queryFn: () => api<import("@/lib/claims/types").ReviewState>(claimUrl(id) + "/analyses/" + encodeURIComponent(runId!) + "/review"),
+    enabled: !!id && !!runId,
+    retry: false,
+  });
+}
+export const reviewUrl = (id: string, runId: string) => claimUrl(id) + "/analyses/" + encodeURIComponent(runId) + "/review";

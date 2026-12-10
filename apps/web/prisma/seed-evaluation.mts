@@ -21,9 +21,9 @@ async function seed() {
   await prisma.$transaction(async (tx) => {
     await tx.user.createMany({
       data: [
-        { email: "admin@example.invalid", name: "Demo Admin", role: "ADMIN" },
-        { email: reviewerEmail, name: "Demo Claim Handler", role: "CLAIM_HANDLER" },
-        { email: "fraud@example.invalid", name: "Demo Fraud Analyst", role: "FRAUD_ANALYST" },
+        // Historical reviewer of the seeded evaluation record. No role and inactive: it identifies who
+        // reviewed, and can never sign in. The designated administrator comes from seed:dev-users.
+        { email: reviewerEmail, name: "Demo Reviewer (historical)", role: null, retiredRole: "CLAIM_HANDLER", active: false },
       ],
       skipDuplicates: true,
     });

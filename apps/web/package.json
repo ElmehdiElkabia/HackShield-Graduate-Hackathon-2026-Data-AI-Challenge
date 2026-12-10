@@ -18,6 +18,7 @@
     "test:claim-management-db": "node --test tests/claim-management-db.mjs",
     "test:files-db": "node --test --test-concurrency=1 tests/files-db.mjs",
     "test:analysis-db": "node --test --test-concurrency=1 tests/analysis-db.mjs",
+    "test:review-db": "node --test --test-concurrency=1 tests/review-db.mjs",
     "seed:dev-users": "node prisma/seed-dev-users.mts"
   },
   "dependencies": {

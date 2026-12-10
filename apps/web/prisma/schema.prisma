@@ -8,10 +8,9 @@ datasource db {
   provider = "postgresql"
 }
 
+/// The only application role. Accounts without a role cannot sign in (see User.retiredRole).
 enum UserRole {
   ADMIN
-  CLAIM_HANDLER
-  FRAUD_ANALYST
 }
 
 enum ClaimStatus {
@@ -41,6 +40,57 @@ enum ReviewDecision {
   DECLINE
   REQUEST_INFORMATION
   ESCALATE
+  KEEP_UNDETERMINED
+}
+
+/// Which review queue a review task belongs to.
+enum ReviewType {
+  HUMAN
+  FRAUD
+}
+
+/// Lifecycle of one review of one analysis run. "Pending" is the absence of a task.
+enum ReviewTaskStatus {
+  IN_PROGRESS
+  EVIDENCE_REQUESTED
+  ESCALATED
+  COMPLETED
+}
+
+/// The reviewer's coverage decision. Kept apart from the AI CoverageDecision.
+enum HumanDecision {
+  CONFIRM_COVERAGE
+  DECLINE_COVERAGE
+  UNDETERMINED
+}
+
+/// A reviewer's semantic judgement of one decision assertion. "Unreviewed" is the absence of a row.
+enum AssertionVerdict {
+  SUPPORTED
+  UNSUPPORTED
+  INSUFFICIENT_EVIDENCE
+}
+
+enum AnnotationCategory {
+  OBSERVATION
+  CLARIFICATION
+  CONCERN
+  CONTRADICTION
+  MISSING_INFORMATION
+}
+
+/// What an annotation is attached to inside one analysis result.
+enum AnnotationTarget {
+  EVIDENCE
+  CONSISTENCY_ISSUE
+  FRAUD_SIGNAL
+  COMPARISON
+}
+
+enum LetterReviewStatus {
+  NOT_REVIEWED
+  REQUIRES_REVISION
+  REVIEWED
 }
 
 /// AI coverage outcome of the latest completed analysis. Separate from processing status and review route.
@@ -92,26 +142,36 @@ enum FileOrigin {
 }
 
 model User {
-  id             String      @id @default(uuid()) @db.Uuid
+  id                   String               @id @default(uuid()) @db.Uuid
   /// Stored lower-cased and trimmed; the application normalizes before every write and lookup.
-  email          String      @unique
-  name           String
-  role           UserRole
+  email                String               @unique
+  name                 String
+  /// Null for retired accounts: kept for traceability of their claims, reviews and audit records,
+  /// never able to sign in (database check: an account without a role is inactive).
+  role                 UserRole?
+  /// Role the account had before roles were reduced to ADMIN (e.g. CLAIM_HANDLER). Informational only.
+  retiredRole          String?
   /// Argon2id PHC string. Null means the account cannot sign in with a password.
-  passwordHash   String?
-  active         Boolean     @default(true)
+  passwordHash         String?
+  active               Boolean              @default(true)
   /// Incremented on role change, deactivation or password change to revoke existing sessions.
-  sessionVersion Int         @default(0)
-  lastLoginAt    DateTime?   @db.Timestamptz(3)
-  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
-  reviews        Review[]
-  auditLogs      AuditLog[]
-  createdClaims  Claim[]     @relation("ClaimCreator")
-  assignedClaims Claim[]     @relation("ClaimAssignee")
-  archivedClaims Claim[]     @relation("ClaimArchiver")
-  uploadedFiles  ClaimFile[] @relation("FileUploader")
-  removedFiles   ClaimFile[] @relation("FileRemover")
+  sessionVersion       Int                  @default(0)
+  lastLoginAt          DateTime?            @db.Timestamptz(3)
+  createdAt            DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime             @updatedAt @db.Timestamptz(3)
+  reviews              Review[]
+  auditLogs            AuditLog[]
+  createdClaims        Claim[]              @relation("ClaimCreator")
+  assignedClaims       Claim[]              @relation("ClaimAssignee")
+  archivedClaims       Claim[]              @relation("ClaimArchiver")
+  uploadedFiles        ClaimFile[]          @relation("FileUploader")
+  removedFiles         ClaimFile[]          @relation("FileRemover")
+  startedReviewTasks   ReviewTask[]         @relation("ReviewTaskStarter")
+  completedReviewTasks ReviewTask[]         @relation("ReviewTaskCompleter")
+  reviewedLetters      ReviewTask[]         @relation("LetterReviewer")
+  assertionReviews     AssertionReview[]    @relation("AssertionReviewer")
+  annotations          EvidenceAnnotation[] @relation("AnnotationAuthor")
+  editedAnnotations    EvidenceAnnotation[] @relation("AnnotationEditor")
 }
 
 enum PolicySource {
@@ -138,51 +198,54 @@ model Policy {
 }
 
 model Claim {
-  id                   String            @id @default(uuid()) @db.Uuid
-  reference            String            @unique
-  domain               String            @default("auto")
+  id                   String               @id @default(uuid()) @db.Uuid
+  reference            String               @unique
+  domain               String               @default("auto")
   policyReference      String
-  policy               Policy            @relation(fields: [policyReference], references: [id], onDelete: Restrict)
+  policy               Policy               @relation(fields: [policyReference], references: [id], onDelete: Restrict)
   intakeMethod         IntakeMethod?
   sourceReference      String?
   /// Names declared at intake. Presence here does not imply stored bytes or extracted evidence.
-  attachmentReferences String[]          @default([])
-  declaredAt           DateTime          @db.Timestamptz(3)
-  incidentDate         DateTime          @db.Date
+  attachmentReferences String[]             @default([])
+  declaredAt           DateTime             @db.Timestamptz(3)
+  incidentDate         DateTime             @db.Date
   incidentLocation     String?
   description          String
   /// snake_case incident category from the claim form, e.g. collision or mechanical_failure.
-  incidentType         String            @default("unspecified")
+  incidentType         String               @default("unspecified")
   reportedBy           String?
-  estimatedAmountEur   Decimal?          @db.Decimal(12, 2)
+  estimatedAmountEur   Decimal?             @db.Decimal(12, 2)
   /// Processing lifecycle; transitions are enforced in src/lib/claims/state.ts.
-  status               ClaimStatus       @default(RECEIVED)
+  status               ClaimStatus          @default(RECEIVED)
   /// Final human review decision. Independent of the AI coverage decision below.
-  decisionStatus       DecisionStatus    @default(PENDING)
+  decisionStatus       DecisionStatus       @default(PENDING)
   /// Denormalized from the latest completed analysis run for filtering and statistics.
   /// Written only by the analysis pipeline; never editable through the claim API.
   coverageDecision     CoverageDecision?
   reviewRoute          ReviewRoute?
   fraudRisk            FraudRisk?
-  eligibleAmountEur    Decimal?          @db.Decimal(12, 2)
+  eligibleAmountEur    Decimal?             @db.Decimal(12, 2)
   /// Idempotency: sha256 of creator and client key. Prevents duplicate claims from repeated submissions.
-  creationKey          String?           @unique
+  creationKey          String?              @unique
   /// Optimistic concurrency token, incremented on every claim update.
-  version              Int               @default(0)
-  archivedAt           DateTime?         @db.Timestamptz(3)
-  archivedById         String?           @db.Uuid
-  archivedBy           User?             @relation("ClaimArchiver", fields: [archivedById], references: [id], onDelete: Restrict)
+  version              Int                  @default(0)
+  archivedAt           DateTime?            @db.Timestamptz(3)
+  archivedById         String?              @db.Uuid
+  archivedBy           User?                @relation("ClaimArchiver", fields: [archivedById], references: [id], onDelete: Restrict)
   /// Access policy inputs: creator, assignee and current review queue (see src/lib/auth/access.ts).
-  createdById          String?           @db.Uuid
-  createdBy            User?             @relation("ClaimCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  assigneeId           String?           @db.Uuid
-  assignee             User?             @relation("ClaimAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
+  createdById          String?              @db.Uuid
+  createdBy            User?                @relation("ClaimCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  assigneeId           String?              @db.Uuid
+  assignee             User?                @relation("ClaimAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
   queue                ClaimQueue?
-  createdAt            DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt            DateTime          @updatedAt @db.Timestamptz(3)
+  createdAt            DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime             @updatedAt @db.Timestamptz(3)
   files                ClaimFile[]
   analysisRuns         AnalysisRun[]
   reviews              Review[]
+  reviewTasks          ReviewTask[]
+  assertionReviews     AssertionReview[]
+  annotations          EvidenceAnnotation[]
   auditLogs            AuditLog[]
 
   @@index([status, createdAt])
@@ -236,19 +299,22 @@ model AnalysisRun {
   jobSnapshot     Json?
   acknowledgement Json?
 
-  id            String            @id @default(uuid()) @db.Uuid
-  claimId       String            @db.Uuid
-  claim         Claim             @relation(fields: [claimId], references: [id], onDelete: Restrict)
-  status        AnalysisRunStatus @default(QUEUED)
+  id               String               @id @default(uuid()) @db.Uuid
+  claimId          String               @db.Uuid
+  claim            Claim                @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  status           AnalysisRunStatus    @default(QUEUED)
   // Stores the complete payload defined by contracts/evidence-store.schema.json.
-  evidenceStore Json?             @db.JsonB
+  evidenceStore    Json?                @db.JsonB
   /// Engine-reported total processing time of a completed run (result.timings_ms.total).
-  latencyMs     Int?
-  errorCode     String?
-  createdAt     DateTime          @default(now()) @db.Timestamptz(3)
-  startedAt     DateTime?         @db.Timestamptz(3)
-  finishedAt    DateTime?         @db.Timestamptz(3)
-  reviews       Review[]
+  latencyMs        Int?
+  errorCode        String?
+  createdAt        DateTime             @default(now()) @db.Timestamptz(3)
+  startedAt        DateTime?            @db.Timestamptz(3)
+  finishedAt       DateTime?            @db.Timestamptz(3)
+  reviews          Review[]
+  reviewTasks      ReviewTask[]
+  assertionReviews AssertionReview[]
+  annotations      EvidenceAnnotation[]
 
   @@unique([claimId, id])
   @@index([claimId, createdAt])
@@ -264,9 +330,13 @@ model Review {
   reviewer      User           @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
   decision      ReviewDecision
   rationale     String
+  /// The review task this outcome closed or changed, when recorded through the review workspace.
+  reviewTaskId  String?        @db.Uuid
+  reviewTask    ReviewTask?    @relation(fields: [reviewTaskId], references: [id], onDelete: Restrict)
   createdAt     DateTime       @default(now()) @db.Timestamptz(3)
 
   @@index([claimId, createdAt])
+  @@index([reviewTaskId])
   @@index([claimId, analysisRunId])
   @@index([reviewerId])
 }
@@ -283,4 +353,109 @@ model AuditLog {
 
   @@index([claimId, createdAt])
   @@index([actorId, createdAt])
+}
+
+/// One review of one analysis run, per queue. Never modifies the run: the AI decision is copied
+/// only to show it beside the human decision. Re-analysis creates a new run and a new task.
+model ReviewTask {
+  id                 String             @id @default(uuid()) @db.Uuid
+  claimId            String             @db.Uuid
+  claim              Claim              @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  analysisRunId      String             @db.Uuid
+  analysisRun        AnalysisRun        @relation(fields: [claimId, analysisRunId], references: [claimId, id], onDelete: Restrict)
+  type               ReviewType
+  status             ReviewTaskStatus   @default(IN_PROGRESS)
+  /// AI coverage decision of the reviewed run, as returned (covered / not_covered / undetermined).
+  aiDecision         String
+  humanDecision      HumanDecision?
+  justification      String?
+  /// Evidence and clause references the reviewer relied on for the outcome; validated against the run.
+  evidenceIds        String[]           @default([])
+  clauseIds          String[]           @default([])
+  startedById        String             @db.Uuid
+  startedBy          User               @relation("ReviewTaskStarter", fields: [startedById], references: [id], onDelete: Restrict)
+  completedById      String?            @db.Uuid
+  completedBy        User?              @relation("ReviewTaskCompleter", fields: [completedById], references: [id], onDelete: Restrict)
+  letterStatus       LetterReviewStatus @default(NOT_REVIEWED)
+  /// Human-reviewed letter. The AI draft in the run is never edited.
+  reviewedLetter     String?
+  letterReviewedById String?            @db.Uuid
+  letterReviewedBy   User?              @relation("LetterReviewer", fields: [letterReviewedById], references: [id], onDelete: Restrict)
+  letterReviewedAt   DateTime?          @db.Timestamptz(3)
+  /// Optimistic concurrency token, incremented on every change.
+  version            Int                @default(0)
+  createdAt          DateTime           @default(now()) @db.Timestamptz(3)
+  completedAt        DateTime?          @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @db.Timestamptz(3)
+  outcomes           Review[]
+
+  @@unique([analysisRunId, type])
+  @@index([claimId, createdAt])
+  @@index([status])
+}
+
+/// A reviewer's assessment of one assertion of one run. Append-only: the latest row per
+/// (run, assertion) is current and earlier rows are the revision history.
+model AssertionReview {
+  id              String           @id @default(uuid()) @db.Uuid
+  claimId         String           @db.Uuid
+  claim           Claim            @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  analysisRunId   String           @db.Uuid
+  analysisRun     AnalysisRun      @relation(fields: [claimId, analysisRunId], references: [claimId, id], onDelete: Restrict)
+  /// Index in the run's immutable assertions[] array, checked with the statement hash.
+  assertionIndex  Int
+  statementSha256 String           @db.Char(64)
+  reviewerId      String           @db.Uuid
+  reviewer        User             @relation("AssertionReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  verdict         AssertionVerdict
+  justification   String?
+  evidenceIds     String[]         @default([])
+  /// The assessment this one revises (null for the first).
+  revisesId       String?          @unique @db.Uuid
+  revises         AssertionReview? @relation("AssertionRevision", fields: [revisesId], references: [id], onDelete: Restrict)
+  revisedBy       AssertionReview? @relation("AssertionRevision")
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@index([analysisRunId, assertionIndex, createdAt])
+  @@index([claimId])
+}
+
+/// Reviewer note on one evidence item (or issue, signal or comparison) of one run. Separate from the
+/// AI EvidenceStore, which it never changes.
+model EvidenceAnnotation {
+  id            String                       @id @default(uuid()) @db.Uuid
+  claimId       String                       @db.Uuid
+  claim         Claim                        @relation(fields: [claimId], references: [id], onDelete: Restrict)
+  analysisRunId String                       @db.Uuid
+  analysisRun   AnalysisRun                  @relation(fields: [claimId, analysisRunId], references: [claimId, id], onDelete: Restrict)
+  targetType    AnnotationTarget
+  /// evidence_id, or issue:N / signal:N / comparison:<topic>.
+  target        String
+  category      AnnotationCategory
+  body          String
+  authorId      String                       @db.Uuid
+  author        User                         @relation("AnnotationAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  updatedById   String?                      @db.Uuid
+  updatedBy     User?                        @relation("AnnotationEditor", fields: [updatedById], references: [id], onDelete: Restrict)
+  version       Int                          @default(0)
+  createdAt     DateTime                     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime                     @updatedAt @db.Timestamptz(3)
+  revisions     EvidenceAnnotationRevision[]
+
+  @@index([analysisRunId, target])
+  @@index([claimId])
+}
+
+/// Previous content of an edited annotation.
+model EvidenceAnnotationRevision {
+  id           String             @id @default(uuid()) @db.Uuid
+  annotationId String             @db.Uuid
+  annotation   EvidenceAnnotation @relation(fields: [annotationId], references: [id], onDelete: Restrict)
+  version      Int
+  category     AnnotationCategory
+  body         String
+  editedById   String?            @db.Uuid
+  createdAt    DateTime           @default(now()) @db.Timestamptz(3)
+
+  @@unique([annotationId, version])
 }

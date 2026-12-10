@@ -32,8 +32,7 @@ export function AccessDenied({ role }: { role: string }) {
         </i>
         <h1 id="denied-title">You don&apos;t have access to this page</h1>
         <p>
-          Your role, <b>{role}</b>, does not include this part of the workspace. If you need it for your work, ask an administrator to
-          review your access.
+          This part of the workspace is not available to <b>{role}</b> accounts.
         </p>
         <div className="vc-pagehead-actions">
           <Link className="vc-btn vc-btn-primary" href="/dashboard">

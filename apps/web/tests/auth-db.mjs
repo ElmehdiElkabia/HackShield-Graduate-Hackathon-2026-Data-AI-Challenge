@@ -1,17 +1,19 @@
 /**
  * End-to-end authentication and authorization checks against a running local server
- * (npm run dev) with the demonstration accounts seeded (npm run seed:dev-users).
- * Uses only synthetic data. Creates disposable accounts named itest-*@vericlaim.example and
- * leaves them deactivated (users are never deleted). Run: npm run test:auth-db
+ * (npm run dev) with the administrator seeded (npm run seed:dev-users).
+ * Uses only synthetic data. Creates disposable accounts named itest-*@vericlaim.example directly in
+ * the database (there is no account-creation endpoint) and leaves them retired: role NULL,
+ * inactive (users are never deleted). Run: npm run test:auth-db
  */
 import { config } from "dotenv";
 import assert from "node:assert/strict";
 import pg from "pg";
+import { hashPassword } from "../src/lib/auth/password.ts";
 
 config({ path: [".env.local", ".env"], quiet: true });
 const origin = process.env.CLAIMS_TEST_URL ?? "http://127.0.0.1:3000";
 assert.ok(["127.0.0.1", "localhost"].includes(new URL(origin).hostname), "local servers only");
-for (const k of ["DEV_ADMIN_PASSWORD", "DEV_HANDLER_PASSWORD", "DEV_ANALYST_PASSWORD"]) assert.ok(process.env[k], k + " missing");
+assert.ok(process.env.DEV_ADMIN_PASSWORD, "DEV_ADMIN_PASSWORD missing: seed the administrator first");
 
 const started = new Date();
 const run = crypto.randomUUID().slice(0, 8);
@@ -61,14 +63,27 @@ class Agent {
   }
 }
 
-const accounts = {
-  admin: ["admin@vericlaim.example", process.env.DEV_ADMIN_PASSWORD],
-  handler: ["handler@vericlaim.example", process.env.DEV_HANDLER_PASSWORD],
-  analyst: ["analyst@vericlaim.example", process.env.DEV_ANALYST_PASSWORD],
-};
+const admin = ["admin@vericlaim.example", process.env.DEV_ADMIN_PASSWORD];
 const as = {};
 const anon = new Agent();
 const declaration = { policy_id: "POL-SYN-AUTO-004", incident: { date: "2026-11-17", type: "collision" } };
+const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+await db.connect();
+
+/** A disposable account inserted directly (synthetic). role "ADMIN" or null (retired). */
+const disposable = [];
+async function makeUser(key, role, retiredRole = null) {
+  const email = `itest-${run}-${key}@vericlaim.example`,
+    password = crypto.randomUUID();
+  const { rows } = await db.query(
+    `INSERT INTO "User" (id, email, name, role, "retiredRole", active, "passwordHash", "updatedAt")
+     VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, now()) RETURNING id`,
+    [email, "Itest " + key, role, retiredRole, role !== null, await hashPassword(password)],
+  );
+  const u = { id: rows[0].id, email, password, agent: new Agent() };
+  disposable.push(u.id);
+  return u;
+}
 
 await check("anonymous pages redirect to /login with a safe return path", async () => {
   const dash = await anon.fetch("/dashboard");
@@ -82,39 +97,53 @@ await check("anonymous pages redirect to /login with a safe return path", async 
 });
 
 await check("anonymous API calls get 401", async () => {
-  for (const p of ["/api/workspace", "/api/ai/health", "/api/claims/jobs/job-x", "/api/admin/users"]) assert.equal((await anon.fetch(p)).status, 401, p);
+  for (const p of ["/api/workspace", "/api/claims", "/api/dashboard/stats?days=30", "/api/ai/health", "/api/claims/jobs/job-x", "/api/admin/users"])
+    assert.equal((await anon.fetch(p)).status, 401, p);
   assert.equal((await anon.fetch("/api/claims", { method: "POST", headers: { origin }, body: JSON.stringify(declaration) })).status, 401);
   const r = await anon.send("/api/claims/CLM-SYN-001/reviews", "POST", { decision: "APPROVE", queue: "human", rationale: "nope" });
   assert.equal(r.status, 401);
 });
 
-await check("all three roles sign in; the session exposes no role, hash or status", async () => {
-  for (const [role, [email, password]] of Object.entries(accounts)) {
-    as[role] = new Agent();
-    assert.equal(await as[role].login(email, password), "ok", role);
-    assert.ok([...as[role].jar.keys()].some((k) => /authjs\.session-token/.test(k)), role + " cookie");
-    const s = await (await as[role].fetch("/api/auth/session")).json();
-    assert.equal(s.user.email, email);
-    assert.ok(!/passwordHash|argon2|"role"|sessionVersion/.test(JSON.stringify(s)));
-    assert.equal((await as[role].fetch("/api/workspace")).status, 200, role);
+await check("the login page offers only email, password and sign-in", async () => {
+  const html = await (await anon.fetch("/login")).text();
+  assert.match(html, /type="email"/);
+  assert.match(html, /type="password"/);
+  assert.doesNotMatch(html, /Claim handler|Fraud analyst|Insurance analyst|select your role|register|sign up/i);
+});
+
+await check("the administrator signs in; the session exposes no role, hash or status", async () => {
+  as.admin = new Agent();
+  assert.equal(await as.admin.login(...admin), "ok");
+  assert.ok([...as.admin.jar.keys()].some((k) => /authjs\.session-token/.test(k)));
+  const s = await (await as.admin.fetch("/api/auth/session")).json();
+  assert.equal(s.user.email, admin[0]);
+  assert.ok(!/passwordHash|argon2|"role"|sessionVersion/.test(JSON.stringify(s)));
+  for (const p of ["/api/workspace", "/api/claims", "/api/dashboard/stats?days=30", "/api/policies", "/api/workspace?scope=audit", "/api/admin/users"])
+    assert.equal((await as.admin.fetch(p)).status, 200, p);
+});
+
+await check("the administrator reaches every page without an access-denied screen", async () => {
+  for (const p of ["/dashboard", "/claims", "/claims/new", "/claims/CLM-SYN-001", "/claims/CLM-SYN-001/analysis", "/claims/CLM-SYN-001/evidence", "/review", "/fraud", "/evidence", "/evaluation", "/audit", "/settings", "/profile"]) {
+    const res = await as.admin.fetch(p);
+    assert.equal(res.status, 200, p);
+    const html = await res.text();
+    assert.doesNotMatch(html, /have access to this page/, p);
+    assert.doesNotMatch(html, /claims database is unavailable/, p);
   }
 });
 
 await check("session cookie is HttpOnly and SameSite=Lax", async () => {
   const a = new Agent();
-  const body = new URLSearchParams({ csrfToken: await a.csrf(), email: accounts.analyst[0], password: accounts.analyst[1] });
-  const res = await a.fetch("/api/auth/callback/credentials", { method: "POST", body });
+  const res = await a.fetch("/api/auth/callback/credentials", { method: "POST", body: new URLSearchParams({ csrfToken: await a.csrf(), email: admin[0], password: admin[1] }) });
   const cookie = res.headers.getSetCookie().find((c) => c.includes("session-token"));
   assert.match(cookie, /HttpOnly/i);
   assert.match(cookie, /SameSite=Lax/i);
-  // Sign-out revokes every session of the user, so keep this one instead of logging out.
-  as.analyst = a;
 });
 
 await check("signed-in users are bounced from /login only to safe paths", async () => {
   // The redirect happens inside a streamed Suspense boundary, so Next encodes it in the body.
   const target = async (q) => {
-    const res = await as.handler.fetch("/login?returnTo=" + encodeURIComponent(q));
+    const res = await as.admin.fetch("/login?returnTo=" + encodeURIComponent(q));
     const loc = res.headers.get("location");
     return loc ? new URL(loc, origin).pathname + new URL(loc, origin).search : (await res.text()).match(/NEXT_REDIRECT;replace;([^;]+);/)?.[1];
   };
@@ -123,114 +152,87 @@ await check("signed-in users are bounced from /login only to safe paths", async 
   assert.equal(await target("/claims?status=open"), "/claims?status=open");
 });
 
-await check("role-restricted pages render the access-denied screen", async () => {
-  const text = async (agent, p) => (await agent.fetch(p)).text();
-  assert.match(await text(as.handler, "/audit"), /have access to this page/);
-  assert.match(await text(as.analyst, "/claims/new"), /have access to this page/);
-  assert.match(await text(as.analyst, "/review"), /have access to this page/);
-  // The current handler permission matrix includes investigation of authorized fraud claims.
-  assert.doesNotMatch(await text(as.handler, "/fraud"), /have access to this page/);
-  assert.equal((await as.handler.fetch("/api/workspace?scope=audit")).status, 403);
-  assert.doesNotMatch(await text(as.admin, "/audit"), /have access to this page/);
-});
-
-await check("handlers and analysts cannot perform administrator operations", async () => {
-  for (const role of ["handler", "analyst"]) {
-    assert.equal((await as[role].fetch("/api/admin/users")).status, 403, role);
-    const create = await as[role].send("/api/admin/users", "POST", { name: "Escalation", email: `itest-${run}-x@vericlaim.example`, role: "ADMIN", password: "x".repeat(16) });
-    assert.equal(create.status, 403, role);
-  }
+await check("there is no registration, account creation or role editing endpoint", async () => {
+  const create = await as.admin.send("/api/admin/users", "POST", { name: "Escalation", email: `itest-${run}-x@vericlaim.example`, role: "ADMIN", password: "x".repeat(16) });
+  assert.equal(create.status, 405);
   const users = await (await as.admin.fetch("/api/admin/users")).json();
-  const handlerId = users.users.find((u) => u.email === accounts.handler[0]).id;
-  assert.equal((await as.handler.send("/api/admin/users/" + handlerId, "PATCH", { role: "ADMIN" })).status, 403);
+  const me = users.users.find((u) => u.email === admin[0]);
+  assert.equal(me.role, "ADMIN");
+  assert.equal((await as.admin.send("/api/admin/users/" + me.id, "PATCH", { role: "ADMIN" })).status, 422, "role is not an editable field");
   assert.ok(!/passwordHash|argon2|sessionVersion/.test(JSON.stringify(users)), "no secrets in user list");
+  // Retired accounts are listed for traceability, never with a role.
+  for (const u of users.users.filter((x) => x.retiredRole)) assert.equal(u.role, null);
 });
 
 await check("cross-origin state changes are rejected (CSRF)", async () => {
   const evil = { origin: "https://evil.example" };
-  assert.equal((await as.handler.fetch("/api/claims", { method: "POST", headers: evil, body: JSON.stringify(declaration) })).status, 403);
-  assert.equal((await as.admin.send("/api/admin/users", "POST", { name: "X" }, evil)).status, 403);
-  assert.equal((await as.handler.fetch("/api/claims", { method: "POST", body: JSON.stringify(declaration) })).status, 403, "no origin");
+  assert.equal((await as.admin.fetch("/api/claims", { method: "POST", headers: evil, body: JSON.stringify(declaration) })).status, 403);
+  assert.equal((await as.admin.fetch("/api/claims", { method: "POST", body: JSON.stringify(declaration) })).status, 403, "no origin");
+  const me = (await (await as.admin.fetch("/api/admin/users")).json()).users.find((u) => u.email === admin[0]);
+  assert.equal((await as.admin.send("/api/admin/users/" + me.id, "PATCH", { active: false }, evil)).status, 403);
   // Auth.js endpoints use a double-submit token.
   const a = new Agent();
-  const forged = await a.fetch("/api/auth/callback/credentials", {
-    method: "POST",
-    body: new URLSearchParams({ csrfToken: "forged", email: accounts.handler[0], password: accounts.handler[1] }),
-  });
+  const forged = await a.fetch("/api/auth/callback/credentials", { method: "POST", body: new URLSearchParams({ csrfToken: "forged", email: admin[0], password: admin[1] }) });
   assert.ok(!(forged.headers.get("location") ?? "").endsWith("/dashboard") || ![...a.jar.keys()].some((k) => k.includes("session-token")));
 });
 
-let job;
-// The mock engine knows four synthetic cases; 004 routes "automatic", so it never enters a shared
-// review queue and stays visible only to its creator (the demo handler) and administrators.
-let claimId;
-await check("analysts cannot create claims; handlers can", async () => {
-  assert.equal((await as.analyst.send("/api/claims", "POST", declaration)).status, 403);
-  const created = await as.handler.send("/api/claims", "POST", declaration, { "Idempotency-Key": run });
+let job, claimId;
+await check("the administrator creates a claim and launches an analysis", async () => {
+  const created = await as.admin.send("/api/claims", "POST", declaration, { "Idempotency-Key": run });
   assert.equal(created.status, 201);
   claimId = (await created.json()).claim.id;
   const files = new FormData();
   files.append("files", new File(["synthetic"], "quote.txt", { type: "text/plain" }));
-  const res = await as.handler.fetch("/api/claims/" + claimId + "/analyses", { method: "POST", headers: { origin, "Idempotency-Key": run }, body: files });
+  const res = await as.admin.fetch("/api/claims/" + claimId + "/analyses", { method: "POST", headers: { origin, "Idempotency-Key": run }, body: files });
   assert.equal(res.status, 202, await res.clone().text());
   job = await res.json();
-});
-
-const users = {};
-async function makeUser(key, role) {
-  const email = `itest-${run}-${key}@vericlaim.example`,
-    password = crypto.randomUUID();
-  const res = await as.admin.send("/api/admin/users", "POST", { name: "Itest " + key, email, role, password });
-  assert.equal(res.status, 201, await res.clone().text());
-  users[key] = { ...(await res.json()).user, email, password, agent: new Agent() };
-  assert.equal(await users[key].agent.login(email, password), "ok");
-  return users[key];
-}
-
-await check("other users cannot read a claim's job or evidence they are not authorized for (IDOR)", async () => {
-  const other = await makeUser("peer", "CLAIM_HANDLER");
-  // Before the analysis routes the claim, only its creator (and admins) may see it.
-  assert.equal((await other.agent.fetch(job.status_url)).status, 404);
-  assert.equal((await as.analyst.fetch(job.status_url)).status, 404);
   assert.equal((await as.admin.fetch(job.status_url)).status, 200);
-  const own = await as.handler.fetch(job.status_url);
-  assert.equal(own.status, 200);
-  assert.equal((await as.handler.fetch("/api/claims/jobs/job-does-not-exist")).status, 404);
-  const ws = await (await other.agent.fetch("/api/workspace?source=database")).json();
-  assert.ok(!JSON.stringify(ws).includes(claimId), "claim hidden from peer workspace");
-  const review = await other.agent.send(`/api/claims/${claimId}/reviews`, "POST", { decision: "APPROVE", queue: "human", rationale: "peer approval" });
-  assert.equal(review.status, 404);
+  assert.equal((await as.admin.fetch("/api/claims/jobs/job-does-not-exist")).status, 404);
 });
 
 await check("wrong password and unknown account give the same generic answer", async () => {
   const a = new Agent();
-  const wrong = await a.login(users.peer.email, "definitely-not-it");
-  const unknown = await a.login(`nobody-${run}@vericlaim.example`, "definitely-not-it");
-  assert.equal(wrong, "invalid");
-  assert.equal(unknown, "invalid");
+  assert.equal(await a.login(admin[0], "definitely-not-it"), "invalid");
+  assert.equal(await a.login(`nobody-${run}@vericlaim.example`, "definitely-not-it"), "invalid");
+});
+
+await check("retired (obsolete role) accounts cannot sign in or call the API", async () => {
+  const u = await makeUser("retired", null, "TEST_FIXTURE");
+  assert.equal(await u.agent.login(u.email, u.password), "disabled");
+  assert.equal(await new Agent().login(u.email, "wrong-password-123"), "invalid", "status not revealed without the password");
+  assert.equal((await u.agent.fetch("/api/workspace")).status, 401);
+  // The database itself refuses an active account without a role.
+  await assert.rejects(db.query('UPDATE "User" SET active = true WHERE id = $1', [u.id]), /User_role_active_check/);
+  const me = (await (await as.admin.fetch("/api/admin/users")).json()).users.find((x) => x.id === u.id);
+  assert.equal((await as.admin.send("/api/admin/users/" + me.id, "PATCH", { active: true })).status, 409, "retired accounts cannot be reactivated");
+});
+
+await check("a stale session is rejected once its account loses the role", async () => {
+  const u = await makeUser("stale", "ADMIN");
+  assert.equal(await u.agent.login(u.email, u.password), "ok");
+  assert.equal((await u.agent.fetch("/api/claims")).status, 200);
+  // Same transformation as the role-retirement migration, without bumping sessionVersion: the
+  // per-request check of role and status alone must end the session.
+  await db.query(`UPDATE "User" SET role = NULL, "retiredRole" = 'TEST_FIXTURE', active = false WHERE id = $1`, [u.id]);
+  assert.equal((await u.agent.fetch("/api/claims")).status, 401);
+  // The proxy only checks that a cookie exists; the page guard validates it and redirects inside the
+  // streamed response, so the page renders no workspace for the stale session.
+  const page = await (await u.agent.fetch("/dashboard")).text();
+  assert.match(page, /NEXT_REDIRECT;replace;\/login/);
+  assert.doesNotMatch(page, /VeriClaim Administrator|All Claims/);
 });
 
 await check("deactivation ends existing sessions and blocks sign-in", async () => {
-  const u = await makeUser("gone", "CLAIM_HANDLER");
+  const u = await makeUser("gone", "ADMIN");
+  assert.equal(await u.agent.login(u.email, u.password), "ok");
   assert.equal((await u.agent.fetch("/api/workspace")).status, 200);
   assert.equal((await as.admin.send("/api/admin/users/" + u.id, "PATCH", { active: false })).status, 200);
   assert.equal((await u.agent.fetch("/api/workspace")).status, 401);
   assert.equal(await new Agent().login(u.email, u.password), "disabled");
-  assert.equal(await new Agent().login(u.email, "wrong-password-123"), "invalid", "disabled state not revealed without the password");
-});
-
-await check("role changes revoke sessions and take effect on next sign-in", async () => {
-  const u = await makeUser("moved", "CLAIM_HANDLER");
-  assert.equal((await as.admin.send("/api/admin/users/" + u.id, "PATCH", { role: "FRAUD_ANALYST" })).status, 200);
-  assert.equal((await u.agent.fetch("/api/workspace")).status, 401);
-  const again = new Agent();
-  assert.equal(await again.login(u.email, u.password), "ok");
-  assert.equal((await again.fetch("/api/claims", { method: "POST", headers: { origin }, body: JSON.stringify(declaration) })).status, 403);
 });
 
 await check("administrators cannot change their own account", async () => {
-  const me = (await (await as.admin.fetch("/api/admin/users")).json()).users.find((x) => x.email === accounts.admin[0]);
-  assert.equal((await as.admin.send("/api/admin/users/" + me.id, "PATCH", { role: "CLAIM_HANDLER" })).status, 409);
+  const me = (await (await as.admin.fetch("/api/admin/users")).json()).users.find((x) => x.email === admin[0]);
   assert.equal((await as.admin.send("/api/admin/users/" + me.id, "PATCH", { active: false })).status, 409);
 });
 
@@ -243,32 +245,26 @@ await check("sign-in is throttled after repeated failures", async () => {
 });
 
 await check("logout revokes the session, including copies of the cookie", async () => {
-  const u = users.peer;
+  const u = await makeUser("logout", "ADMIN");
+  assert.equal(await u.agent.login(u.email, u.password), "ok");
   const copy = new Map(u.agent.jar);
   await u.agent.logout();
   assert.equal((await u.agent.fetch("/api/workspace")).status, 401);
   const replay = new Agent();
   replay.jar = copy;
   assert.equal((await replay.fetch("/api/workspace")).status, 401);
-  await as.admin.send("/api/admin/users/" + users.peer.id, "PATCH", { active: false });
-  await as.admin.send("/api/admin/users/" + users.moved.id, "PATCH", { active: false });
 });
 
 await check("security events are audited without secrets", async () => {
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
-  await db.connect();
-  try {
-    const { rows } = await db.query('SELECT action, metadata FROM "AuditLog" WHERE "createdAt" >= $1', [started]);
-    const actions = new Set(rows.map((r) => r.action));
-    for (const a of ["auth.login_succeeded", "auth.login_failed", "auth.login_throttled", "auth.logout", "user.created", "user.deactivated", "user.role_changed", "access.denied"])
-      assert.ok(actions.has(a), a);
-    const text = JSON.stringify(rows);
-    for (const secret of [...Object.values(accounts).map(([, p]) => p), users.peer.password, "argon2", "session-token"]) assert.ok(!text.includes(secret), "secret in audit log");
-    await assert.rejects(db.query('UPDATE "AuditLog" SET action = action WHERE id = (SELECT id FROM "AuditLog" LIMIT 1)'), /append-only/i);
-  } finally {
-    await db.end();
-  }
+  const { rows } = await db.query('SELECT action, metadata FROM "AuditLog" WHERE "createdAt" >= $1', [started]);
+  const actions = new Set(rows.map((r) => r.action));
+  for (const a of ["auth.login_succeeded", "auth.login_failed", "auth.login_throttled", "auth.login_denied", "auth.logout", "user.deactivated"]) assert.ok(actions.has(a), a);
+  const text = JSON.stringify(rows);
+  assert.ok(!text.includes(admin[1]) && !text.includes("argon2") && !text.includes("session-token"), "secret in audit log");
+  await assert.rejects(db.query('UPDATE "AuditLog" SET action = action WHERE id = (SELECT id FROM "AuditLog" LIMIT 1)'), /append-only/i);
 });
 
-for (const a of Object.values(as)) await a.logout();
+// Disposable accounts end retired (kept, never deleted, never able to sign in).
+await db.query(`UPDATE "User" SET role = NULL, active = false, "retiredRole" = COALESCE("retiredRole", 'TEST_FIXTURE'), "sessionVersion" = "sessionVersion" + 1 WHERE id = ANY($1::uuid[])`, [disposable]);
+await db.end();
 console.log(`\n${passed} authentication and authorization checks passed against ${origin}.`);

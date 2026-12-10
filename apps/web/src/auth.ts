@@ -48,7 +48,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   logger: {
     // Expected sign-in failures are audited already; keep server logs free of them.
     error(error) {
-      if (!(error instanceof CredentialsSignin)) console.error(`[auth] ${error.name}`);
+      // Class names only: messages may contain user input or connection details.
+      const cause = (error as { cause?: { err?: unknown } }).cause?.err ?? (error as { cause?: unknown }).cause;
+      if (!(error instanceof CredentialsSignin)) console.error(`[auth] ${error.name}${cause instanceof Error ? ` (cause: ${cause.name})` : ""}`);
     },
   },
   providers: [

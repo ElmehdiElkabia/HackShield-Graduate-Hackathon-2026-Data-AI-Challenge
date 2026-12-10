@@ -70,7 +70,7 @@ test("lifecycle rules keep in-flight and archived claims immutable", () => {
 
 test("list queries authorize first, bound the page size and allow-list sorting", () => {
   const q = listQuerySchema.parse({ q: "SYN", page: "2", pageSize: "10", sort: "estimated", dir: "asc" });
-  const actor = { id: "00000000-0000-4000-8000-000000000001", role: "FRAUD_ANALYST" as const };
+  const actor = { id: "00000000-0000-4000-8000-000000000001", role: "ADMIN" as const };
   const filters = listFilters(actor, q);
   assert.deepEqual(filters[0], claimWhere(actor));
   assert.equal(listQuerySchema.safeParse({ pageSize: String(MAX_PAGE_SIZE + 1) }).success, false);

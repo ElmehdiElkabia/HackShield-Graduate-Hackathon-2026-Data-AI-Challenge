@@ -13,7 +13,7 @@ import samples from "../../../data/synthetic-dataset/claims.json" with { type: "
 config({ path: [".env.local", ".env"], quiet: true });
 const origin = process.env.CLAIMS_TEST_URL ?? "http://127.0.0.1:3000";
 assert.ok(["127.0.0.1", "localhost"].includes(new URL(origin).hostname));
-for (const k of ["DEV_HANDLER_PASSWORD", "DEV_ANALYST_PASSWORD"]) assert.ok(process.env[k], k + " missing: seed the demonstration accounts first");
+assert.ok(process.env.DEV_ADMIN_PASSWORD, "DEV_ADMIN_PASSWORD missing: seed the administrator first (npm run seed:dev-users)");
 const storageRoot = process.env.FILE_STORAGE_ROOT || path.join(homedir(), ".local", "share", "vericlaim", "files");
 
 async function signIn(email, password) {
@@ -33,8 +33,7 @@ async function signIn(email, password) {
   const call = (p, init = {}) => fetch(origin + p, { ...init, headers: { cookie: cookie(), origin, ...init.headers } });
   return call;
 }
-const handler = await signIn("handler@vericlaim.example", process.env.DEV_HANDLER_PASSWORD);
-const analyst = await signIn("analyst@vericlaim.example", process.env.DEV_ANALYST_PASSWORD);
+const admin = await signIn("admin@vericlaim.example", process.env.DEV_ADMIN_PASSWORD);
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await db.connect();
 test.after(() => db.end());
@@ -56,7 +55,7 @@ const pdf = enc("%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root
 const text = (s = "Devis " + randomUUID()) => enc(s);
 
 async function newClaim(extra = {}) {
-  const res = await handler("/api/claims", {
+  const res = await admin("/api/claims", {
     method: "POST",
     headers: { "content-type": "application/json", "Idempotency-Key": randomUUID() },
     body: JSON.stringify({ policy_id: "POL-SYN-AUTO-001", incident: { date: "2026-11-17", type: "collision" }, ...extra }),
@@ -69,7 +68,7 @@ const upload = (who, id, files) => {
   for (const [name, bytes, type = "application/octet-stream"] of files) body.append("files", new File([bytes], name, { type }));
   return who(`/api/claims/${id}/files`, { method: "POST", body });
 };
-const list = async (id) => (await handler(`/api/claims/${id}/files`)).json();
+const list = async (id) => (await admin(`/api/claims/${id}/files`)).json();
 const claimUuid = async (ref) => (await db.query('SELECT id FROM "Claim" WHERE reference=$1', [ref])).rows[0].id;
 const storedOnDisk = async (ref) => (await readdir(path.join(storageRoot, "claims", await claimUuid(ref))).catch(() => [])).length;
 const audits = async (ref, action) =>
@@ -79,7 +78,7 @@ test("valid uploads are stored privately with verified type, size and SHA-256", 
   const id = await newClaim();
   const photo = png(), quote = text(), doc = pdf;
   // The browser MIME type is ignored: the server identifies content itself.
-  const res = await upload(handler, id, [["damage.png", photo, "text/html"], ["quote.txt", quote], ["estimate.pdf", doc]]);
+  const res = await upload(admin, id, [["damage.png", photo, "text/html"], ["quote.txt", quote], ["estimate.pdf", doc]]);
   assert.equal(res.status, 201, await res.clone().text());
   const body = await res.json();
   assert.equal(body.created, 3);
@@ -101,7 +100,7 @@ test("valid uploads are stored privately with verified type, size and SHA-256", 
 test("a full-size 10 MB file passes the proxy intact", async () => {
   const id = await newClaim();
   const big = new Uint8Array(10 * 1024 * 1024).fill(66);
-  const res = await upload(handler, id, [["large.txt", big], ["second.txt", text()]]);
+  const res = await upload(admin, id, [["large.txt", big], ["second.txt", text()]]);
   assert.equal(res.status, 201, await res.clone().text());
   assert.equal((await res.json()).files[0].sha256, sha(big));
 });
@@ -109,8 +108,8 @@ test("a full-size 10 MB file passes the proxy intact", async () => {
 test("duplicate uploads of the same content return the stored file instead of a copy", async () => {
   const id = await newClaim();
   const bytes = text();
-  assert.equal((await upload(handler, id, [["a.txt", bytes]])).status, 201);
-  const again = await upload(handler, id, [["a.txt", bytes]]);
+  assert.equal((await upload(admin, id, [["a.txt", bytes]])).status, 201);
+  const again = await upload(admin, id, [["a.txt", bytes]]);
   assert.equal(again.status, 200);
   assert.equal((await again.json()).replayed, 1);
   assert.equal((await list(id)).files.length, 1);
@@ -130,7 +129,7 @@ test("spoofed, unsupported and malicious files are rejected, audited and not sto
     ["big.txt", new Uint8Array(10 * 1024 * 1024 + 1).fill(65)],
   ];
   for (const [name, bytes] of cases) {
-    const res = await upload(handler, id, [["ok.txt", text()], [name, bytes]]);
+    const res = await upload(admin, id, [["ok.txt", text()], [name, bytes]]);
     assert.equal(res.status, 422, name);
     const err = await res.json();
     assert.equal(err.status, "error");
@@ -144,13 +143,13 @@ test("spoofed, unsupported and malicious files are rejected, audited and not sto
 test("the six-file limit holds across requests and under concurrent uploads", async () => {
   const id = await newClaim();
   const seven = Array.from({ length: 7 }, (_, i) => [`f${i}.txt`, text()]);
-  assert.equal((await upload(handler, id, seven)).status, 422);
-  assert.equal((await upload(handler, id, seven.slice(0, 4))).status, 201);
-  const over = await upload(handler, id, seven.slice(4, 7));
+  assert.equal((await upload(admin, id, seven)).status, 422);
+  assert.equal((await upload(admin, id, seven.slice(0, 4))).status, 201);
+  const over = await upload(admin, id, seven.slice(4, 7));
   assert.equal(over.status, 422);
   assert.equal((await over.json()).error.code, "too_many_files");
   const other = await newClaim();
-  const results = await Promise.all(Array.from({ length: 9 }, (_, i) => upload(handler, other, [[`c${i}.txt`, text()]])));
+  const results = await Promise.all(Array.from({ length: 9 }, (_, i) => upload(admin, other, [[`c${i}.txt`, text()]])));
   assert.equal(results.filter((r) => r.status === 201).length, 6);
   assert.ok(results.filter((r) => r.status !== 201).every((r) => r.status === 422));
   assert.equal((await list(other)).files.length, 6);
@@ -160,9 +159,9 @@ test("the six-file limit holds across requests and under concurrent uploads", as
 test("downloads are authorized, verified and served with safe headers", async () => {
   const id = await newClaim();
   const photo = png();
-  const { files } = await (await upload(handler, id, [["damage.png", photo], ["estimate.pdf", pdf], ["n.txt", text()]])).json();
+  const { files } = await (await upload(admin, id, [["damage.png", photo], ["estimate.pdf", pdf], ["n.txt", text()]])).json();
   const [img, doc, txt] = files;
-  const res = await handler(img.url);
+  const res = await admin(img.url);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "image/png");
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
@@ -170,30 +169,31 @@ test("downloads are authorized, verified and served with safe headers", async ()
   assert.match(res.headers.get("cache-control"), /private/);
   assert.match(res.headers.get("content-disposition"), /^inline; filename="damage.png"/);
   assert.equal(sha(new Uint8Array(await res.arrayBuffer())), sha(photo));
-  assert.match((await handler(doc.url)).headers.get("content-disposition"), /^attachment/);
-  assert.equal((await handler(txt.url)).headers.get("content-type"), "text/plain; charset=utf-8");
-  assert.match((await handler(img.url + "?download=1")).headers.get("content-disposition"), /^attachment/);
-  await handler(img.url);
+  assert.match((await admin(doc.url)).headers.get("content-disposition"), /^attachment/);
+  assert.equal((await admin(txt.url)).headers.get("content-type"), "text/plain; charset=utf-8");
+  assert.match((await admin(img.url + "?download=1")).headers.get("content-disposition"), /^attachment/);
+  await admin(img.url);
   assert.equal((await audits(id, "file.accessed")).filter((m) => m.file_id === img.id).length, 1, "repeated previews are audited once");
 
   assert.equal((await fetch(origin + img.url)).status, 401, "signed-out users get nothing");
-  assert.equal((await analyst(img.url)).status, 404, "users without claim access cannot read the file");
   const other = await newClaim();
-  assert.equal((await handler(`/api/claims/${other}/files/${img.id}`)).status, 404, "a file is only reachable through its own claim");
-  for (const bad of ["..%2F..%2Fetc%2Fpasswd", "..%5C..%5Cwindows", "%252e%252e%252fx", "not-a-uuid"]) assert.equal((await handler(`/api/claims/${id}/files/${bad}`)).status, 404, bad);
+  assert.equal((await admin(`/api/claims/${other}/files/${img.id}`)).status, 404, "a file is only reachable through its own claim");
+  for (const bad of ["..%2F..%2Fetc%2Fpasswd", "..%5C..%5Cwindows", "%252e%252e%252fx", "not-a-uuid"]) assert.equal((await admin(`/api/claims/${id}/files/${bad}`)).status, 404, bad);
 });
 
 test("only authorized users may upload or remove files", async () => {
   const id = await newClaim();
-  assert.equal((await upload(analyst, id, [["a.txt", text()]])).status, 403);
-  const { files } = await (await upload(handler, id, [["a.txt", text()]])).json();
-  assert.equal((await analyst(files[0].url, { method: "DELETE" })).status, 403);
-  assert.equal((await handler(files[0].url, { method: "DELETE", headers: { origin: "https://evil.example" } })).status, 403);
+  const anonUpload = new FormData();
+  anonUpload.append("files", new File([text()], "a.txt", { type: "text/plain" }));
+  assert.equal((await fetch(origin + `/api/claims/${id}/files`, { method: "POST", headers: { origin }, body: anonUpload })).status, 401);
+  const { files } = await (await upload(admin, id, [["a.txt", text()]])).json();
+  assert.equal((await fetch(origin + files[0].url, { method: "DELETE", headers: { origin } })).status, 401);
+  assert.equal((await admin(files[0].url, { method: "DELETE", headers: { origin: "https://evil.example" } })).status, 403);
   assert.equal((await fetch(origin + files[0].url, { method: "DELETE" })).status, 403, "cross-site requests are refused");
-  const removed = await handler(files[0].url, { method: "DELETE" });
+  const removed = await admin(files[0].url, { method: "DELETE" });
   assert.equal(removed.status, 200);
   assert.equal((await removed.json()).retained, false);
-  assert.equal((await handler(files[0].url)).status, 404, "unused bytes are deleted");
+  assert.equal((await admin(files[0].url)).status, 404, "unused bytes are deleted");
   assert.equal((await list(id)).files[0].status, "REMOVED", "the record stays for traceability");
   assert.equal((await audits(id, "file.removed")).length, 1);
 });
@@ -218,16 +218,16 @@ test("all four official sample dossiers copy their declared files into private s
 
 test("declared attachments without files stay visible as missing", async () => {
   const id = await newClaim({ intake: { method: "import", source_id: "EXT-7" }, attachment_references: ["photo-front.jpg", "quote.txt"] });
-  await upload(handler, id, [["quote.txt", text()]]);
+  await upload(admin, id, [["quote.txt", text()]]);
   assert.deepEqual((await list(id)).declared, [{ name: "photo-front.jpg", status: "missing" }, { name: "quote.txt", status: "uploaded" }]);
 });
 
 async function analyse(id) {
-  const res = await handler(`/api/claims/${id}/analyses`, { method: "POST", headers: { "Idempotency-Key": randomUUID() } });
+  const res = await admin(`/api/claims/${id}/analyses`, { method: "POST", headers: { "Idempotency-Key": randomUUID() } });
   assert.equal(res.status, 202, await res.clone().text());
   const ack = await res.json();
   for (let i = 0; i < 60; i++) {
-    const job = await (await handler(ack.status_url)).json();
+    const job = await (await admin(ack.status_url)).json();
     if (job.status === "done" || job.status === "failed") return { ack, job };
     await new Promise((r) => setTimeout(r, 300));
   }
@@ -237,7 +237,7 @@ async function analyse(id) {
 test("analysis sends the stored files in order; re-analysis reuses them without a new upload", async () => {
   const id = await newClaim({ policy_id: "POL-SYN-AUTO-004", incident: { date: "2026-11-28", type: "mechanical_failure" } });
   const photo = png(), quote = text();
-  const { files } = await (await upload(handler, id, [["damage.png", photo], ["quote.txt", quote]])).json();
+  const { files } = await (await upload(admin, id, [["damage.png", photo], ["quote.txt", quote]])).json();
   const first = await analyse(id);
   const second = await analyse(id);
   assert.notEqual(first.ack.job_id, second.ack.job_id);
@@ -250,9 +250,9 @@ test("analysis sends the stored files in order; re-analysis reuses them without 
   }
   if (first.job.result) assert.deepEqual(first.job.result.inputs.map((x) => [x.file_id, x.filename]), [["f1", "damage.png"], ["f2", "quote.txt"]]);
   // A file used by an analysis keeps its bytes after removal, so the historical result stays inspectable.
-  const removed = await (await handler(files[0].url, { method: "DELETE" })).json();
+  const removed = await (await admin(files[0].url, { method: "DELETE" })).json();
   assert.equal(removed.retained, true);
-  assert.equal((await handler(files[0].url)).status, 200);
+  assert.equal((await admin(files[0].url)).status, 200);
   const third = await analyse(id);
   const latest = (await db.query('SELECT "fileManifest" FROM "AnalysisRun" WHERE "externalJobId"=$1', [third.ack.job_id])).rows[0].fileManifest;
   assert.deepEqual(latest.map((x) => x.filename), ["quote.txt"], "the next run uses the current dossier");

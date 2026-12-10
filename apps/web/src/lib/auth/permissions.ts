@@ -2,9 +2,14 @@
  * Single source of truth for what each role may do. Safe to import from client code: it holds no
  * secrets and only drives UI hints there. Every server entry point re-checks with the same table.
  */
-export const roles = ["ADMIN", "CLAIM_HANDLER", "FRAUD_ANALYST"] as const;
+export const roles = ["ADMIN"] as const;
 export type Role = (typeof roles)[number];
 
+/**
+ * Capabilities checked by every server entry point. VeriClaim has a single application role: an
+ * active ADMIN account may do all of them. The names are kept so each operation still states what
+ * it needs, and so a future role cannot silently inherit access.
+ */
 export const permissions = [
   "claims:read",
   "claims:create", // create claims, upload evidence, launch AI analyses
@@ -12,9 +17,9 @@ export const permissions = [
   "claims:archive", // archive claims (never deletes evidence, runs or reviews)
   "analysis:read",
   "evidence:read",
-  "review:human", // approve, deny, request evidence
+  "review:human", // human review decisions, assertion assessments, annotations
   "claims:escalate", // send a claim to fraud review
-  "review:fraud", // fraud decisions and investigation notes
+  "review:fraud", // fraud investigation decisions and notes
   "evaluation:read",
   "audit:read",
   "users:manage",
@@ -23,23 +28,7 @@ export const permissions = [
 ] as const;
 export type Permission = (typeof permissions)[number];
 
-const matrix: Record<Role, readonly Permission[]> = {
-  ADMIN: permissions,
-  CLAIM_HANDLER: [
-    "claims:read",
-    "claims:create",
-    "claims:update",
-    "claims:archive",
-    "analysis:read",
-    "evidence:read",
-    "review:human",
-    "claims:escalate",
-    "review:fraud",
-    "evaluation:read",
-    "profile:self",
-  ],
-  FRAUD_ANALYST: ["claims:read", "analysis:read", "evidence:read", "review:fraud", "evaluation:read", "profile:self"],
-};
+const matrix: Record<Role, readonly Permission[]> = { ADMIN: permissions };
 
 /** Deny by default: unknown roles or permissions are never granted. */
 export function can(role: string | null | undefined, permission: Permission): boolean {
@@ -48,12 +37,7 @@ export function can(role: string | null | undefined, permission: Permission): bo
 
 export const isRole = (value: unknown): value is Role => typeof value === "string" && (roles as readonly string[]).includes(value);
 
-export const roleLabel: Record<Role, string> = {
-  ADMIN: "Administrator",
-  // The primary hackathon workflow: one analyst creates, analyses, investigates and reviews claims.
-  CLAIM_HANDLER: "Insurance analyst",
-  FRAUD_ANALYST: "Fraud analyst",
-};
+export const roleLabel: Record<Role, string> = { ADMIN: "VeriClaim Administrator" };
 
 /** Page access. A route missing from this table is denied for every role. */
 export const pagePermission: Record<string, Permission> = {

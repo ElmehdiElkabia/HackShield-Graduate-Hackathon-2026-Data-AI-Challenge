@@ -54,3 +54,13 @@ export function RunSelector({ runs, selected, onSelect }: { runs: AnalysisRunSum
     </label>
   );
 }
+
+/** Badge from a run's recorded engine mode, for lists that do not load the full run view. */
+export function EngineModeBadge({ mode }: { mode: string | null | undefined }) {
+  const t = text[provenance(mode ?? null)];
+  return (
+    <span className={"vc-badge " + t.tone} title={t.note}>
+      {t.label}
+    </span>
+  );
+}

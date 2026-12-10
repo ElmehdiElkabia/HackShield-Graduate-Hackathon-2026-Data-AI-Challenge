@@ -14,6 +14,11 @@ export type Row = {
   fileUrls?: Record<string, string>;
   /** The latest result is a seeded synthetic fixture, not live inference. */
   synthetic?: boolean;
+  /** Latest analysis run of a persisted claim, its engine mode and review tasks (Task 11). */
+  runId?: string;
+  engineMode?: string | null;
+  queue?: "HUMAN_REVIEW" | "FRAUD_REVIEW" | null;
+  reviewTasks?: { type: "HUMAN" | "FRAUD"; status: "IN_PROGRESS" | "EVIDENCE_REQUESTED" | "ESCALATED" | "COMPLETED"; humanDecision: string | null }[];
 };
 export type Workspace = {
   source: "fixtures" | "database";

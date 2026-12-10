@@ -6,7 +6,7 @@ import { checkUserChange, publicUserSelect, updateUserSchema } from "@/lib/auth/
 const noStore = { "Cache-Control": "no-store" };
 const fail = (status: number, code: string) => Response.json({ status: "error", error: { code } }, { status, headers: noStore });
 
-/** Role change and (de)activation. Both revoke the user's existing sessions immediately. */
+/** Account (de)activation. Revokes the user's existing sessions immediately. */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const forged = sameOrigin(req);
   if (forged) return forged;
@@ -31,11 +31,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       data: { ...change, sessionVersion: { increment: 1 } },
       select: publicUserSelect,
     });
-    const events: [string, Record<string, string>][] = [];
-    if (change.role !== undefined && change.role !== target.role) events.push(["user.role_changed", { from_role: target.role, to_role: change.role }]);
-    if (change.active !== undefined && change.active !== target.active) events.push([change.active ? "user.reactivated" : "user.deactivated", {}]);
-    for (const [action, meta] of events)
-      await tx.auditLog.create({ data: { actorId: guard.user.id, action, metadata: { target_user_id: id, outcome: "success", ...meta } } });
+    if (change.active !== target.active)
+      await tx.auditLog.create({
+        data: { actorId: guard.user.id, action: change.active ? "user.reactivated" : "user.deactivated", metadata: { target_user_id: id, outcome: "success" } },
+      });
     return { user } as const;
   });
   if (!("user" in result) || !result.user) return fail(result.code ?? 500, result.error ?? "internal_error");

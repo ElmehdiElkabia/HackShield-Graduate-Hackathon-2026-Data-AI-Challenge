@@ -37,7 +37,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import type { RunView } from "@/lib/claims/types";
+import type { ReviewState, RunView } from "@/lib/claims/types";
+import { useReviewState } from "../claims-api";
+import { Annotations, SemanticSummary, VerdictBadge } from "./human-review";
 import { resolveSource } from "@/lib/analysis/refs";
 import { traceability, type CheckStatus } from "@/lib/analysis/traceability";
 import type { ClaimResult } from "@/lib/ai/types";
@@ -68,7 +70,7 @@ const kindMeta: Record<Kind, { label: string; icon: LucideIcon; color: string }>
   decision: { label: "Final decision", icon: Gavel, color: "#16a34a" },
 };
 
-type Data = GNode & { dim: boolean; hit: boolean; decision?: string; dir: Dir };
+type Data = GNode & { dim: boolean; hit: boolean; decision?: string; dir: Dir; notes: number; verdict?: string | null };
 
 const GraphNode = memo(function GraphNode({ data, selected }: NodeProps<Node<Data>>) {
   const m = kindMeta[data.kind];
@@ -89,6 +91,8 @@ const GraphNode = memo(function GraphNode({ data, selected }: NodeProps<Node<Dat
           {data.kind === "evidence" && data.evidence ? sourceMeta[data.evidence.source_type].label : m.label}
           {data.unlinked && " · unlinked"}
           {!!data.warnings.length && " · ⚠"}
+          {data.notes > 0 && ` · ${data.notes} note${data.notes > 1 ? "s" : ""}`}
+          {data.kind === "assertion" && (data.verdict ? " · " + data.verdict.replaceAll("_", " ").toLowerCase() : " · unreviewed")}
         </small>
         <b>{data.title}</b>
         <span>{data.subtitle}</span>
@@ -110,7 +114,22 @@ function Warnings({ node }: { node: GNode }) {
   ) : null;
 }
 
-function Inspector({ node, row, r, view, select }: { node: GNode | null; row: Row; r: ClaimResult; view?: RunView; select: (id: string) => void }) {
+/** Annotation target of a graph node (its evidence ID, or the issue/signal index), if it can be annotated. */
+const noteTarget = (n: GNode) =>
+  n.evidence ? { type: "EVIDENCE" as const, target: n.evidence.evidence_id } : n.kind === "signal" ? { type: "FRAUD_SIGNAL" as const, target: n.id } : n.kind === "contradiction" ? { type: "CONSISTENCY_ISSUE" as const, target: n.id } : null;
+
+function NodeNotes({ node, row, review }: { node: GNode; row: Row; review?: ReviewState }) {
+  const t = noteTarget(node);
+  if (!t || !review) return null;
+  return (
+    <>
+      <h3 className="vc-subhead">Reviewer annotations</h3>
+      <Annotations claimId={row.claim.claim_id} runId={review.runId} state={review} targetType={t.type} target={t.target} />
+    </>
+  );
+}
+
+function Inspector({ node, row, r, view, review, select }: { node: GNode | null; row: Row; r: ClaimResult; view?: RunView; review?: ReviewState; select: (id: string) => void }) {
   if (!node)
     return (
       <EmptyState icon={Waypoints} title="Select a node" compact>
@@ -163,6 +182,7 @@ function Inspector({ node, row, r, view, select }: { node: GNode | null; row: Ro
         ) : (
           <div className="vc-notice is-risk" role="alert">Broken source reference: {src.reason}.</div>
         )}
+        <NodeNotes node={node} row={row} review={review} />
       </>
     );
   }
@@ -185,6 +205,7 @@ function Inspector({ node, row, r, view, select }: { node: GNode | null; row: Ro
           <p className="vc-small">Linked to the evidence IDs this text names.</p>
         )}
         <Notice>{node.kind === "signal" ? "A fraud signal is a reason to investigate, not proof of fraud." : "Reported by the engine's consistency check. It routes the claim to review; it is not proof of fraud."}</Notice>
+        <NodeNotes node={node} row={row} review={review} />
       </>
     );
   if (node.kind === "decision")
@@ -226,6 +247,15 @@ function Inspector({ node, row, r, view, select }: { node: GNode | null; row: Ro
       <>
         {head}
         <blockquote className="vc-statement">{node.assertion.statement}</blockquote>
+        <h3 className="vc-subhead">Human semantic review</h3>
+        {(() => {
+          const a = review?.assessments.find((x) => x.index === node.assertion!.index);
+          return (
+            <p className="vc-small">
+              <VerdictBadge v={a?.verdict ?? null} /> {a ? `${a.reviewer} · ${a.date.slice(0, 10)}${a.justification ? " · " + a.justification : ""}` : "No reviewer has assessed this assertion. Structural citation checks are not proof of support."}
+            </p>
+          );
+        })()}
         <h3 className="vc-subhead">Cited evidence · {node.assertion.evidence_ids.length}</h3>
         <div className="vc-chiprow">
           {node.assertion.evidence_ids.map((id) => (
@@ -295,8 +325,9 @@ const checkTone: Record<CheckStatus, string> = { pass: "is-success", fail: "is-r
 const checkLabel: Record<CheckStatus, string> = { pass: "Pass", fail: "Fail", not_verified: "Not verified", human_reviewed: "Human reviewed", not_available: "Not available" };
 
 /** Citation and source traceability of the selected run. Existence of an ID is never presented as proof. */
-export function TraceabilityPanel({ r, view, select }: { r: ClaimResult; view?: RunView; select?: (id: string) => void }) {
+export function TraceabilityPanel({ r, view, review, select }: { r: ClaimResult; view?: RunView; review?: ReviewState; select?: (id: string) => void }) {
   const t = traceability(r, {
+    semantic: review?.metrics,
     schemaValid: view ? view.validation.status === "valid" : true,
     schemaIssues: view?.validation.issues,
     files: view?.files.map((f) => ({ file_id: f.file_id, available: f.available })),
@@ -318,17 +349,26 @@ export function TraceabilityPanel({ r, view, select }: { r: ClaimResult; view?: 
         {stat(t.clauseReferences.length, "Clauses referenced", t.clauseReferences.some((c) => !c.resolved))}
         {stat(t.unresolvedSources.length + t.unavailableFiles.length, "Unresolved sources", !!(t.unresolvedSources.length + t.unavailableFiles.length))}
       </div>
-      <ul className="vc-checks">
-        {t.checks.map((c) => (
-          <li key={c.id}>
-            <span className={"vc-badge " + checkTone[c.status]}>{checkLabel[c.status]}</span>
-            <div>
-              <b>{c.label}</b>
-              <small>{c.detail}</small>
-            </div>
-          </li>
-        ))}
-      </ul>
+      {[
+        ["Structural validation", t.checks.filter((c) => c.id !== "semantic")],
+        ["Human semantic validation", t.checks.filter((c) => c.id === "semantic")],
+      ].map(([title, list]) => (
+        <section key={title as string}>
+          <h3 className="vc-subhead">{title as string}</h3>
+          <ul className="vc-checks">
+            {(list as typeof t.checks).map((c) => (
+              <li key={c.id}>
+                <span className={"vc-badge " + checkTone[c.status]}>{checkLabel[c.status]}</span>
+                <div>
+                  <b>{c.label}</b>
+                  <small>{c.detail}</small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {review && <SemanticSummary metrics={review.metrics} />}
       {!!t.clauseReferences.length && (
         <>
           <h3 className="vc-subhead">Referenced clauses</h3>
@@ -375,7 +415,7 @@ export function TraceabilityPanel({ r, view, select }: { r: ClaimResult; view?: 
   );
 }
 
-function Canvas({ row, r, view, focus }: { row: Row; r: ClaimResult; view?: RunView; focus: string | null }) {
+function Canvas({ row, r, view, review, focus }: { row: Row; r: ClaimResult; view?: RunView; review?: ReviewState; focus: string | null }) {
   const flow = useReactFlow();
   const graph = useMemo(() => buildGraph(row.claim, r), [row.claim, r]);
   const wrap = useRef<HTMLDivElement>(null),
@@ -418,7 +458,15 @@ function Canvas({ row, r, view, focus }: { row: Row; r: ClaimResult; view?: RunV
     type: "vc",
     position: pos.get(n.id)!,
     selected: n.id === selected,
-    data: { ...n, dim: !!lit && !lit.has(n.id), hit: hit(n), decision: n.kind === "decision" ? r.decision : undefined, dir },
+    data: {
+      ...n,
+      dim: !!lit && !lit.has(n.id),
+      hit: hit(n),
+      decision: n.kind === "decision" ? r.decision : undefined,
+      dir,
+      notes: review?.annotations.filter((a) => { const t = noteTarget(n); return !!t && a.targetType === t.type && a.target === t.target; }).length ?? 0,
+      verdict: n.assertion ? (review?.assessments.find((a) => a.index === n.assertion!.index)?.verdict ?? null) : undefined,
+    },
     ariaLabel: `${kindMeta[n.kind].label}: ${n.title}`,
   }));
   const titles = new Map(graph.nodes.map((n) => [n.id, n.title]));
@@ -607,7 +655,7 @@ function Canvas({ row, r, view, focus }: { row: Row; r: ClaimResult; view?: RunV
             { value: "trace", label: "Traceability" },
           ]}
         />
-        {panel === "inspector" ? <Inspector node={node} row={row} r={r} view={view} select={select} /> : <TraceabilityPanel r={r} view={view} select={select} />}
+        {panel === "inspector" ? <Inspector node={node} row={row} r={r} view={view} review={review} select={select} /> : <TraceabilityPanel r={r} view={view} review={review} select={select} />}
       </aside>
     </div>
   );
@@ -615,6 +663,7 @@ function Canvas({ row, r, view, focus }: { row: Row; r: ClaimResult; view?: RunV
 
 export function Explorer() {
   const { id, row, view, viewQuery, runs, selected, select, error, detail } = useSelectedRun();
+  const review = useReviewState(id, view?.validation.status === "valid" ? selected : null).data;
   const focus = useSearchParams().get("focus");
   if (!detail || (selected && !view && !viewQuery.error)) return <State error={error} />;
   const crumbs = [
@@ -678,7 +727,7 @@ export function Explorer() {
             </Notice>
           )}
           <ReactFlowProvider key={selected ?? "none"}>
-            <Canvas row={row} r={r} view={view} focus={focus} />
+            <Canvas row={row} r={r} view={view} review={review} focus={focus} />
           </ReactFlowProvider>
         </>
       )}
