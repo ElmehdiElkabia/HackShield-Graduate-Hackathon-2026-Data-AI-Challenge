@@ -1,0 +1,344 @@
+"use client";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { Archive, History, Pencil, Play, UploadCloud } from "lucide-react";
+import type { ClaimDetail } from "@/lib/claims/types";
+import { ApiError, api, claimUrl, sendJson, useClaimHistory } from "../claims-api";
+import { label, money } from "../model";
+import { SectionHeader, KeyValues } from "../kit/page";
+import { StatusBadge } from "../kit/status";
+import { Drawer, ConfirmDialog } from "../kit/overlay";
+import { Notice } from "../kit/states";
+
+const MAX_FILES = 6,
+  MAX_BYTES = 10485760,
+  ACCEPT = /\.(png|jpe?g|webp|svg|txt|pdf)$/i;
+const when = (iso: string | null) => (iso ? iso.replace("T", " ").slice(0, 16) + " UTC" : "—");
+const amount = (v: string | null) => (v == null ? "—" : money(Number(v)));
+
+/** Human wording for audit actions shown in the claim history. */
+const actions: Record<string, string> = {
+  "claim.created": "Claim saved",
+  "claim.updated": "Claim details edited",
+  "claim.archived": "Claim archived",
+  "analysis.submitting": "Analysis submitted",
+  "analysis.done": "Analysis completed",
+  "analysis.failed": "Analysis failed",
+  "analysis.rejected": "Engine rejected the submission",
+  "analysis.submission_unknown": "Submission outcome unknown",
+  "review.recorded": "Review decision recorded",
+};
+
+/** Claim facts as stored, with the edit, archive and analyse actions the server allows. */
+export function ClaimRecord({ detail }: { detail: ClaimDetail }) {
+  const c = detail.claim;
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState(false),
+    [archiving, setArchiving] = useState(false),
+    [analysing, setAnalysing] = useState(false),
+    [notice, setNotice] = useState<{ tone: "risk" | "accent"; text: string } | null>(null);
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["claim", c.id] });
+    void qc.invalidateQueries({ queryKey: ["claims"] });
+    void qc.invalidateQueries({ queryKey: ["dashboard"] });
+  };
+  return (
+    <section className="vc-card vc-card-pad" aria-labelledby="record-title">
+      <SectionHeader
+        id="record-title"
+        title="Claim record"
+        aside={
+          <div className="vc-chiprow">
+            <StatusBadge kind="processing" value={c.status} />
+            {c.archived && <span className="vc-badge is-neutral">Archived</span>}
+          </div>
+        }
+      />
+      {notice && (
+        <div className={"vc-notice is-" + notice.tone} role={notice.tone === "risk" ? "alert" : "status"}>
+          {notice.text}
+        </div>
+      )}
+      <KeyValues
+        columns={2}
+        items={[
+          ["Claim ID", <code key="id">{c.id}</code>],
+          ["Policy", <code key="p">{c.policyId}</code>],
+          ["Incident type", label(c.incident.type)],
+          ["Incident date", c.incident.date],
+          ["Estimated amount", amount(c.estimatedAmountEur)],
+          ["Reported by", c.reportedBy ?? "—"],
+          ["Created by", c.createdBy ?? "Synthetic dataset"],
+          ["Assigned to", c.assignee ?? "Unassigned"],
+          ["Created", when(c.createdAt)],
+          ["Last updated", when(c.updatedAt)],
+          ...(c.archived ? ([["Archived", `${when(c.archivedAt)} by ${c.archivedBy ?? "—"}`]] as [string, string][]) : []),
+        ]}
+      />
+      <p className="vc-quote vc-gap">{c.incident.description ? `“${c.incident.description}”` : "No description was provided."}</p>
+      <div className="vc-pagehead-actions vc-gap">
+        {detail.allowed.analyse && (
+          <button type="button" className="vc-btn vc-btn-primary vc-btn-sm" onClick={() => setAnalysing(true)}>
+            <Play size={15} aria-hidden /> {detail.runs.length ? "Run a new analysis" : "Run analysis"}
+          </button>
+        )}
+        {detail.allowed.edit && (
+          <button type="button" className="vc-btn vc-btn-outline vc-btn-sm" onClick={() => setEditing(true)}>
+            <Pencil size={15} aria-hidden /> Edit details
+          </button>
+        )}
+        {detail.allowed.archive && (
+          <button type="button" className="vc-btn vc-btn-outline vc-btn-sm is-risk" onClick={() => setArchiving(true)}>
+            <Archive size={15} aria-hidden /> Archive
+          </button>
+        )}
+      </div>
+      {!detail.allowed.edit && !c.archived && (
+        <p className="vc-muted vc-small vc-gap">
+          {c.status === "received" || c.status === "failed"
+            ? "Your role cannot edit claim details."
+            : "Details are locked once an analysis has used them, so the AI decision stays traceable to its inputs."}
+        </p>
+      )}
+      <EditClaim
+        detail={detail}
+        open={editing}
+        onClose={() => setEditing(false)}
+        onSaved={(fields) => {
+          setEditing(false);
+          setNotice({ tone: "accent", text: fields.length ? "Claim details saved." : "No changes to save." });
+          refresh();
+        }}
+      />
+      <ArchiveClaim
+        detail={detail}
+        open={archiving}
+        onClose={() => setArchiving(false)}
+        onDone={(error) => {
+          setArchiving(false);
+          setNotice(error ? { tone: "risk", text: error } : { tone: "accent", text: "Claim archived. Its analyses, reviews and history are kept." });
+          refresh();
+        }}
+      />
+      <AnalyseClaim detail={detail} open={analysing} onClose={() => setAnalysing(false)} />
+    </section>
+  );
+}
+
+function EditClaim({ detail, open, onClose, onSaved }: { detail: ClaimDetail; open: boolean; onClose: () => void; onSaved: (fields: string[]) => void }) {
+  const c = detail.claim;
+  const initial = {
+    policy_id: c.policyId,
+    date: c.incident.date,
+    type: c.incident.type,
+    description: c.incident.description ?? "",
+    amount: c.estimatedAmountEur ?? "",
+    reported_by: c.reportedBy ?? "",
+  };
+  const [form, setForm] = useState(initial),
+    [error, setError] = useState<{ text: string; field?: string } | null>(null),
+    [saving, setSaving] = useState(false);
+  const set = (k: keyof typeof initial) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
+  const field = (k: string, name: string, input: React.ReactNode, hint?: string) => (
+    <div className={"vc-field" + (error?.field === k ? " has-error" : "")}>
+      <label htmlFor={"edit-" + k}>{name}</label>
+      {input}
+      {(error?.field === k || hint) && <small>{error?.field === k ? error.text : hint}</small>}
+    </div>
+  );
+  async function save() {
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await sendJson<{ changed: string[] }>(claimUrl(c.id), "PATCH", {
+        version: c.version,
+        policy_id: form.policy_id,
+        incident: { date: form.date, type: form.type, description: form.description.trim() ? form.description : null },
+        estimated_amount_eur: form.amount === "" ? null : form.amount,
+        reported_by: form.reported_by.trim() ? form.reported_by : null,
+      });
+      onSaved(res.changed);
+    } catch (e) {
+      const err = e as ApiError;
+      const map: Record<string, string> = { "incident.date": "date", "incident.type": "type", "incident.description": "description", estimated_amount_eur: "amount" };
+      setError({ text: err.message, field: err.field ? (map[err.field] ?? err.field) : undefined });
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      eyebrow="Edit claim"
+      title={c.id}
+      footer={
+        <>
+          <button type="button" className="vc-btn vc-btn-outline vc-btn-sm" onClick={onClose} disabled={saving}>
+            Cancel
+          </button>
+          <button type="button" className="vc-btn vc-btn-primary vc-btn-sm" onClick={save} disabled={saving}>
+            {saving ? "Saving…" : "Save changes"}
+          </button>
+        </>
+      }
+    >
+      <div className="vc-fields vc-editform">
+        {field("policy_id", "Policy ID", <input id="edit-policy_id" className="vc-mono" value={form.policy_id} onChange={set("policy_id")} />)}
+        {field("date", "Incident date", <input id="edit-date" type="date" value={form.date} onChange={set("date")} />)}
+        {field("type", "Incident type", <input id="edit-type" value={form.type} onChange={set("type")} />, "For example collision or mechanical_failure.")}
+        {field(
+          "amount",
+          "Estimated amount (EUR)",
+          <input id="edit-amount" inputMode="decimal" value={form.amount} onChange={set("amount")} placeholder="1850.00" />,
+          "Up to two decimals. Leave empty if unknown.",
+        )}
+        {field("reported_by", "Reported by", <input id="edit-reported_by" value={form.reported_by} onChange={set("reported_by")} />)}
+        {field("description", "Description", <textarea id="edit-description" rows={4} value={form.description} onChange={set("description")} />)}
+      </div>
+      {error && !error.field && (
+        <Notice tone="risk">
+          <span role="alert">{error.text}</span>
+        </Notice>
+      )}
+      <Notice>Every change is recorded in the claim history with your name. The claim ID, status and AI results cannot be edited.</Notice>
+    </Drawer>
+  );
+}
+
+function ArchiveClaim({ detail, open, onClose, onDone }: { detail: ClaimDetail; open: boolean; onClose: () => void; onDone: (error?: string) => void }) {
+  const [reason, setReason] = useState("");
+  return (
+    <ConfirmDialog
+      open={open}
+      title={"Archive " + detail.claim.id}
+      confirmLabel="Archive claim"
+      tone="risk"
+      onCancel={onClose}
+      onConfirm={async () => {
+        try {
+          await sendJson(claimUrl(detail.claim.id) + "/archive", "POST", { version: detail.claim.version, reason });
+          setReason("");
+          onDone();
+        } catch (e) {
+          onDone((e as Error).message);
+        }
+      }}
+    >
+      <p>The claim leaves active lists and dashboards. Nothing is deleted: analyses, reviews and history stay available.</p>
+      <div className="vc-field">
+        <label htmlFor="archive-reason">Reason</label>
+        <textarea id="archive-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Duplicate of CLM-…" />
+        <small>At least 3 characters. Recorded in the claim history.</small>
+      </div>
+    </ConfirmDialog>
+  );
+}
+
+/** Sends the saved claim and selected files to the engine. Files are used for this analysis only. */
+function AnalyseClaim({ detail, open, onClose }: { detail: ClaimDetail; open: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const [files, setFiles] = useState<File[]>([]),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  function pick(list: FileList | null) {
+    const chosen = [...(list ?? [])];
+    const bad = chosen.find((f) => !ACCEPT.test(f.name) || f.size > MAX_BYTES);
+    if (bad) return setError(`${bad.name}: use JPG, PNG, WEBP, SVG, PDF or TXT up to 10 MB.`);
+    if (chosen.length > MAX_FILES) return setError("Select at most six files.");
+    setError("");
+    setFiles(chosen);
+  }
+  async function start() {
+    setBusy(true);
+    setError("");
+    try {
+      const body = new FormData();
+      files.forEach((f) => body.append("files", f));
+      const ack = await api<{ job_id: string; polling: { interval: number; deadline: number } }>(claimUrl(detail.claim.id) + "/analyses", {
+        method: "POST",
+        headers: { "Idempotency-Key": crypto.randomUUID() },
+        body,
+      });
+      router.push(
+        "/claims/" + encodeURIComponent(detail.claim.id) + "/analysis?job=" + encodeURIComponent(ack.job_id) + "&interval=" + ack.polling.interval + "&deadline=" + ack.polling.deadline,
+      );
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      eyebrow="New analysis"
+      title={detail.claim.id}
+      footer={
+        <>
+          <button type="button" className="vc-btn vc-btn-outline vc-btn-sm" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button type="button" className="vc-btn vc-btn-primary vc-btn-sm" onClick={start} disabled={busy}>
+            {busy ? "Starting…" : "Start analysis"}
+          </button>
+        </>
+      }
+    >
+      <p className="vc-muted">The engine reads the saved claim details and the files below. Earlier analyses are kept.</p>
+      <label className="vc-dropzone">
+        <UploadCloud size={22} aria-hidden />
+        <span>Choose photos and documents (up to six, 10 MB each)</span>
+        <input type="file" multiple accept=".jpg,.jpeg,.png,.webp,.svg,.pdf,.txt" onChange={(e) => pick(e.target.files)} className="sr-only" />
+      </label>
+      <ul className="vc-doclist">
+        {files.map((f) => (
+          <li key={f.name + f.size}>
+            <span>
+              <b>{f.name}</b>
+              <small>{Math.ceil(f.size / 1024)} KB</small>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {!files.length && <Notice tone="warning">Without supporting files the engine cannot confirm the damage, and the claim is routed to human review.</Notice>}
+      {error && (
+        <Notice tone="risk">
+          <span role="alert">{error}</span>
+        </Notice>
+      )}
+    </Drawer>
+  );
+}
+
+/** Audit history of this claim: who did what, when. */
+export function ClaimHistory({ id }: { id: string }) {
+  const q = useClaimHistory(id);
+  return (
+    <section className="vc-card vc-card-pad" aria-labelledby="history-title">
+      <SectionHeader id="history-title" title="Claim history" count={q.data?.events.length} aside={<History size={15} aria-hidden />} />
+      {q.error ? (
+        <Notice tone="risk">{(q.error as Error).message}</Notice>
+      ) : !q.data ? (
+        <p className="vc-muted">Loading history…</p>
+      ) : q.data.events.length ? (
+        <ol className="vc-timeline vc-history">
+          {q.data.events.map((e) => (
+            <li key={e.id}>
+              <b>{actions[e.action] ?? label(e.action.replace(".", " "))}</b>
+              <small>
+                {e.actor} · <time dateTime={e.date}>{when(e.date)}</time>
+              </small>
+              {typeof e.details.fields === "string" && <small>Changed: {e.details.fields.replaceAll("_", " ")}</small>}
+              {typeof e.details.reason === "string" && <small>Reason: {e.details.reason}</small>}
+              {typeof e.details.decision === "string" && <small>Decision: {label(e.details.decision)}</small>}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="vc-muted">No recorded events.</p>
+      )}
+    </section>
+  );
+}

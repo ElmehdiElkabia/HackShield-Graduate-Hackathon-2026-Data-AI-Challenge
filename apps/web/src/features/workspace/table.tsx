@@ -1,10 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronsUpDown, Eye, FileSearch, Network, Workflow } from "lucide-react";
-import { useWorkspace, State, NewLink, useSuffix } from "./shared";
-import { type Row, money, label, link } from "./model";
+import { State, NewLink } from "./shared";
+import { money, label } from "./model";
+import { useClaimDetail, useClaimList } from "./claims-api";
+import type { ClaimSummary } from "@/lib/claims/types";
+import type { Scope } from "@/lib/claims/schema";
 import { PageHeader, KeyValues } from "./kit/page";
 import { StatusBadge, Confidence } from "./kit/status";
 import { Toolbar, SearchField, FilterSelect, Tabs, Pager } from "./kit/controls";
@@ -13,30 +16,33 @@ import { EmptyState, Notice } from "./kit/states";
 import { RowMenu } from "./kit/primitives";
 import "./pages.css";
 
-type Scope = "all" | "processing" | "covered" | "human_review" | "fraud_review" | "not_covered";
-const scopes: { value: Scope; label: string; test: (r: Row) => boolean }[] = [
-  { value: "all", label: "All claims", test: () => true },
-  { value: "processing", label: "Processing", test: (r) => ["queued", "running"].includes(r.status.toLowerCase()) },
-  { value: "covered", label: "Covered", test: (r) => r.result?.decision === "covered" },
-  { value: "human_review", label: "Human review", test: (r) => r.result?.route === "human_review" },
-  { value: "fraud_review", label: "Fraud review", test: (r) => r.result?.route === "fraud_review" },
-  { value: "not_covered", label: "Not covered", test: (r) => r.result?.decision === "not_covered" },
+const scopes: { value: Scope; label: string }[] = [
+  { value: "all", label: "All claims" },
+  { value: "processing", label: "Processing" },
+  { value: "covered", label: "Covered" },
+  { value: "human_review", label: "Human review" },
+  { value: "fraud_review", label: "Fraud review" },
+  { value: "not_covered", label: "Not covered" },
 ];
 const ranges = [["all", "Any date"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["90", "Last 90 days"]] as const;
 const decisions = [["all", "Any"], ["covered", "Covered"], ["not_covered", "Not covered"], ["undetermined", "Undetermined"], ["none", "No result"]] as const;
 const routes = [["all", "Any"], ["automatic", "Automatic"], ["human_review", "Human review"], ["fraud_review", "Fraud review"]] as const;
 const risks = [["all", "Any"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["unknown", "Unknown"]] as const;
-const statuses = [["all", "Any"], ["done", "Completed"], ["running", "Processing"], ["queued", "Queued"], ["failed", "Failed"]] as const;
+const statuses = [
+  ["all", "Any"],
+  ["received", "Not analysed"],
+  ["queued", "Queued"],
+  ["analyzing", "Analysing"],
+  ["awaiting_review", "Awaiting review"],
+  ["completed", "Completed"],
+  ["failed", "Failed"],
+] as const;
+const archives = [["exclude", "Active"], ["only", "Archived"], ["include", "Active and archived"]] as const;
 
-type SortKey = "updated" | "id" | "date" | "estimated" | "eligible";
-const sorters: Record<SortKey, (a: Row, b: Row) => number> = {
-  updated: (a, b) => a.updated.localeCompare(b.updated),
-  id: (a, b) => a.claim.claim_id.localeCompare(b.claim.claim_id),
-  date: (a, b) => a.claim.incident.date.localeCompare(b.claim.incident.date),
-  estimated: (a, b) => (a.claim.estimated_amount_eur ?? -1) - (b.claim.estimated_amount_eur ?? -1),
-  eligible: (a, b) => (a.result?.eligible_amount_eur ?? -1) - (b.result?.eligible_amount_eur ?? -1),
-};
+type SortKey = "updated" | "reference" | "incident_date" | "estimated" | "eligible";
 const PAGE = 10;
+const claimHref = (id: string) => "/claims/" + encodeURIComponent(id);
+const isoDaysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
 function SortHead({
   k,
@@ -46,15 +52,15 @@ function SortHead({
   num,
 }: {
   k: SortKey;
-  sort: { key: SortKey; dir: 1 | -1 };
+  sort: { key: SortKey; dir: "asc" | "desc" };
   onSort: (k: SortKey) => void;
   children: React.ReactNode;
   num?: boolean;
 }) {
   const on = sort.key === k;
-  const Icon = !on ? ChevronsUpDown : sort.dir === 1 ? ArrowUp : ArrowDown;
+  const Icon = !on ? ChevronsUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
   return (
-    <th scope="col" className={num ? "is-num" : undefined} aria-sort={on ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+    <th scope="col" className={num ? "is-num" : undefined} aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
       <button type="button" onClick={() => onSort(k)}>
         {children}
         <Icon size={13} aria-hidden />
@@ -63,28 +69,29 @@ function SortHead({
   );
 }
 
-/** Quick preview of a claim without leaving the list. */
-export function ClaimPreview({ row, onClose, suffix }: { row: Row | null; onClose: () => void; suffix: string }) {
-  const r = row?.result;
+/** Quick preview of a claim without leaving the list. Loads the persisted analysis on open. */
+export function ClaimPreview({ claim, onClose }: { claim: ClaimSummary | null; onClose: () => void }) {
+  const detail = useClaimDetail(claim?.id ?? "");
+  const r = claim && detail.data?.claim.id === claim.id ? detail.data.row.result : null;
   return (
     <Drawer
-      open={!!row}
+      open={!!claim}
       onClose={onClose}
       eyebrow="Claim preview"
-      title={row?.claim.claim_id}
+      title={claim?.id}
       footer={
-        row && (
+        claim && (
           <>
-            <Link className="vc-btn vc-btn-primary vc-btn-sm" href={link(row) + suffix}>
+            <Link className="vc-btn vc-btn-primary vc-btn-sm" href={claimHref(claim.id)}>
               <FileSearch size={15} aria-hidden /> Open claim
             </Link>
-            {r && (
-              <Link className="vc-btn vc-btn-outline vc-btn-sm" href={link(row) + "/evidence" + suffix}>
+            {claim.decision && (
+              <Link className="vc-btn vc-btn-outline vc-btn-sm" href={claimHref(claim.id) + "/evidence"}>
                 <Network size={15} aria-hidden /> Evidence graph
               </Link>
             )}
-            {row.jobId && (
-              <Link className="vc-btn vc-btn-outline vc-btn-sm" href={link(row) + "/analysis?job=" + encodeURIComponent(row.jobId)}>
+            {claim.jobId && (
+              <Link className="vc-btn vc-btn-outline vc-btn-sm" href={claimHref(claim.id) + "/analysis?job=" + encodeURIComponent(claim.jobId)}>
                 <Workflow size={15} aria-hidden /> Analysis run
               </Link>
             )}
@@ -92,34 +99,38 @@ export function ClaimPreview({ row, onClose, suffix }: { row: Row | null; onClos
         )
       }
     >
-      {row && (
+      {claim && (
         <>
           <div className="vc-chiprow">
-            <StatusBadge kind="processing" value={row.status} />
-            {r && <StatusBadge kind="decision" value={r.decision} />}
-            {r && <StatusBadge kind="route" value={r.route} />}
+            <StatusBadge kind="processing" value={claim.status} />
+            {claim.decision && <StatusBadge kind="decision" value={claim.decision} />}
+            {claim.route && <StatusBadge kind="route" value={claim.route} />}
+            {claim.archived && <span className="vc-badge is-neutral">Archived</span>}
           </div>
           {r && <blockquote className="vc-statement">{r.explanation}</blockquote>}
           <KeyValues
             items={[
-              ["Policy", <code key="p">{row.claim.policy_id}</code>],
-              ["Incident", label(row.claim.incident.type) + " · " + row.claim.incident.date],
-              ["Description", row.claim.incident.description ?? "—"],
-              ["Estimated", money(row.claim.estimated_amount_eur)],
-              ["Eligible", r ? (r.eligible_amount_eur == null ? "No payable amount" : money(r.eligible_amount_eur)) : "Awaiting result"],
+              ["Policy", <code key="p">{claim.policyId}</code>],
+              ["Incident", label(claim.incident.type) + " · " + claim.incident.date],
+              ["Description", claim.incident.description ?? "—"],
+              ["Estimated", money(claim.estimatedAmountEur == null ? null : Number(claim.estimatedAmountEur))],
+              [
+                "Eligible",
+                claim.decision ? (claim.eligibleAmountEur == null ? "No payable amount" : money(Number(claim.eligibleAmountEur))) : "No analysis result yet",
+              ],
+              ["Created by", claim.createdBy ?? "Synthetic dataset"],
               ...(r
                 ? ([
                     ["Confidence", <Confidence key="c" value={r.confidence} />],
                     ["Fraud risk", <StatusBadge key="f" kind="risk" value={r.fraud_risk} plain />],
                     ["Evidence", `${r.evidence_store.evidences.length} items · ${r.assertions.length} assertions`],
-                    ["Files", r.inputs.length ? r.inputs.map((f) => f.filename).join(", ") : "None"],
                   ] as [string, React.ReactNode][])
                 : []),
             ]}
           />
-          {row.failure && (
+          {claim.status === "failed" && (
             <Notice tone="risk">
-              <b>Analysis failed.</b> {row.failure}
+              <b>Analysis failed.</b> Open the claim to see the run and start a new analysis.
             </Notice>
           )}
         </>
@@ -129,57 +140,57 @@ export function ClaimPreview({ row, onClose, suffix }: { row: Row | null; onClos
 }
 
 export function Claims() {
-  const q = useWorkspace(),
-    params = useSearchParams(),
-    suffix = useSuffix();
+  const params = useSearchParams();
   const [query, setQuery] = useState(params.get("q") ?? ""),
+    [debounced, setDebounced] = useState(query),
     [scope, setScope] = useState<Scope>("all"),
     [range, setRange] = useState("all"),
     [decision, setDecision] = useState("all"),
     [route, setRoute] = useState("all"),
     [risk, setRisk] = useState("all"),
     [status, setStatus] = useState("all"),
-    [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "updated", dir: -1 }),
+    [archived, setArchived] = useState("exclude"),
+    [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "updated", dir: "desc" }),
     [page, setPage] = useState(0),
-    [preview, setPreview] = useState<Row | null>(null);
+    [preview, setPreview] = useState<ClaimSummary | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(query.trim()), 300);
+    return () => clearTimeout(t);
+  }, [query]);
+  const search = new URLSearchParams({ scope, sort: sort.key, dir: sort.dir, page: String(page + 1), pageSize: String(PAGE), archived });
+  if (debounced) search.set("q", debounced);
+  if (range !== "all") search.set("from", isoDaysAgo(Number(range)));
+  for (const [k, v] of [["decision", decision], ["route", route], ["risk", risk], ["status", status]] as const) if (v !== "all") search.set(k, v);
+  const q = useClaimList(search);
   const reset = <T,>(set: (v: T) => void) => (v: T) => {
     set(v);
     setPage(0);
   };
-  const all = useMemo(() => q.data?.rows ?? [], [q.data]);
-  const base = all.filter((r) => {
-    const cut = range === "all" ? -Infinity : q.dataUpdatedAt - Number(range) * 86400000;
-    return (
-      (r.claim.claim_id + " " + r.claim.policy_id + " " + r.claim.incident.type).toLowerCase().includes(query.trim().toLowerCase()) &&
-      Date.parse(r.claim.incident.date) >= cut &&
-      (decision === "all" || (decision === "none" ? !r.result : r.result?.decision === decision)) &&
-      (route === "all" || r.result?.route === route) &&
-      (risk === "all" || r.result?.fraud_risk === risk) &&
-      (status === "all" || r.status.toLowerCase() === status)
-    );
-  });
-  const rows = base.filter(scopes.find((s) => s.value === scope)!.test).sort((a, b) => sort.dir * sorters[sort.key](a, b));
-  const filtered = query || range !== "all" || decision !== "all" || route !== "all" || risk !== "all" || status !== "all";
-  const onSort = (key: SortKey) => setSort((s) => ({ key, dir: s.key === key ? (-s.dir as 1 | -1) : key === "updated" ? -1 : 1 }));
+  const filtered = query || range !== "all" || decision !== "all" || route !== "all" || risk !== "all" || status !== "all" || archived !== "exclude";
+  const onSort = (key: SortKey) => {
+    setSort((s) => ({ key, dir: s.key === key ? (s.dir === "asc" ? "desc" : "asc") : key === "updated" ? "desc" : "asc" }));
+    setPage(0);
+  };
   if (!q.data) return <State error={q.error} />;
+  const { items, total, counts } = q.data;
   return (
     <div className="vc-page">
       <PageHeader
-        crumbs={[{ label: "Workspace", href: "/dashboard" + suffix }, { label: "Claims" }]}
+        crumbs={[{ label: "Workspace", href: "/dashboard" }, { label: "Claims" }]}
         title="Claims"
-        sub="Every submitted claim with its processing state, coverage decision and review route."
+        sub="Every claim you can access, with its processing state, coverage decision and review route."
         actions={<NewLink />}
       />
-      {q.data.source === "fixtures" && (
-        <Notice tone="accent">
-          Showing the four <b>synthetic fixture</b> claims. Switch the data source on the overview to view persisted claims.
+      {q.error && (
+        <Notice tone="risk">
+          {(q.error as Error).message} The list below may be out of date.
         </Notice>
       )}
-      <section className="vc-card vc-claims" aria-label="Claims list">
+      <section className="vc-card vc-claims" aria-label="Claims list" aria-busy={q.isFetching}>
         <div className="vc-claims-head">
           <Tabs
             label="Claim scope"
-            items={scopes.map((s) => ({ value: s.value, label: s.label, count: base.filter(s.test).length }))}
+            items={scopes.map((s) => ({ value: s.value, label: s.label, count: counts[s.value] }))}
             value={scope}
             onChange={reset(setScope)}
           />
@@ -190,6 +201,7 @@ export function Claims() {
             <FilterSelect label="Route" value={route} onChange={reset(setRoute)} options={routes} />
             <FilterSelect label="Risk" value={risk} onChange={reset(setRisk)} options={risks} />
             <FilterSelect label="Status" value={status} onChange={reset(setStatus)} options={statuses} />
+            <FilterSelect label="Records" value={archived} onChange={reset(setArchived)} options={archives} />
             {filtered && (
               <button
                 type="button"
@@ -197,6 +209,7 @@ export function Claims() {
                 onClick={() => {
                   setQuery("");
                   [setRange, setDecision, setRoute, setRisk, setStatus].forEach((f) => f("all"));
+                  setArchived("exclude");
                   setPage(0);
                 }}
               >
@@ -209,9 +222,9 @@ export function Claims() {
           <table className="vc-grid vc-claimgrid">
             <thead>
               <tr>
-                <SortHead k="id" sort={sort} onSort={onSort}>Claim</SortHead>
+                <SortHead k="reference" sort={sort} onSort={onSort}>Claim</SortHead>
                 <th scope="col">Incident</th>
-                <SortHead k="date" sort={sort} onSort={onSort}>Incident date</SortHead>
+                <SortHead k="incident_date" sort={sort} onSort={onSort}>Incident date</SortHead>
                 <SortHead k="estimated" sort={sort} onSort={onSort} num>Estimated</SortHead>
                 <SortHead k="eligible" sort={sort} onSort={onSort} num>Eligible</SortHead>
                 <th scope="col">Processing</th>
@@ -222,36 +235,39 @@ export function Claims() {
               </tr>
             </thead>
             <tbody>
-              {rows.slice(page * PAGE, page * PAGE + PAGE).map((r) => (
-                <tr key={r.claim.claim_id} aria-selected={preview?.claim.claim_id === r.claim.claim_id}>
+              {items.map((c) => (
+                <tr key={c.id} aria-selected={preview?.id === c.id}>
                   <td className="vc-idcell">
-                    <Link href={link(r) + suffix}>{r.claim.claim_id}</Link>
-                    <small>{r.claim.policy_id}</small>
+                    <Link href={claimHref(c.id)}>{c.id}</Link>
+                    <small>
+                      {c.policyId}
+                      {c.archived && " · archived"}
+                    </small>
                   </td>
                   <td className="vc-incident">
-                    {label(r.claim.incident.type)}
-                    <small title={r.claim.incident.description}>{r.claim.incident.description ?? "—"}</small>
+                    {label(c.incident.type)}
+                    <small title={c.incident.description ?? undefined}>{c.incident.description ?? "—"}</small>
                   </td>
-                  <td className="vc-mono-num">{r.claim.incident.date}</td>
-                  <td className="is-num">{money(r.claim.estimated_amount_eur)}</td>
+                  <td className="vc-mono-num">{c.incident.date}</td>
+                  <td className="is-num">{c.estimatedAmountEur == null ? <span className="vc-null">—</span> : money(Number(c.estimatedAmountEur))}</td>
                   <td className="is-num">
-                    {r.result ? (r.result.eligible_amount_eur == null ? <span className="vc-null">—</span> : money(r.result.eligible_amount_eur)) : <span className="vc-null">Pending</span>}
+                    {c.decision ? (c.eligibleAmountEur == null ? <span className="vc-null">—</span> : money(Number(c.eligibleAmountEur))) : <span className="vc-null">Pending</span>}
                   </td>
-                  <td><StatusBadge kind="processing" value={r.status} plain /></td>
-                  <td>{r.result ? <StatusBadge kind="decision" value={r.result.decision} /> : <span className="vc-null">—</span>}</td>
-                  <td>{r.result ? <StatusBadge kind="route" value={r.result.route} plain short /> : <span className="vc-null">—</span>}</td>
-                  <td>{r.result ? <StatusBadge kind="risk" value={r.result.fraud_risk} plain short /> : <span className="vc-null">—</span>}</td>
+                  <td><StatusBadge kind="processing" value={c.status} plain /></td>
+                  <td>{c.decision ? <StatusBadge kind="decision" value={c.decision} /> : <span className="vc-null">—</span>}</td>
+                  <td>{c.route ? <StatusBadge kind="route" value={c.route} plain short /> : <span className="vc-null">—</span>}</td>
+                  <td>{c.risk ? <StatusBadge kind="risk" value={c.risk} plain short /> : <span className="vc-null">—</span>}</td>
                   <td>
                     <div className="vc-rowactions">
-                      <button type="button" className="vc-iconbtn" aria-label={"Preview " + r.claim.claim_id} onClick={() => setPreview(r)}>
+                      <button type="button" className="vc-iconbtn" aria-label={"Preview " + c.id} onClick={() => setPreview(c)}>
                         <Eye size={17} aria-hidden />
                       </button>
                       <RowMenu
-                        label={"More actions for " + r.claim.claim_id}
+                        label={"More actions for " + c.id}
                         items={[
-                          { href: link(r) + suffix, name: "Open claim" },
-                          ...(r.result ? [{ href: link(r) + "/evidence" + suffix, name: "Evidence graph" }] : []),
-                          ...(r.jobId ? [{ href: link(r) + "/analysis?job=" + encodeURIComponent(r.jobId), name: "Analysis run" }] : []),
+                          { href: claimHref(c.id), name: "Open claim" },
+                          ...(c.decision ? [{ href: claimHref(c.id) + "/evidence", name: "Evidence graph" }] : []),
+                          ...(c.jobId ? [{ href: claimHref(c.id) + "/analysis?job=" + encodeURIComponent(c.jobId), name: "Analysis run" }] : []),
                         ]}
                       />
                     </div>
@@ -260,15 +276,15 @@ export function Claims() {
               ))}
             </tbody>
           </table>
-          {!rows.length && (
-            <EmptyState icon={FileSearch} title="No claims match this view" compact>
-              Adjust the scope or clear the filters to see more claims.
+          {!items.length && (
+            <EmptyState icon={FileSearch} title={counts.all || filtered ? "No claims match this view" : "No claims yet"} compact>
+              {counts.all || filtered ? "Adjust the scope or clear the filters to see more claims." : "Create a claim to start an analysis."}
             </EmptyState>
           )}
         </div>
-        <Pager page={page} size={PAGE} total={rows.length} onPage={setPage} noun="claims" />
+        <Pager page={page} size={PAGE} total={total} onPage={setPage} noun="claims" />
       </section>
-      <ClaimPreview row={preview} onClose={() => setPreview(null)} suffix={suffix} />
+      <ClaimPreview claim={preview} onClose={() => setPreview(null)} />
     </div>
   );
 }

@@ -11,7 +11,7 @@ export type SeedStore = {
 export type Hasher = { hash: (p: string) => Promise<string>; verify: (p: string, h: string | null) => Promise<boolean> };
 
 const demo: [string, string, Role, string][] = [
-  ["admin@vericlaim.example", "Demo Administrator", "ADMIN", "DEV_ADMIN_PASSWORD"],
+  ["admin@vericlaim.example", "Demo Insurance Analyst", "ADMIN", "DEV_ADMIN_PASSWORD"],
   ["handler@vericlaim.example", "Demo Claim Handler", "CLAIM_HANDLER", "DEV_HANDLER_PASSWORD"],
   ["analyst@vericlaim.example", "Demo Fraud Analyst", "FRAUD_ANALYST", "DEV_ANALYST_PASSWORD"],
 ];

@@ -1,3 +1,4 @@
+import { MAX_FILES, fileIssue } from "../claim-files.ts";
 import { z } from "zod";
 import Ajv from "ajv/dist/2020.js";
 import schema from "../../../../../contracts/evidence-store.schema.json" with { type: "json" };
@@ -171,13 +172,7 @@ export const jobSchema = obj({
 
 export function validateFiles(files: readonly File[]) {
   if (
-    files.length > 6 ||
-    files.some(
-      (f) =>
-        !(f instanceof File) ||
-        f.size > 10 * 1024 * 1024 ||
-        !/^([^/\\\x00-\x1f]+)\.(jpe?g|png|webp|svg|pdf|txt)$/i.test(f.name),
-    )
+    files.length > MAX_FILES || files.some((f) => !(f instanceof File) || fileIssue(f))
   )
     throw new AiError(
       "invalid_input",

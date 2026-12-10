@@ -8,6 +8,8 @@ export type Role = (typeof roles)[number];
 export const permissions = [
   "claims:read",
   "claims:create", // create claims, upload evidence, launch AI analyses
+  "claims:update", // edit claim details while the claim's state allows it
+  "claims:archive", // archive claims (never deletes evidence, runs or reviews)
   "analysis:read",
   "evidence:read",
   "review:human", // approve, deny, request evidence
@@ -26,10 +28,13 @@ const matrix: Record<Role, readonly Permission[]> = {
   CLAIM_HANDLER: [
     "claims:read",
     "claims:create",
+    "claims:update",
+    "claims:archive",
     "analysis:read",
     "evidence:read",
     "review:human",
     "claims:escalate",
+    "review:fraud",
     "evaluation:read",
     "profile:self",
   ],
@@ -45,7 +50,8 @@ export const isRole = (value: unknown): value is Role => typeof value === "strin
 
 export const roleLabel: Record<Role, string> = {
   ADMIN: "Administrator",
-  CLAIM_HANDLER: "Claim handler",
+  // The primary hackathon workflow: one analyst creates, analyses, investigates and reviews claims.
+  CLAIM_HANDLER: "Insurance analyst",
   FRAUD_ANALYST: "Fraud analyst",
 };
 

@@ -59,13 +59,11 @@ export function EvidenceDetail({
   evidence: e,
   result: r,
   row,
-  suffix,
   onSelect,
 }: {
   evidence: Evidence;
   result: ClaimResult;
   row: Row;
-  suffix: string;
   onSelect?: (id: string) => void;
 }) {
   const file = fileOf(r, e),
@@ -90,7 +88,7 @@ export function EvidenceDetail({
           ["Source reference", <code key="s">{e.source_ref ?? "—"}</code>],
           ["Source", file ? `${file.filename} (${file.file_id})` : sourceKey(e) === "claim" ? "Claim form" : (sourceKey(e) ?? "—")],
           ["Location", sourcePart(e) ?? "—"],
-          ["Claim", <Link key="l" href={link(row) + suffix}>{row.claim.claim_id}</Link>],
+          ["Claim", <Link key="l" href={link(row)}>{row.claim.claim_id}</Link>],
         ]}
       />
       <h3 className="vc-subhead">Attributes</h3>

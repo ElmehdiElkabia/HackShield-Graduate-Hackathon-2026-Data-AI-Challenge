@@ -71,8 +71,7 @@ export default function Overview() {
       </div>
     );
   const { source, rows: all } = q.data,
-    fixture = source === "fixtures",
-    suffix = fixture ? "" : "?source=database";
+    fixture = source === "fixtures";
   const cutoff =
     days === "all" ? -Infinity : q.dataUpdatedAt - Number(days) * 86400000;
   const rows = all
@@ -160,7 +159,7 @@ export default function Overview() {
         health={health.data}
         trend={trend}
         fixture={fixture}
-        href={"/evaluation" + suffix}
+        href={"/evaluation"}
       />
       <div className="vc-kpis">
         {kpis.map((k) => (
@@ -172,17 +171,15 @@ export default function Overview() {
           queue={queue}
           now={q.dataUpdatedAt}
           fixture={fixture}
-          suffix={suffix}
         />
         <DecisionCoverage
           results={m.results}
           automatic={percentage(automated, total)}
-          suffix={suffix}
         />
       </div>
       <div className="vc-row vc-row-b">
-        <Orchestration rows={rows} suffix={suffix} />
-        <ActivityPanel events={activity} fixture={fixture} suffix={suffix} />
+        <Orchestration rows={rows} />
+        <ActivityPanel events={activity} fixture={fixture} />
       </div>
     </div>
   );

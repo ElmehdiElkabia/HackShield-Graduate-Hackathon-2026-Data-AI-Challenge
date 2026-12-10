@@ -31,23 +31,24 @@ assert.ok([...jar.keys()].some((k) => k.includes("session-token")), "handler sig
 const headers = { cookie: cookie(), origin, "Idempotency-Key": crypto.randomUUID() };
 const health = await fetch(origin + "/api/ai/health", { headers });
 assert.equal((await health.json()).mode, "mock");
+const declaration = { policy_id: "POL-SYN-AUTO-001", incident: { date: "2026-11-17", type: "collision" } };
+const create = () => fetch(origin + "/api/claims", {
+  method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(declaration),
+});
+const saved = await create();
+assert.equal(saved.status, 201, await saved.clone().text());
+const { claim } = await saved.json();
+assert.equal((await (await create()).json()).claim.id, claim.id);
+const analysisUrl = origin + "/api/claims/" + claim.id + "/analyses";
 const body = new FormData();
-body.append(
-  "claim",
-  JSON.stringify({
-    claim_id: "CLM-SYN-001",
-    policy_id: "POL-SYN-AUTO-001",
-    incident: { date: "2026-11-17", type: "collision" },
-  }),
-);
 body.append(
   "files",
   new File(["synthetic"], "quote.txt", { type: "text/plain" }),
 );
 const submit = () =>
-  fetch(origin + "/api/claims", { method: "POST", headers, body });
+  fetch(analysisUrl, { method: "POST", headers, body });
 assert.equal(
-  (await fetch(origin + "/api/claims", { method: "POST", headers: { origin }, body })).status,
+  (await fetch(analysisUrl, { method: "POST", headers: { origin }, body })).status,
   401,
 );
 const accepted = await submit();

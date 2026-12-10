@@ -20,7 +20,7 @@ const stages = [
   ["Citations", FileCheck2, ["citation_check", "letter"], "Citations · Letter", "success"],
 ] as const;
 const seconds = (ms: number) => (ms >= 1000 ? (ms / 1000).toFixed(1) + "s" : ms + "ms");
-export default function Orchestration({ rows, suffix = "" }: { rows: Row[]; suffix?: string }) {
+export default function Orchestration({ rows }: { rows: Row[] }) {
   const allowed = useCan();
   const latest = [...rows].sort((a, b) => b.updated.localeCompare(a.updated));
   const active = latest.find(
@@ -50,7 +50,7 @@ export default function Orchestration({ rows, suffix = "" }: { rows: Row[]; suff
             Inspect ten steps
           </TextLink>
         ) : allowed("claims:create") ? (
-          <TextLink href={"/claims/new" + suffix}>Start analysis</TextLink>
+          <TextLink href={"/claims/new"}>Start analysis</TextLink>
         ) : undefined
       }
     >

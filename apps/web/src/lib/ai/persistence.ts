@@ -8,6 +8,8 @@ import type { ClaimInput, Job } from "./types.ts";
 import type { Prisma } from "../../generated/prisma/client";
 import { z } from "zod";
 import { canAnalyseClaim, queueAfterRoute, type Actor } from "../auth/access.ts";
+import { canStartAnalysis, statusAfterRun } from "../claims/state.ts";
+import { claimSchema } from "./validation.ts";
 
 const json = (value: unknown): Prisma.InputJsonValue =>
   JSON.parse(JSON.stringify(value));
@@ -19,8 +21,13 @@ const manifestSchema = z.array(
     claim_file_id: z.string(),
   }),
 );
+/**
+ * Starts a new analysis run for an existing, accessible claim. The claim sent to the engine is
+ * rebuilt from the persisted record (API_README claim shape), never taken from the browser.
+ * Earlier runs and their results are kept; a run already in flight blocks a new one.
+ */
 export async function submit(
-  claim: ClaimInput,
+  reference: string,
   files: File[],
   attempt: string,
   actor: Actor,
@@ -28,6 +35,23 @@ export async function submit(
   const db = getPrisma(),
     client = getAiClient(),
     mode = process.env.AI_ENGINE_MODE!;
+  const record = await db.claim.findUnique({ where: { reference } });
+  // A claim the user cannot access is reported as missing, never appended to.
+  if (!record || !canAnalyseClaim(actor, record))
+    throw new AiError("claim_not_found", "Claim not found.", false, 404);
+  const claim: ClaimInput = claimSchema.parse({
+    claim_id: record.reference,
+    policy_id: record.policyReference,
+    incident: {
+      date: record.incidentDate.toISOString().slice(0, 10),
+      type: record.incidentType,
+      ...(record.description ? { description: record.description } : {}),
+    },
+    ...(record.estimatedAmountEur
+      ? { estimated_amount_eur: Number(record.estimatedAmountEur.toFixed(2)) }
+      : {}),
+    ...(record.reportedBy ? { reported_by: record.reportedBy } : {}),
+  });
   const hashes = await Promise.all(
     files.map(async (f) =>
       createHash("sha256")
@@ -49,21 +73,18 @@ export async function submit(
   const runId = randomUUID();
   const run = await db.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${claim.claim_id}, 0))`;
-    const existing = await tx.claim.findUnique({ where: { reference: claim.claim_id } });
-    // A claim reference the user cannot access is reported as missing, never appended to.
-    if (existing && !canAnalyseClaim(actor, existing))
-      throw new AiError("claim_not_found", "Claim not found.", false, 404);
-    const record = existing ?? await tx.claim.create({
-      data: {
-        createdById: actor.id,
-        reference: claim.claim_id,
-        policyReference: claim.policy_id,
-        declaredAt: new Date(),
-        incidentDate: new Date(claim.incident.date),
-        description: claim.incident.description ?? claim.incident.type,
-        estimatedAmountEur: claim.estimated_amount_eur,
-      },
-    });
+    const prior = await tx.analysisRun.findUnique({ where: { submissionKey: key } });
+    if (prior) return prior;
+    const current = await tx.claim.findUniqueOrThrow({ where: { id: record.id } });
+    if (!canStartAnalysis(current))
+      throw new AiError(
+        "invalid_state",
+        current.archivedAt
+          ? "Archived claims cannot be analysed."
+          : "An analysis is already running for this claim.",
+        false,
+        409,
+      );
     const reserved = await tx.analysisRun.upsert({
       where: { submissionKey: key },
       update: {},
@@ -95,12 +116,16 @@ export async function submit(
         size_bytes: file.size,
       });
     }
+    await tx.claim.update({
+      where: { id: record.id },
+      data: { status: "QUEUED" },
+    });
     await tx.auditLog.create({
       data: {
         claimId: record.id,
         actorId: actor.id,
         action: "analysis.submitting",
-        metadata: { run_id: runId },
+        metadata: { run_id: runId, from_status: current.status, to_status: "QUEUED" },
       },
     });
     return tx.analysisRun.update({
@@ -127,6 +152,14 @@ export async function submit(
   } catch (error) {
     const rejected = error instanceof AiError && error.status === 422;
     await db.$transaction([
+      ...(rejected
+        ? [
+            db.claim.update({
+              where: { id: run.claimId },
+              data: { status: "FAILED" as const },
+            }),
+          ]
+        : []),
       db.analysisRun.update({
         where: { id: runId },
         data: {
@@ -218,14 +251,46 @@ export async function retrieve(id: string): Promise<Job> {
         finishedAt: job.finished_at,
         errorCode: job.error?.code,
         evidenceStore: job.result ? json(job.result.evidence_store) : undefined,
+        latencyMs: job.result ? Math.round(job.result.timings_ms.total) : undefined,
       },
     });
-    if (job.status === "done" && job.result)
-      // Route the claim into the matching review queue; this drives who may access it.
-      await tx.claim.update({
-        where: { id: run.claimId },
-        data: { queue: queueAfterRoute(job.result.route) },
-      });
+    // Only the claim's latest run drives its status and denormalized AI outcome; older runs never
+    // overwrite a newer one, and their own results stay untouched in AnalysisRun.
+    const latest = await tx.analysisRun.findFirst({
+      where: { claimId: run.claimId },
+      orderBy: { createdAt: "desc" },
+      select: { id: true },
+    });
+    if (latest?.id === run.id) {
+      const r = job.result;
+      if (job.status === "running")
+        await tx.claim.updateMany({
+          where: { id: run.claimId, status: "QUEUED" },
+          data: { status: "ANALYZING" },
+        });
+      if (job.status === "failed")
+        await tx.claim.update({
+          where: { id: run.claimId },
+          data: { status: statusAfterRun("failed") },
+        });
+      if (job.status === "done" && r)
+        await tx.claim.update({
+          where: { id: run.claimId },
+          data: {
+            status: statusAfterRun("done", r.route),
+            // Route the claim into the matching review queue; this drives who may access it.
+            queue: queueAfterRoute(r.route),
+            decisionStatus: "PENDING",
+            coverageDecision: r.decision.toUpperCase() as "COVERED",
+            reviewRoute: r.route.toUpperCase() as "AUTOMATIC",
+            fraudRisk: r.fraud_risk.toUpperCase() as "LOW",
+            eligibleAmountEur:
+              r.eligible_amount_eur == null
+                ? null
+                : r.eligible_amount_eur.toFixed(2),
+          },
+        });
+    }
     if (job.status === "done" || job.status === "failed") {
       await tx.auditLog.create({
         data: {

@@ -10,6 +10,8 @@ export type Row = {
   review?: { decision: string; date: string; reviewer: string };
   history: { status: string; date: string }[];
   originals?: string[];
+  /** The latest result is a seeded synthetic fixture, not live inference. */
+  synthetic?: boolean;
 };
 export type Workspace = {
   source: "fixtures" | "database";

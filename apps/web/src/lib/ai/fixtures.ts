@@ -101,7 +101,11 @@ export function mockFixture(
   claim: ClaimInput,
   files: readonly File[],
 ): ClaimResult {
-  const f = fixtures.get(claim.claim_id);
+  // Official claims match by ID; claims created in the app (CLM-<year>-<n>) use the scenario of
+  // their synthetic policy. Any other policy is unknown to the web mock.
+  const f =
+    fixtures.get(claim.claim_id) ??
+    [...fixtures.values()].find((x) => x.policy === claim.policy_id);
   if (!f || f.policy !== claim.policy_id)
     throw new AiError("invalid_input", "Unknown synthetic case.", false, 422);
   const evidences: ClaimResult["evidence_store"]["evidences"] = [

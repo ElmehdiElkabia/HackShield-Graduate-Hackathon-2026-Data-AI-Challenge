@@ -1,27 +1,26 @@
 "use client";
 import { useCan } from "@/features/auth/user-context";
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Plus, ChevronRight } from "lucide-react";
 import { ErrorState, Skeleton } from "./kit/states";
 import { PageHeader } from "./kit/page";
 import type { Workspace } from "./model";
-export function useWorkspace(enabled = true) {
-  const source = useSearchParams().get("source") ?? "auto";
+export type WorkspaceScope = "all" | "review" | "fraud" | "evidence" | "audit" | "fixtures";
+/** Database-backed rows for one workspace (authorized claims only), or the labelled synthetic fixtures. */
+export function useWorkspace(scope: WorkspaceScope = "all", enabled = true) {
   return useQuery({
     enabled,
-    queryKey: ["workspace", source],
+    queryKey: ["workspace", scope],
     queryFn: async (): Promise<Workspace> => {
-      const r = await fetch(
-        "/api/workspace?source=" + encodeURIComponent(source),
-        { cache: "no-store" },
-      );
+      const r = await fetch("/api/workspace?scope=" + scope, { cache: "no-store" });
       if (!r.ok)
         throw Error(
           r.status === 401
-            ? "Developer access is required."
-            : "Workspace unavailable (" + r.status + ").",
+            ? "Your session has ended. Sign in again."
+            : r.status === 403
+              ? "Your role cannot open this workspace."
+              : "The claims database is unavailable (" + r.status + "). No data is shown instead.",
         );
       return r.json();
     },
@@ -42,10 +41,6 @@ export function useHealth(enabled = true) {
 export function State({ error }: { error?: Error | null }) {
   return error ? <ErrorState message={error.message} /> : <Skeleton />;
 }
-/** "?source=database" when the database workspace is selected, so links keep the data source. */
-export function useSuffix() {
-  return useSearchParams().get("source") === "database" ? "?source=database" : "";
-}
 export function Heading({
   title,
   sub,
@@ -58,11 +53,10 @@ export function Heading({
   return <PageHeader title={title} sub={sub} actions={action} />;
 }
 export function NewLink() {
-  const allowed = useCan(),
-    suffix = useSuffix();
+  const allowed = useCan();
   if (!allowed("claims:create")) return null;
   return (
-    <Link className="vc-btn vc-btn-primary" href={"/claims/new" + suffix}>
+    <Link className="vc-btn vc-btn-primary" href={"/claims/new"}>
       <Plus size={16} aria-hidden />
       New claim
     </Link>

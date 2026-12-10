@@ -1,8 +1,8 @@
 "use client";
 import { useState, Suspense } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
+import { QueryClientProvider, QueryClient, useQuery } from "@tanstack/react-query";
 import {
   ShieldCheck,
   LayoutGrid,
@@ -15,18 +15,15 @@ import {
   ScrollText,
   Settings,
   Menu,
-  ChevronRight,
   Search,
-  UserRound,
-  UserCog,
   LogOut,
   type LucideIcon,
 } from "lucide-react";
-import { useHealth, useWorkspace } from "@/features/workspace/shared";
-import { attention } from "@/features/workspace/intelligence";
-import { useDisclosure, initials } from "@/features/workspace/kit/primitives";
+import { api } from "@/features/workspace/claims-api";
+import type { DashboardStats } from "@/lib/claims/types";
+import { initials } from "@/features/workspace/kit/primitives";
 import { UserProvider, useUser, type ClientUser } from "@/features/auth/user-context";
-import { can, roleLabel, type Permission } from "@/lib/auth/permissions";
+import { can, type Permission } from "@/lib/auth/permissions";
 import { logout } from "@/app/login/actions";
 
 type NavLink = {
@@ -35,25 +32,23 @@ type NavLink = {
   icon: LucideIcon;
   badge?: "review" | "fraud";
   permission?: Permission;
+  group?: "Workspace" | "Investigation" | "Intelligence";
 };
 /** Navigation is filtered by permission. This is a UX aid; pages and APIs enforce access themselves. */
 const links: NavLink[] = [
-  { name: "Overview", href: "/dashboard", icon: LayoutGrid, permission: "claims:read" },
-  { name: "All claims", href: "/claims", icon: Files, permission: "claims:read" },
-  { name: "New claim", href: "/claims/new", icon: FilePlus2, permission: "claims:create" },
-  { name: "Human review", href: "/review", icon: UsersRound, badge: "review", permission: "review:human" },
-  { name: "Fraud review", href: "/fraud", icon: ScanLine, badge: "fraud", permission: "review:fraud" },
-  { name: "Evidence library", href: "/evidence", icon: Network, permission: "evidence:read" },
-  { name: "Evaluation", href: "/evaluation", icon: ChartNoAxesColumn, permission: "evaluation:read" },
-  { name: "Audit trail", href: "/audit", icon: ScrollText, permission: "audit:read" },
-  { name: "User management", href: "/settings?section=users", icon: UserCog, permission: "users:manage" },
+  { group: "Workspace", name: "Overview", href: "/dashboard", icon: LayoutGrid, permission: "claims:read" },
+  { group: "Workspace", name: "All Claims", href: "/claims", icon: Files, permission: "claims:read" },
+  { group: "Workspace", name: "New Claim", href: "/claims/new", icon: FilePlus2, permission: "claims:create" },
+  { group: "Investigation", name: "Human Review", href: "/review", icon: UsersRound, badge: "review", permission: "review:human" },
+  { group: "Investigation", name: "Fraud Investigation", href: "/fraud", icon: ScanLine, badge: "fraud", permission: "review:fraud" },
+  { group: "Investigation", name: "Evidence Explorer", href: "/evidence", icon: Network, permission: "evidence:read" },
+  { group: "Intelligence", name: "Evaluation", href: "/evaluation", icon: ChartNoAxesColumn, permission: "evaluation:read" },
+  { group: "Intelligence", name: "Audit Trail", href: "/audit", icon: ScrollText, permission: "audit:read" },
 ];
 
 function navFor(user: ClientUser | null): NavLink[] {
   if (!user) return [];
-  return links
-    .filter((l) => !l.permission || can(user.role, l.permission))
-    .map((l) => (l.href === "/claims" && !can(user.role, "claims:create") ? { ...l, name: "Authorized claims" } : l));
+  return links.filter((l) => !l.permission || can(user.role, l.permission));
 }
 
 export function Brand() {
@@ -64,29 +59,26 @@ export function Brand() {
   );
 }
 
-/** Open review / fraud queue sizes, computed from the same workspace query the pages use. */
+/** Open review / fraud queue sizes from the database statistics (authorized, active claims). */
 function useQueueCounts(enabled: boolean) {
-  const q = useWorkspace(enabled);
-  const counts = { review: 0, fraud: 0 };
-  for (const row of q.data?.rows ?? []) {
-    const issue = attention(row);
-    if (!issue) continue;
-    if (issue.rank === 1) counts.fraud++;
-    else if (issue.rank === 2) counts.review++;
-  }
-  return counts;
+  const q = useQuery({
+    enabled,
+    queryKey: ["dashboard", "all"],
+    queryFn: () => api<DashboardStats>("/api/dashboard/stats"),
+    refetchInterval: 30000,
+    retry: false,
+  });
+  return { review: q.data?.counts.awaitingHuman ?? 0, fraud: q.data?.counts.awaitingFraud ?? 0 };
 }
 
 function NavItem({
   link,
   path,
-  suffix,
   count,
   onNavigate,
 }: {
   link: NavLink;
   path: string;
-  suffix: string;
   count?: number;
   onNavigate: () => void;
 }) {
@@ -94,8 +86,9 @@ function NavItem({
   return (
     <Link
       title={link.name}
+      aria-label={link.name}
       aria-current={path === link.href ? "page" : undefined}
-      href={link.href + suffix}
+      href={link.href}
       onClick={onNavigate}
     >
       <Icon size={21} strokeWidth={1.7} aria-hidden />
@@ -109,82 +102,18 @@ function NavItem({
   );
 }
 
-function ProfileMenu({ user, status }: { user: ClientUser; status: string }) {
-  const { open, setOpen, ref } = useDisclosure();
-  const router = useRouter();
-  const [leaving, setLeaving] = useState(false);
-  return (
-    <div className="profile" ref={ref}>
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={"Account menu for " + user.name}
-        onClick={() => setOpen(!open)}
-      >
-        <i aria-hidden>{initials(user.name)}</i>
-        <span>
-          <b>{user.name}</b>
-          <small>{roleLabel[user.role]}</small>
-        </span>
-        <ChevronRight size={18} aria-hidden />
-      </button>
-      {open && (
-        <div role="menu" className="profile-menu">
-          <div className="profile-id">
-            <b>{user.name}</b>
-            <small>{user.email}</small>
-            <small>
-              {roleLabel[user.role]} · {status}
-            </small>
-          </div>
-          <Link role="menuitem" href="/profile" onClick={() => setOpen(false)}>
-            <UserRound size={15} aria-hidden /> Profile
-          </Link>
-          <Link role="menuitem" href="/settings" onClick={() => setOpen(false)}>
-            <UserCog size={15} aria-hidden /> {can(user.role, "settings:manage") ? "Settings" : "Personal settings"}
-          </Link>
-          <button
-            type="button"
-            role="menuitem"
-            disabled={leaving}
-            onClick={async () => {
-              setLeaving(true);
-              await logout();
-              router.replace("/login?signedOut=1");
-              router.refresh();
-            }}
-          >
-            <LogOut size={15} aria-hidden /> {leaving ? "Signing out…" : "Sign out"}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Frame({ children }: { children: React.ReactNode }) {
   const path = usePathname(),
     router = useRouter(),
     user = useUser(),
     signedIn = path !== "/login" && !!user,
-    health = useHealth(signedIn),
     counts = useQueueCounts(signedIn);
   const [open, setOpen] = useState(false),
-    [query, setQuery] = useState("");
-  const db = useSearchParams().get("source") === "database";
+    [query, setQuery] = useState(""),
+    [leaving, setLeaving] = useState(false);
   if (path === "/login" || !user) return children;
-  const suffix = db ? "?source=database" : "";
   const close = () => setOpen(false);
-  const mode =
-    health.data?.mode === "unconfigured"
-      ? "Fixture preview"
-      : health.data?.mode
-        ? health.data.mode.charAt(0).toUpperCase() + health.data.mode.slice(1)
-        : "Checking";
-  const status = health.data
-    ? `${mode} engine · ${health.data.available ? "online" : "offline"}`
-    : "Checking engine…";
+  const availableLinks = navFor(user);
   return (
     <div className={"shell" + (open ? " opened" : "")}>
       <a className="skip" href="#main">
@@ -199,7 +128,7 @@ function Frame({ children }: { children: React.ReactNode }) {
         >
           <Menu size={20} />
         </button>
-        <Link href={"/dashboard" + suffix} className="brandlink">
+        <Link href={"/dashboard"} className="brandlink">
           <Brand />
         </Link>
       </header>
@@ -211,7 +140,7 @@ function Frame({ children }: { children: React.ReactNode }) {
         />
       )}
       <aside aria-label="Primary">
-        <Link href={"/dashboard" + suffix} className="brandlink" onClick={close}>
+        <Link href={"/dashboard"} className="brandlink" onClick={close}>
           <Brand />
         </Link>
         <form
@@ -221,7 +150,7 @@ function Frame({ children }: { children: React.ReactNode }) {
             e.preventDefault();
             close();
             router.push(
-              "/claims?q=" + encodeURIComponent(query) + (db ? "&source=database" : ""),
+              "/claims?q=" + encodeURIComponent(query),
             );
           }}
         >
@@ -233,28 +162,31 @@ function Frame({ children }: { children: React.ReactNode }) {
             onChange={(e) => setQuery(e.target.value)}
           />
         </form>
-        <nav aria-label="Workspace">
-          {navFor(user).map((l) => (
-            <NavItem
-              key={l.href}
-              link={l}
-              path={path}
-              suffix={suffix}
-              count={l.badge ? counts[l.badge] : undefined}
-              onNavigate={close}
-            />
-          ))}
-        </nav>
+        {(["Workspace", "Investigation", "Intelligence"] as const).map(group => {
+          const items = availableLinks.filter(l => l.group === group);
+          return items.length > 0 && <nav aria-label={group} key={group}>
+            <h2 className="nav-group-title">{group}</h2>
+            {items.map(link => <NavItem key={link.href} link={link} path={path} count={link.badge ? counts[link.badge] : undefined} onNavigate={close} />)}
+          </nav>;
+        })}
         <div className="sidefoot">
           <nav aria-label="Account">
             <NavItem
-              link={{ name: can(user.role, "settings:manage") ? "Settings" : "Personal settings", href: "/settings", icon: Settings }}
+              link={{ name: "Settings", href: "/settings", icon: Settings }}
               path={path}
-              suffix=""
               onNavigate={close}
             />
           </nav>
-          <ProfileMenu user={user} status={status} />
+          <div className="profile">
+            <Link href="/profile" className="account-profile" title={user.email} aria-label={"Profile for " + user.name} onClick={close}>
+              <i aria-hidden>{initials(user.name)}</i><span><b>{user.name}</b><small>{user.email}</small></span>
+            </Link>
+            <button type="button" className="account-logout" aria-label="Logout" disabled={leaving} onClick={async () => {
+              setLeaving(true);
+              try { await logout(); close(); router.replace("/login?signedOut=1"); router.refresh(); }
+              finally { setLeaving(false); }
+            }}><LogOut size={18} aria-hidden /><span>{leaving ? "Signing out…" : "Logout"}</span></button>
+          </div>
         </div>
       </aside>
       <main id="main">{children}</main>

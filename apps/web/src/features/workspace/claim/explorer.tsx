@@ -33,7 +33,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ClaimResult } from "@/lib/ai/types";
-import { State, useSuffix } from "../shared";
+import { State } from "../shared";
 import { label, link, money, type Row } from "../model";
 import { useClaim } from "./use-claim";
 import { PageHeader, KeyValues } from "../kit/page";
@@ -81,7 +81,7 @@ const GraphNode = memo(function GraphNode({ data, selected }: NodeProps<Node<Dat
 });
 const nodeTypes = { vc: GraphNode };
 
-function Inspector({ node, row, r, suffix, select }: { node: GNode | null; row: Row; r: ClaimResult; suffix: string; select: (id: string) => void }) {
+function Inspector({ node, row, r, select }: { node: GNode | null; row: Row; r: ClaimResult; select: (id: string) => void }) {
   if (!node)
     return (
       <EmptyState icon={Waypoints} title="Select a node" compact>
@@ -95,7 +95,7 @@ function Inspector({ node, row, r, suffix, select }: { node: GNode | null; row: 
     </div>
   );
   if (node.kind === "evidence" && node.evidence)
-    return <EvidenceDetail evidence={node.evidence} result={r} row={row} suffix={suffix} onSelect={(id) => select("ev:" + id)} />;
+    return <EvidenceDetail evidence={node.evidence} result={r} row={row} onSelect={(id) => select("ev:" + id)} />;
   if (node.kind === "decision")
     return (
       <>
@@ -196,8 +196,7 @@ function Inspector({ node, row, r, suffix, select }: { node: GNode | null; row: 
 }
 
 function Canvas({ row, r }: { row: Row; r: ClaimResult }) {
-  const suffix = useSuffix(),
-    flow = useReactFlow();
+  const flow = useReactFlow();
   const graph = useMemo(() => buildGraph(row.claim, r), [row.claim, r]);
   const wrap = useRef<HTMLDivElement>(null),
     [box, setBox] = useState<{ w: number; h: number } | null>(null);
@@ -411,19 +410,18 @@ function Canvas({ row, r }: { row: Row; r: ClaimResult }) {
         )}
       </section>
       <aside className="vc-card vc-inspector" aria-label="Inspector" aria-live="polite">
-        <Inspector node={node} row={row} r={r} suffix={suffix} select={select} />
+        <Inspector node={node} row={row} r={r} select={select} />
       </aside>
     </div>
   );
 }
 
 export function Explorer() {
-  const { id, q, row } = useClaim(),
-    suffix = useSuffix();
+  const { id, q, row } = useClaim();
   if (!q.data) return <State error={q.error} />;
   const crumbs = [
-    { label: "Claims", href: "/claims" + suffix },
-    { label: id, href: "/claims/" + encodeURIComponent(id) + suffix },
+    { label: "Claims", href: "/claims" },
+    { label: id, href: "/claims/" + encodeURIComponent(id) },
     { label: "Evidence explorer" },
   ];
   const r = row?.result;
@@ -444,7 +442,7 @@ export function Explorer() {
         }
         actions={
           row && (
-            <Link className="vc-btn vc-btn-outline" href={link(row) + suffix}>
+            <Link className="vc-btn vc-btn-outline" href={link(row)}>
               <List size={16} aria-hidden /> Claim details
             </Link>
           )

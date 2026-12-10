@@ -54,25 +54,23 @@ const when = (iso: string) =>
 export function ActivityPanel({
   events,
   fixture,
-  suffix,
 }: {
   events: ActivityEvent[];
-  fixture: boolean;
-  suffix: string;
+  fixture: boolean
 }) {
   const allowed = useCan();
   return (
     <Panel
       title="Recent analysis activity"
       className="vc-activity"
-      action={allowed("audit:read") ? <TextLink href={"/audit" + suffix}>Audit trail</TextLink> : undefined}
+      action={allowed("audit:read") ? <TextLink href={"/audit"}>Audit trail</TextLink> : undefined}
     >
       <ul>
         {events.map((e, i) => {
           const k = kinds[e.kind];
           return (
             <li key={i}>
-              <Link href={link(e.row) + suffix}>
+              <Link href={link(e.row)}>
                 <IconTile icon={k.icon} tone={k.tone} />
                 <span>
                   <b>

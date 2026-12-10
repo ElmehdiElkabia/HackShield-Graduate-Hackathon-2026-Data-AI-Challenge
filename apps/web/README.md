@@ -41,9 +41,25 @@ npm run lint
 
 After editing the Prisma schema, run `npx prisma migrate dev --name describe_the_change` against a development database, then run `npx prisma generate`. Apply committed migrations to an existing environment with `npx prisma migrate deploy`. Use `docker compose stop postgres` from the repository root to stop the local database while keeping its volume.
 
+## Hackathon demonstration
+
+Sign in as `admin@vericlaim.example` (Demo Insurance Analyst) for the complete walkthrough, including Audit Trail. The underlying ADMIN permission set already covers the demonstration. Other accounts retain their existing permissions and claim-level scope.
+
+Open **New Claim** and choose an intake method. Manual Claim searches the official synthetic policy catalog. Import Dossier accepts a JSON declaration or an array such as `data/synthetic-dataset/claims.json`. Select the declaration and supply local evidence separately. Imported paths are matched by filename and never fetched. The nested declaration in `data/sample-claim/claim.json` has its own policy and requires analyst confirmation of the incident type. The web mock recognizes the four catalog policies only. Load Sample Dossier opens one of the four official inputs with its referenced sample attachments. All methods allow verification, edits and submission with missing files.
+
+The wizard saves facts through the existing authenticated JSON claim endpoint, then optionally sends the ordered files to the claim's analyses endpoint. Next.js assigns a new claim reference per intake and retains each analysis run. Retrying a submission uses its existing idempotency key. Starting another sample intake creates a separate record. Files remain local until analysis submission. Saving alone persists the declaration only. Expected outcomes are used in Evaluation.
+
+### Remaining integration work
+
+| Task | Work to connect |
+| --- | --- |
+| 07 · Claim data | Retain imported source references for later dataset matching. Connect durable, authorized access to original uploads if revisiting or replaying them is required. Only metadata and run inputs persist today. |
+| 08 · AI processing | Exercise the private FastAPI submission and polling contract with the team's running service. Verify actual multimodal extraction, references, missing-evidence routing and Blind Arbiter decisions. The local web mock returns fixed scenarios. |
+| 09 · Evaluation | Match new application references to source cases, score identified live runs against held-out expectations and report citation support, fraud routing and measured latency with run provenance. |
+
 ## Authentication and roles
 
-Sign-in uses Auth.js (`next-auth@5` beta) with email and password. Passwords are hashed with Argon2id (Node's built-in `crypto.argon2`, m=19 MiB, t=2, p=1). Sessions are signed JWTs in an HttpOnly, SameSite=Lax cookie (`Secure` with a `__Secure-` prefix over HTTPS), idle after 8 hours and absolute after 12. Every request re-reads the account, so deactivation, a role change or a sign-out ends all of that user's sessions immediately. There is no public registration: administrators create accounts under **Settings → Users**.
+Sign-in uses Auth.js (`next-auth@5` beta) with email and password. Passwords are hashed with Argon2id (Node's built-in `crypto.argon2`, m=19 MiB, t=2, p=1). Sessions are signed JWTs in an HttpOnly, SameSite=Lax cookie (`Secure` with a `__Secure-` prefix over HTTPS), idle after 8 hours and absolute after 12. Every request re-reads the account, so deactivation, a role change or a sign-out ends all of that user's sessions immediately. The protected administration API handles account provisioning. Settings shows the authenticated account and application information.
 
 Generate a secret and put it in `apps/web/.env.local` (git-ignored). Never use a `NEXT_PUBLIC_` name for it.
 
@@ -65,11 +81,11 @@ npm run seed:dev-users
 | Create claims and launch analyses | ✓ | ✓ | — |
 | Human review decisions | ✓ | ✓ | — |
 | Escalate to fraud review | ✓ | ✓ | — |
-| Fraud review decisions | ✓ | — | ✓ |
+| Fraud review decisions on authorized claims | ✓ | ✓ | ✓ |
 | Audit trail | ✓ | — | — |
 | Manage users and workspace settings | ✓ | — | — |
 
-Claim visibility: administrators see every claim. Handlers see claims they created, claims assigned to them and unassigned claims in the human review queue. Fraud analysts see claims assigned to them and claims in the fraud review queue. The four static synthetic fixtures are visible to every signed-in role. Permissions are checked on the server in every page, API route and action; the sidebar only hides what a role cannot use. `GET /api/db/health` stays public as a liveness probe and returns no data.
+Claim visibility: administrators see every claim. Handlers see claims they created, claims assigned to them and unassigned claims in either review queue. Fraud analysts see claims assigned to them and claims in the fraud review queue. The four static synthetic fixtures are visible to every signed-in role. Permissions are checked on the server in every page, API route and action; the sidebar only hides what a role cannot use. `GET /api/db/health` stays public as a liveness probe and returns no data.
 
 Integration checks against a running dev server with the demonstration accounts seeded:
 

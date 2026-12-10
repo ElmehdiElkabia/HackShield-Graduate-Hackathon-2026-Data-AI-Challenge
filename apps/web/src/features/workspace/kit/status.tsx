@@ -19,9 +19,14 @@ const maps: Record<Kind, Record<string, [string, Tone]>> = {
     unknown: ["Risk unknown", "neutral"],
   },
   processing: {
+    received: ["Saved · not analysed", "neutral"],
     queued: ["Queued", "neutral"],
     running: ["Processing", "accent"],
+    analyzing: ["Analysing", "accent"],
+    awaiting_review: ["Awaiting review", "warning"],
     done: ["Completed", "success"],
+    succeeded: ["Completed", "success"],
+    completed: ["Completed", "success"],
     failed: ["Failed", "risk"],
   },
   step: {

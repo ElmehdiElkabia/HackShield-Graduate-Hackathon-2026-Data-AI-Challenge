@@ -2,6 +2,38 @@ import "server-only";
 import { AiError } from "./errors.ts";
 import { claimSchema, validateFiles } from "./validation.ts";
 
+/** Multipart body with repeated `files` fields only (the claim itself is read from the database). */
+export async function readFiles(req: Request) {
+  const invalid = () =>
+    new AiError("invalid_input", "Invalid multipart files.", false, 422);
+  const limit = 61 * 1024 * 1024;
+  if (!req.body || Number(req.headers.get("content-length")) > limit)
+    throw invalid();
+  let bytes = 0;
+  const limited = req.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        bytes += chunk.byteLength;
+        if (bytes > limit) throw invalid();
+        controller.enqueue(chunk);
+      },
+    }),
+  );
+  let files: FormDataEntryValue[];
+  try {
+    const form = await new Response(limited, {
+      headers: { "content-type": req.headers.get("content-type") ?? "" },
+    }).formData();
+    if ([...form.keys()].some((k) => k !== "files")) throw invalid();
+    files = form.getAll("files");
+  } catch {
+    throw invalid();
+  }
+  if (!files.every((f): f is File => f instanceof File)) throw invalid();
+  validateFiles(files);
+  return files;
+}
+
 export async function readSubmission(req: Request) {
   const invalid = () =>
     new AiError(

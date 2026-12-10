@@ -15,26 +15,34 @@ import {
   Trash2,
   UploadCloud,
 } from "lucide-react";
-import { claimSchema } from "@/lib/claim-input";
-import type { ClaimInput } from "@/lib/ai/types";
-import { useSuffix } from "./shared";
+import { createClaimSchema } from "@/lib/claims/schema";
+import type { ClaimSummary } from "@/lib/claims/types";
+import { ApiError, api, claimUrl, sendJson } from "./claims-api";
 import { label, money } from "./model";
 import { PageHeader, KeyValues } from "./kit/page";
 import { Notice } from "./kit/states";
 import { bytes, isImage } from "./evidence-model";
 import "./pages.css";
 
-const MAX_FILES = 6,
-  MAX_BYTES = 10485760,
-  ACCEPT = /\.(png|jpe?g|webp|svg|txt|pdf)$/i;
+import { useHealth } from "./shared";
+import { DossierEntry, type Intake } from "./dossier-entry";
+import { ACCEPT_FILES, MAX_FILES, fileIssue } from "@/lib/claim-files";
+import policies from "../../../../../data/synthetic-dataset/policies.json";
 const steps = [
   { title: "Policy information", hint: "Claim and policy references" },
   { title: "Incident details", hint: "What happened and when" },
   { title: "Supporting evidence", hint: "Photos and documents" },
   { title: "Review and submit", hint: "Confirm and start analysis" },
 ] as const;
+/** Form values; the claim ID is assigned by the server when the claim is saved. */
+type ClaimForm = {
+  policy_id: string;
+  incident: { date: string; type: string; description?: string };
+  estimated_amount_eur?: number;
+  reported_by?: string;
+};
 const stepFields = [
-  ["claim_id", "policy_id", "reported_by"],
+  ["policy_id", "reported_by"],
   ["incident", "estimated_amount_eur"],
 ] as const;
 
@@ -63,6 +71,35 @@ function Thumb({ file }: { file: File }) {
       {url ? <Image unoptimized src={url} alt="" width={56} height={44} /> : <FileText size={20} strokeWidth={1.6} />}
     </span>
   );
+}
+
+/** Read documents locally only while the analyst has the preview open. */
+function DocumentPreview({ file }: { file: File }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [url, setUrl] = useState("");
+  const pdf = /\.pdf$/i.test(file.name);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  useEffect(() => {
+    if (!open || pdf) return;
+    let active = true;
+    file.slice(0, 8192).text().then(
+      value => { if (active) setText(value || "Empty document."); },
+      () => { if (active) setText("Could not read this file."); },
+    );
+    return () => { active = false; };
+  }, [file, open, pdf]);
+  return <details onToggle={e => {
+    const expanded = e.currentTarget.open;
+    setOpen(expanded);
+    if (pdf) setUrl(expanded ? URL.createObjectURL(file.slice(0, file.size, "application/pdf")) : "");
+  }}>
+    <summary>Preview document</summary>
+    {open && (pdf ? url && <>
+      <iframe sandbox="" title={"Preview of " + file.name} src={url} />
+      <a className="vc-link" href={url} download={file.name}>Download PDF</a>
+    </> : <pre className="vc-document-excerpt">{text}{file.size > 8192 && "…"}</pre>)}
+  </details>;
 }
 
 function Field({
@@ -97,24 +134,34 @@ function Field({
 }
 
 export default function Wizard() {
-  const form = useForm<ClaimInput>(),
+  const [intake, setIntake] = useState<Intake>();
+  return intake ? <ClaimWizard intake={intake} back={() => setIntake(undefined)} /> : <DossierEntry onOpen={setIntake} />;
+}
+
+function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
+  const source = intake.declaration;
+  const health = useHealth();
+  const form = useForm<ClaimForm>({ defaultValues: source?.claim }),
     [step, S] = useState(0),
-    [files, F] = useState<File[]>([]),
+    [files, F] = useState<File[]>(intake.files),
     [error, E] = useState(""),
     [fileErrors, setFileErrors] = useState<string[]>([]),
     [fieldErrors, setFieldErrors] = useState<Record<string, string>>({}),
     [busy, B] = useState(false),
     [dragging, setDragging] = useState(false),
     lock = useRef(false),
-    router = useRouter(),
-    suffix = useSuffix();
-  const values = useWatch({ control: form.control }) as Partial<ClaimInput>;
+    // One key per wizard visit: a double click or retry returns the same saved claim, never a duplicate.
+    idempotencyKey = useRef<string | null>(null),
+    [saved, setSaved] = useState<string | null>(null),
+    router = useRouter();
+  const values = useWatch({ control: form.control }) as Partial<ClaimForm>;
+  const hasEdits = form.formState.isDirty;
   function add(list: File[]) {
     const rejected: string[] = [],
       accepted: File[] = [];
     for (const f of list) {
-      if (!ACCEPT.test(f.name)) rejected.push(`${f.name}: unsupported type`);
-      else if (f.size > MAX_BYTES) rejected.push(`${f.name}: larger than 10 MB`);
+      const issue = fileIssue(f);
+      if (issue) rejected.push(f.name + ": " + issue);
       else if (files.length + accepted.length >= MAX_FILES) rejected.push(`${f.name}: limit of six files reached`);
       else accepted.push(f);
     }
@@ -123,7 +170,7 @@ export default function Wizard() {
   }
   /** Validate with the shared schema; on intermediate steps only the current step's fields block progress. */
   function check(all: boolean) {
-    const parsed = claimSchema.safeParse(form.getValues());
+    const parsed = createClaimSchema.safeParse(form.getValues());
     const errs: Record<string, string> = {};
     if (!parsed.success)
       for (const i of parsed.error.issues) {
@@ -131,13 +178,15 @@ export default function Wizard() {
         if (!all && !(stepFields[step] as readonly string[] | undefined)?.includes(top)) continue;
         errs[i.path.join(".")] ??= friendly(i);
       }
+    const id = form.getValues("policy_id");
+    if ((all || step === 0) && !policies.some(p => p.policy_id === id) && id !== source?.claim.policy_id)
+      errs.policy_id = "Select a policy from the catalog.";
     setFieldErrors(errs);
     return { parsed, ok: !Object.keys(errs).length };
   }
-  async function next() {
+  async function next(analyse = false) {
     if (lock.current) return;
     E("");
-    const data = form.getValues();
     const { parsed, ok } = check(step === 3);
     if (!ok) {
       if (step === 3) E("Some details are incomplete. Use Edit to correct them.");
@@ -150,31 +199,36 @@ export default function Wizard() {
     if (!parsed.success) return;
     lock.current = true;
     B(true);
+    let id = saved;
     try {
+      if (!id) {
+        idempotencyKey.current ??= crypto.randomUUID();
+        const res = await sendJson<{ claim: ClaimSummary }>("/api/claims", "POST", form.getValues(), { "Idempotency-Key": idempotencyKey.current });
+        id = res.claim.id;
+        setSaved(id);
+      }
+      if (!analyse) {
+        router.push("/claims/" + encodeURIComponent(id));
+        return;
+      }
       const body = new FormData();
-      body.append("claim", JSON.stringify(parsed.data));
       files.forEach((f) => body.append("files", f));
-      const r = await fetch("/api/claims", { method: "POST", body });
-      if (!r.ok)
-        throw Error(
-          r.status === 401
-            ? "Developer authorization required."
-            : ((await r.json().catch(() => ({}))).error?.message ??
-                "Submission unavailable. Check developer access and engine configuration."),
-        );
-      const ack = await r.json();
+      const ack = await api<{ job_id: string; polling: { interval: number; deadline: number } }>(claimUrl(id) + "/analyses", {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey.current ?? id },
+        body,
+      });
       router.push(
-        "/claims/" +
-          encodeURIComponent(data.claim_id) +
-          "/analysis?job=" +
-          encodeURIComponent(ack.job_id) +
-          "&interval=" +
-          ack.polling.interval +
-          "&deadline=" +
-          ack.polling.deadline,
+        "/claims/" + encodeURIComponent(id) + "/analysis?job=" + encodeURIComponent(ack.job_id) + "&interval=" + ack.polling.interval + "&deadline=" + ack.polling.deadline,
       );
     } catch (e) {
-      E((e as Error).message);
+      const err = e as ApiError;
+      if (err.field) setFieldErrors({ [err.field]: err.message });
+      E(
+        id
+          ? `Claim ${id} is saved, but the analysis could not start: ${err.message}`
+          : err.message,
+      );
       B(false);
       lock.current = false;
     }
@@ -186,8 +240,11 @@ export default function Wizard() {
   };
   const fe = (k: string) => fieldErrors[k];
   const images = files.filter((f) => isImage(f.name)).length;
+  const policy = policies.find(p => p.policy_id === values.policy_id);
+  const importedPolicy = source?.importedPolicy?.policy_id === values.policy_id ? source?.importedPolicy : undefined;
+  const missing = source?.expected.filter(name => !files.some(f => f.name === name)) ?? [];
   const checklist: [string, boolean][] = [
-    ["Claim and policy references", !!values.claim_id && !!values.policy_id],
+    ["Policy reference", !!values.policy_id],
     ["Incident date and type", !!values.incident?.date && !!values.incident?.type],
     ["Incident description", !!values.incident?.description],
     ["Estimated amount", values.estimated_amount_eur != null && !Number.isNaN(values.estimated_amount_eur)],
@@ -196,14 +253,15 @@ export default function Wizard() {
   return (
     <div className="vc-page">
       <PageHeader
-        crumbs={[{ label: "Claims", href: "/claims" + suffix }, { label: "New claim" }]}
+        crumbs={[{ label: "Claims", href: "/claims" }, { label: "New claim" }]}
         title="New claim"
-        sub="Register a claim and its supporting evidence. The AI engine analyses it asynchronously."
+        sub={source ? `Verify the imported declaration${source.sourceId ? " · " + source.sourceId : ""} before starting analysis.` : "Select the policy and enter the incident as declared."}
+        actions={step === 0 && !saved ? <button type="button" className="vc-btn vc-btn-outline" onClick={() => { if (!hasEdits || window.confirm("Discard your edits and choose a new submission method?")) back(); }}>Change submission method</button> : undefined}
       />
       <ol className="vc-stepper" aria-label="Submission steps">
         {steps.map((s, i) => (
           <li key={s.title} className={i < step ? "is-done" : i === step ? "is-current" : ""} aria-current={i === step ? "step" : undefined}>
-            <button type="button" disabled={i >= step || busy} onClick={() => go(i)}>
+            <button type="button" disabled={i >= step || busy || !!saved} onClick={() => go(i)}>
               <span>{i < step ? <Check size={14} strokeWidth={2.6} aria-hidden /> : i + 1}</span>
               <b>{s.title}</b>
               <small>{s.hint}</small>
@@ -229,11 +287,14 @@ export default function Wizard() {
           <div className="vc-formbody">
             {step === 0 && (
               <div className="vc-fields">
-                <Field label="Claim ID" hint="Your reference for this claim, e.g. CLM-SYN-001." error={fe("claim_id")}>
-                  {(p) => <input {...p} className="vc-mono" autoComplete="off" placeholder="CLM-SYN-001" {...form.register("claim_id")} />}
-                </Field>
-                <Field label="Policy ID" hint="The engine retrieves the contract from this policy." error={fe("policy_id")}>
-                  {(p) => <input {...p} className="vc-mono" autoComplete="off" placeholder="POL-SYN-AUTO-001" {...form.register("policy_id")} />}
+                <Field label="Search policies" hint="Search by policy ID or product and select a policy." error={fe("policy_id")}>
+                  {(p) => <>
+                    <input {...p} list="catalog-policies" autoComplete="off" placeholder="Search the policy catalog" {...form.register("policy_id")} />
+                    <datalist id="catalog-policies">
+                      {policies.map(policy => <option key={policy.policy_id} value={policy.policy_id}>{policy.product}</option>)}
+                      {source && !policies.some(p => p.policy_id === source.claim.policy_id) && <option value={source.claim.policy_id}>Imported policy</option>}
+                    </datalist>
+                  </>}
                 </Field>
                 <Field label="Reported by" hint="Optional. Who declared the incident." error={fe("reported_by")}>
                   {(p) => (
@@ -251,6 +312,14 @@ export default function Wizard() {
                     </>
                   )}
                 </Field>
+                {(policy || importedPolicy) && <section className="vc-field is-wide" aria-label="Policy details">
+                  <KeyValues columns={2} items={[
+                    ["Policy ID", values.policy_id], ["Product", policy?.product ?? "Not provided"],
+                    ["Effective dates", policy ? policy.effective_from + " – " + policy.effective_to : "Not provided"],
+                    ["Coverage", policy?.coverage.map(label).join(", ") ?? importedPolicy?.coverage ?? "Not provided"],
+                    ["Deductible", money(policy?.deductible_eur ?? importedPolicy?.deductible_eur)],
+                  ]} />
+                </section>}
               </div>
             )}
             {step === 1 && (
@@ -304,12 +373,12 @@ export default function Wizard() {
                 >
                   <UploadCloud size={28} strokeWidth={1.6} aria-hidden />
                   <b>{files.length >= MAX_FILES ? "File limit reached" : "Drop files here or browse"}</b>
-                  <small>JPG, PNG, WEBP or SVG photos · PDF or TXT documents · up to 6 files, 10 MB each</small>
+                  <small>JPG, PNG, WEBP or SVG photos · PDF or TXT documents · up to 6 files, 10 MiB each</small>
                   <input
                     type="file"
                     multiple
                     disabled={files.length >= MAX_FILES}
-                    accept=".jpg,.jpeg,.png,.webp,.svg,.pdf,.txt"
+                    accept={ACCEPT_FILES}
                     aria-label="Add supporting files"
                     onChange={(e) => {
                       add(Array.from(e.target.files ?? []));
@@ -342,6 +411,7 @@ export default function Wizard() {
                         <small>
                           f{i + 1} · {isImage(f.name) ? "Image" : "Document"} · {f.type || f.name.split(".").pop()?.toUpperCase()} · {bytes(f.size)}
                         </small>
+                        {!isImage(f.name) && <DocumentPreview file={f} />}
                       </div>
                       <div className="vc-rowactions">
                         <button type="button" className="vc-iconbtn" aria-label={"Move " + f.name + " up"} disabled={!i} onClick={() => F(files.map((x, j) => (j === i - 1 ? f : j === i ? files[i - 1] : x)))}>
@@ -357,7 +427,9 @@ export default function Wizard() {
                     </li>
                   ))}
                 </ul>
-                {!files.length && <p className="vc-muted">No files yet. Claims without files are accepted but usually need human review.</p>}
+                {!files.length ? <p className="vc-muted">No files attached. You can submit the declaration on its own.</p>
+                  : images === files.length ? <p className="vc-muted">No supporting document attached. You can continue with photos alone.</p>
+                  : images === 0 && <p className="vc-muted">No photos attached. You can continue with documents alone.</p>}
               </>
             )}
             {step === 3 && (
@@ -367,7 +439,7 @@ export default function Wizard() {
                     title: "Policy information",
                     at: 0,
                     items: [
-                      ["Claim ID", <code key="c">{values.claim_id || "—"}</code>],
+                      ["Claim ID", saved ? <code key="c">{saved}</code> : "Assigned when saved"],
                       ["Policy ID", <code key="p">{values.policy_id || "—"}</code>],
                       ["Reported by", values.reported_by || "—"],
                     ],
@@ -393,7 +465,7 @@ export default function Wizard() {
                   <section key={s.title}>
                     <div className="vc-sectionhead">
                       <h2>{s.title}</h2>
-                      <button type="button" className="vc-btn vc-btn-ghost vc-btn-sm" disabled={busy} onClick={() => go(s.at)}>
+                      <button type="button" className="vc-btn vc-btn-ghost vc-btn-sm" disabled={busy || (!!saved && s.at !== 2)} onClick={() => go(s.at)}>
                         Edit
                       </button>
                     </div>
@@ -414,23 +486,44 @@ export default function Wizard() {
             {busy && (
               <div className="vc-uploading" role="status">
                 <span className="vc-indeterminate" aria-hidden />
-                Uploading {files.length} {files.length === 1 ? "file" : "files"} and creating the analysis job…
+                {saved ? `Claim ${saved} saved. ` : "Saving the claim… "}
+                {files.length ? `Sending ${files.length} ${files.length === 1 ? "file" : "files"} to the analysis engine…` : ""}
               </div>
             )}
             {error && (
               <Notice tone="risk" icon={CircleAlert}>
                 <span role="alert">{error}</span>
+                {saved && (
+                  <>
+                    {" "}
+                    <a className="vc-link" href={"/claims/" + encodeURIComponent(saved)}>
+                      Open the saved claim
+                    </a>
+                  </>
+                )}
               </Notice>
             )}
           </div>
           <footer className="vc-formfoot">
-            <button type="button" className="vc-btn vc-btn-outline" disabled={!step || busy} onClick={() => go(step - 1)}>
+            <button type="button" className="vc-btn vc-btn-outline" disabled={!step || busy || !!saved} onClick={() => go(step - 1)}>
               <ArrowLeft size={16} aria-hidden /> Back
             </button>
-            <button type="submit" className="vc-btn vc-btn-primary" disabled={busy}>
-              {busy ? "Submitting…" : step === 3 ? "Submit for analysis" : "Continue"}
-              {!busy && <ArrowRight size={16} aria-hidden />}
-            </button>
+            {step === 3 ? (
+              <span className="vc-formfoot-actions">
+                <button type="submit" className="vc-btn vc-btn-outline" disabled={busy}>
+                  {busy ? "Saving…" : saved ? "Open saved claim" : "Save claim"}
+                </button>
+                <button type="button" className="vc-btn vc-btn-primary" disabled={busy} onClick={() => next(true)}>
+                  {busy ? "Working…" : "Save and analyse"}
+                  {!busy && <ArrowRight size={16} aria-hidden />}
+                </button>
+              </span>
+            ) : (
+              <button type="submit" className="vc-btn vc-btn-primary" disabled={busy}>
+                Continue
+                <ArrowRight size={16} aria-hidden />
+              </button>
+            )}
           </footer>
         </form>
         <aside className="vc-wizard-aside" aria-label="Claim summary">
@@ -439,7 +532,7 @@ export default function Wizard() {
               <h2>Claim summary</h2>
             </div>
             <div className="vc-summary-id">
-              <code>{values.claim_id || "CLM-…"}</code>
+              <code>{saved ?? "CLM-…"}</code>
               <small>{values.policy_id || "No policy yet"}</small>
             </div>
             <KeyValues
@@ -467,10 +560,13 @@ export default function Wizard() {
                 </li>
               ))}
             </ul>
-            <p className="vc-muted">Only the claim and policy references, incident date and type are required.</p>
+            <p className="vc-muted">Only the policy reference, incident date and type are required. The engine determines whether human review is needed.</p>
           </section>
+          {missing.length > 0 && <Notice tone="warning" icon={CircleAlert}>Declared files missing: {missing.join(", ")}. You can continue with the available evidence.</Notice>}
+          {source && !source.claim.incident.type && !values.incident?.type && <Notice tone="warning" icon={CircleAlert}>The declaration omits the incident type. Confirm it in Incident details.</Notice>}
           <Notice icon={ShieldCheck}>
-            Files go to the engine through the server. SVG previews render as inert images; the engine detects photo or document type itself.
+            {health.data?.mode === "mock" && <p><b>Mock engine.</b> Results follow the selected synthetic policy scenario.</p>}
+            Saving stores the claim details in the database. Files are sent to the engine through the server for the analysis only; they are not stored permanently yet.
           </Notice>
         </aside>
       </div>

@@ -17,7 +17,7 @@ import {
   X,
 } from "lucide-react";
 import type { ClaimResult } from "@/lib/ai/types";
-import { State, useSuffix, useWorkspace } from "../shared";
+import { State, useWorkspace } from "../shared";
 import { label, link, money, type Row } from "../model";
 import { attention } from "../intelligence";
 import { PageHeader, SectionHeader, KeyValues } from "../kit/page";
@@ -120,8 +120,7 @@ function Case({ mode, row, r, decision }: { mode: Mode; row: Row; r: ClaimResult
     [saving, setSaving] = useState(false),
     [saveError, setSaveError] = useState<string | null>(null),
     available = actions[mode].filter((a) => allowed(reviewPermission(a.key, mode)));
-  const suffix = useSuffix(),
-    id = row.claim.claim_id;
+  const id = row.claim.claim_id;
   const [note, setNote] = useState(""),
     [confirm, setConfirm] = useState<(typeof actions)[Mode][number] | null>(null),
     [inspect, setInspect] = useState<string | null>(null);
@@ -142,10 +141,10 @@ function Case({ mode, row, r, decision }: { mode: Mode; row: Row; r: ClaimResult
           </p>
         </div>
         <div className="vc-pagehead-actions">
-          <Link className="vc-btn vc-btn-outline vc-btn-sm" href={link(row) + "/evidence" + suffix}>
+          <Link className="vc-btn vc-btn-outline vc-btn-sm" href={link(row) + "/evidence"}>
             <Network size={14} aria-hidden /> Evidence graph
           </Link>
-          <Link className="vc-btn vc-btn-outline vc-btn-sm" href={link(row) + suffix}>
+          <Link className="vc-btn vc-btn-outline vc-btn-sm" href={link(row)}>
             Claim details <ArrowUpRight size={14} aria-hidden />
           </Link>
         </div>
@@ -400,7 +399,7 @@ function Case({ mode, row, r, decision }: { mode: Mode; row: Row; r: ClaimResult
         )}
       </ConfirmDialog>
       <Drawer open={!!evidence} onClose={() => setInspect(null)} eyebrow="Evidence inspector" title={evidence?.evidence_id}>
-        {evidence && <EvidenceDetail evidence={evidence} result={r} row={row} suffix={suffix} onSelect={setInspect} />}
+        {evidence && <EvidenceDetail evidence={evidence} result={r} row={row} onSelect={setInspect} />}
       </Drawer>
     </div>
   );
@@ -429,7 +428,7 @@ export function ReviewConsole({ mode }: { mode: Mode }) {
     .sort((a, b) => (mode === "fraud" ? b.result!.fraud_score - a.result!.fraud_score : a.updated.localeCompare(b.updated)));
   // Keep a just-decided claim on screen even when the status filter now hides it from the list.
   const current = rows.find((r) => r.claim.claim_id === picked) ?? list[0];
-  const title = mode === "fraud" ? "Fraud review" : "Human review";
+  const title = mode === "fraud" ? "Fraud Investigation" : "Human Review";
   return (
     <div className="vc-page">
       <PageHeader

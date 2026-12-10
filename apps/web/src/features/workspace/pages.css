@@ -1120,3 +1120,21 @@
 .vc-permlist li.is-on { color: var(--foreground); }
 .vc-permlist i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--track); color: var(--subtle-foreground); flex: none; }
 .vc-permlist li.is-on i { background: var(--tint-success); color: var(--success-strong); }
+
+/* ───────────── Claim management ───────────── */
+.vc-formfoot-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+.vc-intake-methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.vc-intake-option { display: grid; gap: 8px; align-content: start; text-align: left; cursor: pointer; color: var(--foreground); }
+.vc-intake-option svg { color: var(--accent); }
+.vc-intake-option strong { font-size: 16px; }
+.vc-intake-option span, .vc-intake-inputs p { font-size: 14px; color: var(--muted-foreground); }
+.vc-intake-option:hover, .vc-intake-option[aria-pressed=true] { border-color: var(--accent); }
+.vc-intake-inputs { display: grid; gap: 16px; justify-items: start; }
+.vc-intake-inputs .vc-field { width: min(100%, 34rem); }
+.vc-intake-inputs select, .vc-intake-inputs input { max-width: 100%; }
+@media (max-width: 700px) { .vc-intake-methods { grid-template-columns: 1fr; } }
+.vc-filelist details { margin-top: 4px; font-size: 13px; }
+.vc-filelist summary { cursor: pointer; color: var(--accent); }
+.vc-filelist iframe { display: block; width: 100%; margin-block: 8px; }
+.vc-document-excerpt { max-height: 12rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

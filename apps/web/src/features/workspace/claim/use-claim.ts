@@ -1,11 +1,10 @@
 "use client";
 import { useParams } from "next/navigation";
-import { useWorkspace } from "../shared";
+import { useClaimDetail } from "../claims-api";
 
-/** The workspace row for the claim in the route, shared by the claim sub-pages. */
+/** The persisted claim in the route (facts, latest analysis row, runs, reviews), shared by the claim sub-pages. */
 export function useClaim() {
   const { id } = useParams<{ id: string }>(),
-    q = useWorkspace();
-  const row = q.data?.rows.find((r) => r.claim.claim_id === id);
-  return { id, q, row };
+    q = useClaimDetail(id);
+  return { id, q, row: q.data?.row, detail: q.data };
 }

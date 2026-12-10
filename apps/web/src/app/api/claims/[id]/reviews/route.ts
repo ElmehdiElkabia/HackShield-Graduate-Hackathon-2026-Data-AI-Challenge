@@ -1,3 +1,4 @@
+import { statusAfterReview } from "@/lib/claims/state";
 import { z } from "zod";
 import { getPrisma } from "@/lib/prisma";
 import { findAccessibleClaim, requireApi, sameOrigin } from "@/lib/auth/server";
@@ -35,6 +36,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   const claim = await findAccessibleClaim(user, (await params).id);
   if (!claim) return error(404, "claim_not_found");
+  if (claim.archivedAt) return error(409, "invalid_state");
   if (claim.queue !== (queue === "fraud" ? "FRAUD_REVIEW" : "HUMAN_REVIEW")) return error(409, "not_in_queue");
   const db = getPrisma();
   const run = await db.analysisRun.findFirst({ where: { claimId: claim.id }, orderBy: { createdAt: "desc" }, select: { id: true } });
@@ -47,11 +49,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       where: { id: claim.id },
       data: {
         queue: queueAfterReview(decision, claim.queue),
+        status: statusAfterReview(decision, claim.status),
+        version: { increment: 1 },
         ...(decision === "APPROVE" ? { decisionStatus: "APPROVED" } : decision === "DECLINE" ? { decisionStatus: "DECLINED" } : {}),
       },
     });
     await tx.auditLog.create({
-      data: { claimId: claim.id, actorId: user.id, action: "review.recorded", metadata: { decision, queue, outcome: "success", review_id: created.id } },
+      data: { claimId: claim.id, actorId: user.id, action: "review.recorded", metadata: { decision, queue, outcome: "success", review_id: created.id, from_status: claim.status, to_status: statusAfterReview(decision, claim.status) } },
     });
     return created;
   });

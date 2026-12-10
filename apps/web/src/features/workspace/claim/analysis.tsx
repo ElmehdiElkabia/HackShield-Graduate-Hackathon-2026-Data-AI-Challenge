@@ -4,7 +4,7 @@ import { useParams, useSearchParams } from "next/navigation";
 import { Check, CircleDashed, CircleSlash, Loader2, RotateCw, X, Workflow, ArrowRight } from "lucide-react";
 import { useAnalysisJob } from "@/hooks/use-analysis-job";
 import type { StepName, StepStatus } from "@/lib/ai/types";
-import { useHealth, useSuffix } from "../shared";
+import { useHealth } from "../shared";
 import { label } from "../model";
 import { PageHeader, SectionHeader, KeyValues } from "../kit/page";
 import { StatusBadge, statusLabel } from "../kit/status";
@@ -63,8 +63,7 @@ function Ring({ percent }: { percent: number }) {
 export function Analysis() {
   const p = useSearchParams(),
     { id } = useParams<{ id: string }>(),
-    health = useHealth(),
-    suffix = useSuffix();
+    health = useHealth();
   const jobId = p.get("job");
   const { job, progress, error, resume } = useAnalysisJob(jobId, {
     interval: Number(p.get("interval")) || 500,
@@ -77,8 +76,8 @@ export function Analysis() {
   const maxMs = Math.max(1, ...(progress?.steps.map((s) => s.ms ?? 0) ?? [0]));
   const counts = (st: StepStatus) => progress?.steps.filter((s) => s.status === st).length ?? 0;
   const crumbs = [
-    { label: "Claims", href: "/claims" + suffix },
-    { label: id, href: "/claims/" + encodeURIComponent(id) + suffix },
+    { label: "Claims", href: "/claims" },
+    { label: id, href: "/claims/" + encodeURIComponent(id) },
     { label: "Analysis run" },
   ];
   if (!jobId)
@@ -90,7 +89,7 @@ export function Analysis() {
             icon={Workflow}
             title="No analysis job selected"
             action={
-              <Link className="vc-btn vc-btn-primary vc-btn-sm" href={"/claims/new" + suffix}>
+              <Link className="vc-btn vc-btn-primary vc-btn-sm" href={"/claims/new"}>
                 Submit a claim
               </Link>
             }

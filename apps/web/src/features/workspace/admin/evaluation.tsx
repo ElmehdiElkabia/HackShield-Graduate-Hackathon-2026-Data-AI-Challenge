@@ -5,7 +5,7 @@ import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis
 import { Check, Database, FlaskConical, Gauge, Minus, ShieldQuestion, X } from "lucide-react";
 import expected from "../../../../../../data/synthetic-dataset/expected-results.json";
 import type { ClaimResult } from "@/lib/ai/types";
-import { State, useSuffix, useWorkspace } from "../shared";
+import { State, useWorkspace } from "../shared";
 import { label, link, type Row } from "../model";
 import { measurements } from "../intelligence";
 import { PageHeader, SectionHeader } from "../kit/page";
@@ -99,8 +99,7 @@ const axis = { fontSize: 12, fill: "#64748b" };
 export function Evaluation() {
   const q = useWorkspace(),
     router = useRouter(),
-    path = usePathname(),
-    suffix = useSuffix();
+    path = usePathname();
   if (!q.data) return <State error={q.error} />;
   const { rows, source } = q.data;
   const fixture = source === "fixtures";
@@ -199,7 +198,7 @@ export function Evaluation() {
                 <tr key={c.exp.claim_id}>
                   <td className="vc-idcell">
                     {c.row ? (
-                      <Link className="vc-link vc-mono" href={link(c.row) + suffix}>
+                      <Link className="vc-link vc-mono" href={link(c.row)}>
                         {c.exp.claim_id}
                       </Link>
                     ) : (

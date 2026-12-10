@@ -25,19 +25,17 @@ export function AttentionTable({
   queue,
   now,
   fixture,
-  suffix,
 }: {
   queue: QueueItem[];
   now: number;
-  fixture: boolean;
-  suffix: string;
+  fixture: boolean
 }) {
   return (
     <Panel
       title="Needs attention"
       count={queue.length}
       className="vc-attention"
-      action={<TextLink href={"/claims" + suffix}>View all</TextLink>}
+      action={<TextLink href={"/claims"}>View all</TextLink>}
     >
       <div className="vc-tablewrap">
         <table className="vc-table">
@@ -65,7 +63,7 @@ export function AttentionTable({
                   : minutes >= 60
                     ? Math.floor(minutes / 60) + "h " + (minutes % 60) + "m"
                     : minutes + "m";
-              const href = link(row) + suffix;
+              const href = link(row);
               return (
                 <tr key={row.claim.claim_id}>
                   <td>
@@ -106,7 +104,7 @@ export function AttentionTable({
                       label={"More actions for " + row.claim.claim_id}
                       items={[
                         { href, name: "Open claim" },
-                        { href: link(row) + "/evidence" + suffix, name: "Evidence graph" },
+                        { href: link(row) + "/evidence", name: "Evidence graph" },
                         ...(row.jobId
                           ? [
                               {

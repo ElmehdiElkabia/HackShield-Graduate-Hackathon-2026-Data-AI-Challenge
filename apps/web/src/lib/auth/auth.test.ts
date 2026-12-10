@@ -16,10 +16,10 @@ describe("permission matrix", () => {
   it("grants administrators everything", () => {
     for (const p of permissions) assert.ok(can("ADMIN", p), p);
   });
-  it("lets handlers work claims but not administer", () => {
-    for (const p of ["claims:read", "claims:create", "analysis:read", "evidence:read", "review:human", "claims:escalate", "evaluation:read"] as const)
+  it("lets the insurance analyst (CLAIM_HANDLER) run the whole claim workflow but not administer", () => {
+    for (const p of ["claims:read", "claims:create", "claims:update", "claims:archive", "analysis:read", "evidence:read", "review:human", "claims:escalate", "review:fraud", "evaluation:read"] as const)
       assert.ok(can("CLAIM_HANDLER", p), p);
-    for (const p of ["users:manage", "audit:read", "settings:manage", "review:fraud"] as const) assert.equal(can("CLAIM_HANDLER", p), false, p);
+    for (const p of ["users:manage", "audit:read", "settings:manage"] as const) assert.equal(can("CLAIM_HANDLER", p), false, p);
   });
   it("keeps fraud analysts read-and-investigate only", () => {
     for (const p of ["claims:read", "analysis:read", "evidence:read", "review:fraud", "evaluation:read"] as const) assert.ok(can("FRAUD_ANALYST", p), p);
@@ -216,7 +216,8 @@ describe("claim access policy", () => {
   it("matches the documented policy", () => {
     const allowed = (a: Parameters<typeof canAccessClaim>[0]) => cases.filter(([, c]) => canAccessClaim(a, c)).map(([n]) => n);
     assert.equal(allowed(admin).length, cases.length);
-    assert.deepEqual(allowed(handler), ["own", "assigned to handler", "human pool"]);
+    // Unassigned claims in either review queue form the analyst's shared pool.
+    assert.deepEqual(allowed(handler), ["own", "assigned to handler", "human pool", "fraud queue"]);
     // h2 created the fraud-queue claim and "someone else's", and is assigned the second human-review claim.
     assert.deepEqual(allowed(other), ["human pool", "human, assigned elsewhere", "fraud queue", "someone else's"]);
     assert.deepEqual(allowed(analyst), ["fraud queue", "assigned to analyst"]);
@@ -226,7 +227,13 @@ describe("claim access policy", () => {
     type W = Record<string, unknown>;
     const test = (w: W, c: ClaimScope & { id?: string }): boolean =>
       Object.entries(w).every(([k, v]) =>
-        k === "OR" ? (v as W[]).some((x) => test(x, c)) : k === "id" ? false : (c as Record<string, unknown>)[k] === v,
+        k === "OR"
+          ? (v as W[]).some((x) => test(x, c))
+          : k === "id"
+            ? false
+            : v && typeof v === "object" && "in" in v
+              ? (v.in as unknown[]).includes((c as Record<string, unknown>)[k])
+              : (c as Record<string, unknown>)[k] === v,
       );
     for (const actor of [admin, handler, other, analyst])
       for (const [n, c] of cases) assert.equal(test(claimWhere(actor), c), canAccessClaim(actor, c), `${actor.id} / ${n}`);

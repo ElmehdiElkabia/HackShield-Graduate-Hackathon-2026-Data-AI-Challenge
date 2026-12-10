@@ -40,11 +40,9 @@ function avg(rs: ClaimResult[], f: (r: ClaimResult) => number) {
 export function DecisionCoverage({
   results,
   automatic,
-  suffix,
 }: {
   results: ClaimResult[];
-  automatic: string;
-  suffix: string;
+  automatic: string
 }) {
   const total = results.length;
   const data = groups.map((g) => {
@@ -56,7 +54,7 @@ export function DecisionCoverage({
       title="Decision distribution"
       hint="Share of analyzed claims by decision and routing. Review routes can overlap with covered decisions."
       className="vc-coverage"
-      action={<TextLink href={"/claims" + suffix}>View claims</TextLink>}
+      action={<TextLink href={"/claims"}>View claims</TextLink>}
     >
       <div className="vc-stackrow">
         <div className="vc-stack" role="img" aria-label={data.map((d) => `${d.name} ${d.share}`).join(", ")}>

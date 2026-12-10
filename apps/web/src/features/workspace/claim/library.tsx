@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { FileText, LayoutGrid, List, Search } from "lucide-react";
-import { State, useSuffix, useWorkspace } from "../shared";
+import { State, useWorkspace } from "../shared";
 import { label, link } from "../model";
 import { PageHeader } from "../kit/page";
 import { StatusBadge, Confidence } from "../kit/status";
@@ -18,8 +18,7 @@ type Tab = "evidence" | "files";
 const bands: Record<string, [number, number]> = { high: [0.9, 1.01], medium: [0.6, 0.9], low: [0, 0.6] };
 
 export function EvidenceLibrary() {
-  const q = useWorkspace(),
-    suffix = useSuffix();
+  const q = useWorkspace();
   const [tab, setTab] = useState<Tab>("evidence"),
     [view, setView] = useState<"grid" | "list">("grid"),
     [query, setQuery] = useState(""),
@@ -189,7 +188,7 @@ export function EvidenceLibrary() {
                         <Confidence value={e.confidence} />
                       </td>
                       <td>
-                        <Link className="vc-link" href={link(row) + suffix}>
+                        <Link className="vc-link" href={link(row)}>
                           {row.claim.claim_id}
                         </Link>
                       </td>
@@ -213,7 +212,7 @@ export function EvidenceLibrary() {
                     <b title={f.filename}>{f.filename}</b>
                     <small>
                       {label(f.kind)} · {bytes(f.size_bytes)} ·{" "}
-                      <Link className="vc-link" href={link(row) + suffix}>
+                      <Link className="vc-link" href={link(row)}>
                         {row.claim.claim_id}
                       </Link>
                     </small>
@@ -243,7 +242,6 @@ export function EvidenceLibrary() {
             evidence={sel.evidence}
             result={sel.result}
             row={sel.row}
-            suffix={suffix}
             onSelect={(id) => setOpen(sel.row.claim.claim_id + "/" + id)}
           />
         )}

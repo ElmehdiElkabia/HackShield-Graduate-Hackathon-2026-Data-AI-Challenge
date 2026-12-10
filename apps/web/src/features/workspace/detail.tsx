@@ -15,14 +15,15 @@ import {
   Workflow,
 } from "lucide-react";
 import type { ClaimResult, Evidence } from "@/lib/ai/types";
-import { State, useSuffix } from "./shared";
+import { State } from "./shared";
 import { useClaim } from "./claim/use-claim";
+import { ClaimHistory, ClaimRecord } from "./claim/record";
 import { label, money, link, type Row } from "./model";
 import { PageHeader, SectionHeader, KeyValues } from "./kit/page";
 import { StatusBadge, Confidence, statusLabel } from "./kit/status";
 import { Tabs } from "./kit/controls";
 import { Drawer } from "./kit/overlay";
-import { EmptyState, ErrorState, Notice } from "./kit/states";
+import { EmptyState, Notice } from "./kit/states";
 import { EvidenceDetail, EvidenceId, SourceIcon } from "./kit/evidence";
 import { bytes, clauseOf, clausesOf, isImage, previewUrl } from "./evidence-model";
 import "./pages.css";
@@ -31,7 +32,7 @@ export { Analysis } from "./claim/analysis";
 export { Explorer } from "./claim/explorer";
 
 
-type Tab = "overview" | "files" | "reasoning" | "risk" | "letter" | "history";
+type Tab = "overview" | "record" | "files" | "reasoning" | "risk" | "letter" | "history";
 
 function amountFacts(r: ClaimResult) {
   const num = (k: string) =>
@@ -146,26 +147,18 @@ function Assertions({ r, onOpen }: { r: ClaimResult; onOpen: (id: string) => voi
 }
 
 export function Detail() {
-  const { id, q, row } = useClaim(),
-    suffix = useSuffix();
+  const { id, q, row, detail } = useClaim();
   const [tab, setTab] = useState<Tab>("overview"),
     [inspect, setInspect] = useState<string | null>(null),
     [copied, setCopied] = useState(false);
-  if (!q.data) return <State error={q.error} />;
-  if (!row)
-    return (
-      <div className="vc-page">
-        <PageHeader crumbs={[{ label: "Claims", href: "/claims" + suffix }, { label: id }]} title={id} />
-        <ErrorState message="This claim is not available in the selected workspace." action={<Link className="vc-btn vc-btn-outline vc-btn-sm" href={"/claims" + suffix}>All claims</Link>} />
-      </div>
-    );
+  if (!detail || !row) return <State error={q.error} />;
   const { claim, result: r } = row;
   const evidence: Evidence | undefined = r?.evidence_store.evidences.find((e) => e.evidence_id === inspect);
   const facts = r && amountFacts(r);
   return (
     <div className="vc-page">
       <PageHeader
-        crumbs={[{ label: "Claims", href: "/claims" + suffix }, { label: claim.claim_id }]}
+        crumbs={[{ label: "Claims", href: "/claims" }, { label: claim.claim_id }]}
         title={<span className="vc-mono">{claim.claim_id}</span>}
         badges={
           <>
@@ -200,14 +193,22 @@ export function Detail() {
               </Link>
             )}
             {r && (
-              <Link className="vc-btn vc-btn-primary" href={link(row) + "/evidence" + suffix}>
+              <Link className="vc-btn vc-btn-primary" href={link(row) + "/evidence"}>
                 <Network size={16} aria-hidden /> Evidence explorer
               </Link>
             )}
           </>
         }
       />
+      {(row.synthetic || r?.produced_by === "web-mock") && r && (
+        <Notice tone="accent">
+          <b>Synthetic fixture.</b> This result was produced for demonstration.
+        </Notice>
+      )}
       {!r ? (
+        <div className="vc-split">
+          <div className="vc-stack">
+            <ClaimRecord detail={detail} />
         <section className="vc-card">
           <EmptyState
             icon={Workflow}
@@ -220,9 +221,15 @@ export function Detail() {
               )
             }
           >
-            {row.failure ?? "The AI engine has not returned a decision for this claim."}
+            {row.failure ??
+              (row.jobId
+                ? "The AI engine has not returned a decision yet."
+                : "No coverage decision, confidence, eligible amount or fraud score exists until the engine analyses this claim.")}
           </EmptyState>
         </section>
+          </div>
+          <ClaimHistory id={claim.claim_id} />
+        </div>
       ) : (
         <>
           <DecisionStrip row={row} r={r} />
@@ -232,6 +239,7 @@ export function Detail() {
             onChange={setTab}
             items={[
               { value: "overview", label: "Overview" },
+              { value: "record", label: "Claim record" },
               { value: "files", label: "Supporting files", count: r.inputs.length },
               { value: "reasoning", label: "Decision reasoning", count: r.assertions.length },
               { value: "risk", label: "Risk and consistency", count: r.fraud_signals.length + r.evidence_store.consistency.issues.length || undefined },
@@ -300,6 +308,12 @@ export function Detail() {
                     />
                   </section>
                 </div>
+              </div>
+            )}
+            {tab === "record" && (
+              <div className="vc-split">
+                <ClaimRecord detail={detail} />
+                <ClaimHistory id={claim.claim_id} />
               </div>
             )}
             {tab === "files" &&
@@ -519,7 +533,7 @@ export function Detail() {
         </>
       )}
       <Drawer open={!!evidence} onClose={() => setInspect(null)} eyebrow="Evidence inspector" title={evidence?.evidence_id}>
-        {evidence && r && <EvidenceDetail evidence={evidence} result={r} row={row} suffix={suffix} onSelect={setInspect} />}
+        {evidence && r && <EvidenceDetail evidence={evidence} result={r} row={row} onSelect={setInspect} />}
       </Drawer>
     </div>
   );

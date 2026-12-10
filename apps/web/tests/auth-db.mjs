@@ -68,12 +68,7 @@ const accounts = {
 };
 const as = {};
 const anon = new Agent();
-const claimForm = (id, policy = "POL-SYN-AUTO-001") => {
-  const body = new FormData();
-  body.append("claim", JSON.stringify({ claim_id: id, policy_id: policy, incident: { date: "2026-11-17", type: "collision" } }));
-  body.append("files", new File(["synthetic"], "quote.txt", { type: "text/plain" }));
-  return body;
-};
+const declaration = { policy_id: "POL-SYN-AUTO-004", incident: { date: "2026-11-17", type: "collision" } };
 
 await check("anonymous pages redirect to /login with a safe return path", async () => {
   const dash = await anon.fetch("/dashboard");
@@ -88,7 +83,7 @@ await check("anonymous pages redirect to /login with a safe return path", async 
 
 await check("anonymous API calls get 401", async () => {
   for (const p of ["/api/workspace", "/api/ai/health", "/api/claims/jobs/job-x", "/api/admin/users"]) assert.equal((await anon.fetch(p)).status, 401, p);
-  assert.equal((await anon.fetch("/api/claims", { method: "POST", headers: { origin }, body: claimForm("CLM-SYN-ANON") })).status, 401);
+  assert.equal((await anon.fetch("/api/claims", { method: "POST", headers: { origin }, body: JSON.stringify(declaration) })).status, 401);
   const r = await anon.send("/api/claims/CLM-SYN-001/reviews", "POST", { decision: "APPROVE", queue: "human", rationale: "nope" });
   assert.equal(r.status, 401);
 });
@@ -133,7 +128,9 @@ await check("role-restricted pages render the access-denied screen", async () =>
   assert.match(await text(as.handler, "/audit"), /have access to this page/);
   assert.match(await text(as.analyst, "/claims/new"), /have access to this page/);
   assert.match(await text(as.analyst, "/review"), /have access to this page/);
-  assert.match(await text(as.handler, "/fraud"), /have access to this page/);
+  // The current handler permission matrix includes investigation of authorized fraud claims.
+  assert.doesNotMatch(await text(as.handler, "/fraud"), /have access to this page/);
+  assert.equal((await as.handler.fetch("/api/workspace?scope=audit")).status, 403);
   assert.doesNotMatch(await text(as.admin, "/audit"), /have access to this page/);
 });
 
@@ -151,9 +148,9 @@ await check("handlers and analysts cannot perform administrator operations", asy
 
 await check("cross-origin state changes are rejected (CSRF)", async () => {
   const evil = { origin: "https://evil.example" };
-  assert.equal((await as.handler.fetch("/api/claims", { method: "POST", headers: evil, body: claimForm("CLM-SYN-CSRF") })).status, 403);
+  assert.equal((await as.handler.fetch("/api/claims", { method: "POST", headers: evil, body: JSON.stringify(declaration) })).status, 403);
   assert.equal((await as.admin.send("/api/admin/users", "POST", { name: "X" }, evil)).status, 403);
-  assert.equal((await as.handler.fetch("/api/claims", { method: "POST", body: claimForm("CLM-SYN-CSRF") })).status, 403, "no origin");
+  assert.equal((await as.handler.fetch("/api/claims", { method: "POST", body: JSON.stringify(declaration) })).status, 403, "no origin");
   // Auth.js endpoints use a double-submit token.
   const a = new Agent();
   const forged = await a.fetch("/api/auth/callback/credentials", {
@@ -166,10 +163,15 @@ await check("cross-origin state changes are rejected (CSRF)", async () => {
 let job;
 // The mock engine knows four synthetic cases; 004 routes "automatic", so it never enters a shared
 // review queue and stays visible only to its creator (the demo handler) and administrators.
-const claimId = "CLM-SYN-004";
+let claimId;
 await check("analysts cannot create claims; handlers can", async () => {
-  assert.equal((await as.analyst.fetch("/api/claims", { method: "POST", headers: { origin }, body: claimForm(claimId, "POL-SYN-AUTO-004") })).status, 403);
-  const res = await as.handler.fetch("/api/claims", { method: "POST", headers: { origin, "Idempotency-Key": run }, body: claimForm(claimId, "POL-SYN-AUTO-004") });
+  assert.equal((await as.analyst.send("/api/claims", "POST", declaration)).status, 403);
+  const created = await as.handler.send("/api/claims", "POST", declaration, { "Idempotency-Key": run });
+  assert.equal(created.status, 201);
+  claimId = (await created.json()).claim.id;
+  const files = new FormData();
+  files.append("files", new File(["synthetic"], "quote.txt", { type: "text/plain" }));
+  const res = await as.handler.fetch("/api/claims/" + claimId + "/analyses", { method: "POST", headers: { origin, "Idempotency-Key": run }, body: files });
   assert.equal(res.status, 202, await res.clone().text());
   job = await res.json();
 });
@@ -223,7 +225,7 @@ await check("role changes revoke sessions and take effect on next sign-in", asyn
   assert.equal((await u.agent.fetch("/api/workspace")).status, 401);
   const again = new Agent();
   assert.equal(await again.login(u.email, u.password), "ok");
-  assert.equal((await again.fetch("/api/claims", { method: "POST", headers: { origin }, body: claimForm("CLM-SYN-MOVED") })).status, 403);
+  assert.equal((await again.fetch("/api/claims", { method: "POST", headers: { origin }, body: JSON.stringify(declaration) })).status, 403);
 });
 
 await check("administrators cannot change their own account", async () => {
