@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../root-env.mjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { seedPolicies } from "./seed-policies.mts";
 import sample from "../../../data/sample-claim/claim.json" with { type: "json" };
@@ -26,7 +26,7 @@ async function seed() {
     await tx.user.createMany({
       data: [
         // Historical reviewer of the seeded evaluation record. No role and inactive: it identifies who
-        // reviewed, and can never sign in. The designated administrator comes from seed:dev-users.
+        // reviewed, and can never sign in. The designated administrator comes from seed-dev-users.mts.
         { email: reviewerEmail, name: "Demo Reviewer (historical)", role: null, retiredRole: "CLAIM_HANDLER", active: false },
       ],
       skipDuplicates: true,

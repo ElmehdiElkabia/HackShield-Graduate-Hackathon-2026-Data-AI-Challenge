@@ -5,15 +5,15 @@
 ## Running live with Docker
 
 ```bash
-docker compose --profile live up -d --build
+make setup && make model && make up
 ```
 
-with `AI_ENGINE_MODE=live` and `AI_ENGINE_URL=http://agents:8000` in the root `.env`. The `live` profile adds two private services, without published ports, on an internal network that only the web container joins and that has no route to the internet:
+`make up` starts the `live` Compose profile with `AI_ENGINE_MODE=live`, whatever the root `.env` says, and `make health` checks web → FastAPI → vision end to end. Inside Docker the web container always uses `http://agents:8000` and the engine always uses `http://vision:8080/v1` (set in `docker-compose.yml`); the root `.env`'s `AI_ENGINE_URL` and `LLM_BASE_URL` are the host addresses for `make dev`. The `live` profile adds two private services, without published ports, on an internal network that only the web container joins and that has no route to the internet:
 
 - `agents`: the FastAPI service (`apps/agents/Dockerfile`), non-root and read-only. Its image holds the code, the policies, the contract, the kit drawings and the EvidenceStore schema. The kit claims and their expected results are left out: the API never reads them. Photo answers are cached in the `agents_photo_cache` volume.
-- `vision`: the official llama.cpp CPU server image (pinned by digest) serving Qwen3-VL 2B. The weights are not in any image; they are mounted read-only from `VISION_MODEL_DIR` (default `apps/agents/models`, filled by `apps/agents/scripts/get_model.sh`).
+- `vision`: the official llama.cpp CPU server image (pinned by digest) serving Qwen3-VL 2B. The weights are not in any image; they are mounted read-only from `VISION_MODEL_DIR` (default `apps/agents/models`, filled by `make model`). The engine receives only `LLM_BASE_URL`, `LLM_MODEL` and `LLM_TIMEOUT_S`: no database or administrator secret.
 
-For native development, run the engine from `apps/agents` (`uvicorn app.main:app --port 8000`, see its README) and set `AI_ENGINE_MODE=live`, `AI_ENGINE_URL=http://127.0.0.1:8000` in `apps/web/.env.local`. The vision model is `scripts/start_model.sh` when `llama-server` is installed; otherwise run the same pinned image, reachable from this computer only:
+For native development, `make dev` starts FastAPI on the host (`AI_ENGINE_URL`, default `http://127.0.0.1:8000`) next to Next.js when `AI_ENGINE_MODE=live`; `make agents` starts it alone. `app/config.py` reads `DATA_DIR`, `LLM_BASE_URL`, `LLM_MODEL` and `LLM_TIMEOUT_S` from the environment, else from the root `.env` (parsed, never loaded into the process environment). The vision model is `apps/agents/scripts/start_model.sh` when `llama-server` is installed; otherwise run the same pinned image, reachable from this computer only:
 
 ```bash
 docker run -d --name vericlaim-vision -p 127.0.0.1:8080:8080 -v "$PWD/apps/agents/models:/models:ro" \
@@ -22,7 +22,7 @@ docker run -d --name vericlaim-vision -p 127.0.0.1:8080:8080 -v "$PWD/apps/agent
   --host 0.0.0.0 --port 8080 --ctx-size 2048 --parallel 1 --cache-ram 0 --no-webui
 ```
 
-Without the profile, neither service exists and the app runs in mock mode as before. On a CPU a fresh photo takes about 9 s (measured on 4 threads) and a cached one about 20 ms. `VISION_TIMEOUT_S` (default 14) bounds the model's time per claim; raise `AI_ENGINE_POLL_TIMEOUT_MS` with it.
+`make mock` stops `agents` and `vision` (without removing anything) and starts web with `AI_ENGINE_MODE=mock`. On a CPU a fresh photo takes about 9 s (measured on 4 threads) and a cached one about 20 ms. `LLM_TIMEOUT_S` (default 14; formerly `VISION_TIMEOUT_S` in Compose) bounds the model's time per claim; raise `AI_ENGINE_POLL_TIMEOUT_MS` with it. `make vision-check PHOTO=car.jpg` sends one real, timed request to the running model.
 
 ## Request lifecycle
 
@@ -34,7 +34,7 @@ Without the profile, neither service exists and the app runs in mock mode as bef
 
 ## Configuration
 
-Set these variables in `apps/web/.env`. Run `npx prisma migrate deploy` and `npx prisma generate` from `apps/web` before starting Next.js.
+Set these variables in the root `.env` (the only configuration file). Compose passes them to the web container, except `AI_ENGINE_URL`, which it replaces with the private service address (`DOCKER_AI_ENGINE_URL` overrides that).
 
 | Variable | Purpose |
 |---|---|
@@ -76,4 +76,4 @@ Invalid submissions return 422, unknown jobs return 404, and an unavailable engi
 
 Still open on the engine side: idempotency of `POST /claims`, authentication (the service trusts its private network), model version and cache status in the response. Citation checks establish referential integrity; assessing semantic support requires a separate evaluation.
 
-Run `npm test`, `npx tsc --noEmit`, `npm run lint`, `npx prisma validate` and `npm run build` from `apps/web`. For a database-backed check, start PostgreSQL and the migrated web app in mock mode and seed the demonstration accounts (`npm run seed:dev-users`), then run `bash scripts/ops/http-regression.sh` against it. `src/lib/ai/agents.test.ts` checks the validators and evidence views against real agents responses saved in `src/lib/ai/agents-responses/`.
+Run `make check` (validation, lint, types, unit tests, engine tests, build) and `make test-e2e` (the HTTP and database suites on a disposable database in mock mode). `make eval` runs a new live benchmark through the application. `src/lib/ai/agents.test.ts` checks the validators and evidence views against real agents responses saved in `src/lib/ai/agents-responses/`.

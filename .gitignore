@@ -6,6 +6,9 @@ __pycache__/
 .next/
 node_modules/
 data/raw/
+# Downloaded VehiDE photos (see data/vehide/README.md): only the README is tracked.
+data/vehide/*
+!data/vehide/README.md
 *.log
 participants-github.csv
 invite-results-*.csv

@@ -2,7 +2,7 @@
 // exactly like "New Claim -> Load Sample Dossier": create the claim, store its bundled files, run the
 // analysis, then print the result next to the expected outcome. Synthetic data only.
 // Idempotent: a rerun reuses the same claims and does not analyse them again.
-// Usage: bash scripts/ops/load-samples.sh   (prompts for the administrator password)
+// Usage: make samples (Docker), or bash scripts/ops/load-samples.sh on the host (prompts for the password).
 import { readFile } from "node:fs/promises";
 
 const origin = process.env.VERICLAIM_URL ?? "http://localhost:3000";
@@ -54,7 +54,7 @@ const ai = await json(await call("/api/ai/health"), "Checking the AI engine");
 if (!ai.available) {
   console.log(
     ai.mode === "live"
-      ? "The AI engine is not running (AI_ENGINE_MODE=live). Start it with:\n  docker compose --profile live up -d\nthen load the samples again:\n  docker compose up samples"
+      ? "The AI engine is not running (AI_ENGINE_MODE=live). Start it with:\n  make up\n(it loads the samples once the engine is healthy), or load them later with:\n  make samples"
       : `The AI engine is ${ai.status} (mode ${ai.mode}). Sample dossiers skipped.`,
   );
   process.exit(0);

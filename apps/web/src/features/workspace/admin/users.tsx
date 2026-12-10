@@ -86,7 +86,7 @@ export function UserManagement() {
           })}
         </ul>
       ) : (
-        <EmptyState title="No administrator accounts">Run npm run seed:dev-users to provision the administrator.</EmptyState>
+        <EmptyState title="No administrator accounts">Set ADMIN_EMAIL and ADMIN_PASSWORD in the root .env, then run make seed to provision the administrator.</EmptyState>
       )}
       {retired.length > 0 && (
         <details className="vc-assess-history">
@@ -103,7 +103,7 @@ export function UserManagement() {
         </details>
       )}
       <Notice>
-        VeriClaim has a single administrator role. Accounts are provisioned with <code>npm run seed:dev-users</code>; there is no registration. Deactivation
+        VeriClaim has a single administrator role. The administrator is provisioned from the root <code>.env</code> by <code>make seed</code> (and on every start); there is no registration. Deactivation
         signs the account out everywhere, and the last active administrator cannot be deactivated.
       </Notice>
     </div>

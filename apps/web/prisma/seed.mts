@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../root-env.mjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client.ts";
 import { seedPolicies } from "./seed-policies.mts";

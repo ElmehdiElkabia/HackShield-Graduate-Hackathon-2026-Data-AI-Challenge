@@ -1,4 +1,5 @@
-# Host-side Next.js development only.
+# Host-side development only (make dev): publishes PostgreSQL on the loopback interface so the
+# Next.js and Prisma processes on the host reach it with the root .env's POSTGRES_* settings.
 services:
   postgres:
     ports:

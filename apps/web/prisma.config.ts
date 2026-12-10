@@ -1,4 +1,5 @@
-import "dotenv/config";
+// The repository root .env is the only configuration file (see root-env.mjs).
+import "./root-env.mjs";
 import { defineConfig } from "prisma/config";
 
 export default defineConfig({

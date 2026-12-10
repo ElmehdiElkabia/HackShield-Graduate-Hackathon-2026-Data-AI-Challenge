@@ -1,4 +1,5 @@
-# Optional. The private FastAPI deployment joins this network under its own DNS alias.
+# Optional. The private FastAPI deployment joins this network under its own DNS alias; set
+# DOCKER_AI_ENGINE_URL in the root .env to that alias and port.
 services:
   web:
     networks:

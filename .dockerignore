@@ -9,6 +9,7 @@ apps/web/**
 !apps/web/postcss.config.mjs
 !apps/web/tsconfig.json
 !apps/web/prisma.config.ts
+!apps/web/root-env.mjs
 !apps/web/prisma/
 !apps/web/prisma/**
 !apps/web/public/

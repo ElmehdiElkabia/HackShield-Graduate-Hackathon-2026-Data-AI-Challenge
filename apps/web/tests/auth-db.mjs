@@ -5,12 +5,11 @@
  * the database (there is no account-creation endpoint) and leaves them retired: role NULL,
  * inactive (users are never deleted). Run: npm run test:auth-db
  */
-import { config } from "dotenv";
+import "../root-env.mjs";
 import assert from "node:assert/strict";
 import pg from "pg";
 import { hashPassword } from "../src/lib/auth/password.ts";
 
-config({ path: [".env.local", ".env"], quiet: true });
 const origin = process.env.CLAIMS_TEST_URL ?? "http://127.0.0.1:3000";
 assert.ok(["127.0.0.1", "localhost"].includes(new URL(origin).hostname), "local servers only");
 assert.ok(process.env.DEV_ADMIN_PASSWORD, "DEV_ADMIN_PASSWORD missing: seed the administrator first");

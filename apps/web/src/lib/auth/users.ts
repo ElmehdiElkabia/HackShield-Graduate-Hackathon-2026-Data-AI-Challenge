@@ -15,7 +15,7 @@ export const publicUserSelect = {
 
 /**
  * The only account change: (de)activation. There is one role (ADMIN), no in-app account creation
- * (the administrator is provisioned by `npm run seed:dev-users`) and no role editing.
+ * (the administrator is provisioned from the root .env by `make seed` and on every start) and no role editing.
  */
 export const updateUserSchema = z.object({ active: z.boolean() }).strict();
 

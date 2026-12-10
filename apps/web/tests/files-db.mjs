@@ -1,6 +1,6 @@
 // HTTP checks for evidence storage against a running local server (mock AI engine) with the
 // demonstration accounts seeded. Creates new synthetic claims only; never modifies existing records.
-import { config } from "dotenv";
+import "../root-env.mjs";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
@@ -10,7 +10,6 @@ import { test } from "node:test";
 import pg from "pg";
 import samples from "../../../data/synthetic-dataset/claims.json" with { type: "json" };
 
-config({ path: [".env.local", ".env"], quiet: true });
 const origin = process.env.CLAIMS_TEST_URL ?? "http://127.0.0.1:3000";
 assert.ok(["127.0.0.1", "localhost"].includes(new URL(origin).hostname));
 assert.ok(process.env.DEV_ADMIN_PASSWORD, "DEV_ADMIN_PASSWORD missing: seed the administrator first (npm run seed:dev-users)");

@@ -23,50 +23,50 @@ Le premier essai est le score honnête. Après correction, nous connaissons déj
 
 ## Lancer VeriClaim
 
-Il faut Python 3.12, 3.13 ou 3.14. Testé sur macOS avec Python 3.14.
+Tout se lance depuis la racine du dépôt, avec `make` : inutile d'entrer dans `apps/web` ou `apps/agents`. Il faut Docker (avec Compose v2), Make, Bash et `curl`. `make` seul affiche toutes les commandes.
 
 ```bash
-cd apps/agents
-python3.14 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-pytest
-python -m app.cli
+make setup    # vérifie les prérequis, crée .env depuis .env.example et génère les secrets
+make model    # télécharge et vérifie le modèle de vision (environ 1,6 Go, reprend s'il s'arrête)
+make up       # mode réel : PostgreSQL, migrations, FastAPI, modèle de vision et application web
 ```
 
-`pytest` lance les tests. `python -m app.cli` traite les 4 cas du kit et doit finir par :
+Ouvrir `http://localhost:3000` et se connecter avec `ADMIN_EMAIL` (par défaut `admin@vericlaim.example`) et le mot de passe généré : `grep '^ADMIN_PASSWORD=' .env`. Le premier `make up` construit les images (quelques minutes), puis charge et analyse les quatre cas du kit. `make health` dit en une ligne si l'application est prête : moteur réel avec vision, moteur réel sans vision (dégradé : les photos partent en revue humaine), ou moteur fictif.
+
+| Besoin | Commande |
+| --- | --- |
+| Préparer la démonstration du jury (toutes les vérifications, puis l'adresse) | `make demo` |
+| Travailler sans IA : moteur fictif, résultats marqués « Mock » | `make mock` |
+| Arrêter (les données sont gardées) | `make down` |
+| Mesurer le vrai moteur sur les 4 cas, dans l'application | `make eval` |
+| Robustesse : 65 perturbations et 300 combinaisons | `make stress` |
+| Une vraie requête au modèle de vision, chronométrée | `make vision-check PHOTO=voiture.jpg` |
+| Tous les tests (application en mode fictif, sur une base jetable) | `make install`, puis `make test` |
+| Développer avec rechargement à chaud | `make install`, puis `make dev` |
+| Sauvegarder / restaurer dans un projet séparé | `make backup` / `make restore BACKUP=…` |
+
+Un seul fichier de configuration : le `.env` à la racine (jamais commité). `.env.example` documente chaque réglage. Docker Compose, Next.js, Prisma, les tests et FastAPI lisent tous ce fichier ; dans Docker, chaque service ne reçoit que ses propres variables, et le moteur d'IA ne voit aucun mot de passe. Détails, dépannage et limites : [le déploiement](docs/DEPLOYMENT.md) et [l'intégration de l'IA](docs/AI_INTEGRATION.md).
+
+### Le moteur seul, sans Docker
+
+Il faut Python 3.12, 3.13 ou 3.14. `make install-agents` crée l'environnement Python, puis :
+
+```bash
+make test-agents                                   # les tests du moteur
+(cd apps/agents && .venv/bin/python -m app.cli)    # les 4 cas du kit
+```
+
+`python -m app.cli` traite les 4 cas du kit et doit finir par :
 
 ```text
 4 of 4 kit cases match the expected results.
 ```
 
-Pour voir un dossier en entier, avec les preuves, la décision et la lettre :
-
-```bash
-python -m app.cli 1
-```
-
-Le modèle de vision n'est pas nécessaire pour ces commandes. Pour lire de vraies photos ou lancer l'API, voir [le guide du service](apps/agents/README.md).
+`python -m app.cli 1` montre un dossier en entier, avec les preuves, la décision et la lettre. Le modèle de vision n'est pas nécessaire pour ces commandes. Pour lire de vraies photos ou lancer l'API seule, voir [le guide du service](apps/agents/README.md).
 
 ### L'application web
 
-L'application web (`apps/web`, Next.js et PostgreSQL) est l'espace de travail du gestionnaire : saisie et import des dossiers, stockage privé des pièces, graphe des preuves, explorateur de contradictions, revue humaine et revue fraude, et laboratoire d'évaluation. Il faut Docker.
-
-```bash
-cp .env.example .env            # puis remplir les valeurs, voir docs/DEPLOYMENT.md
-docker compose build web migrations
-docker compose up -d --wait
-```
-
-Ouvrir `http://localhost:3000` et se connecter avec le compte administrateur. Les quatre cas du kit sont chargés au démarrage. Par défaut, l'application utilise un moteur fictif : ses résultats vérifient le parcours, pas la qualité de l'IA, et sont marqués « Mock ».
-
-Pour utiliser le vrai moteur (`apps/agents`) et le modèle de vision (llama.cpp sur le processeur), télécharger le modèle avec `apps/agents/scripts/get_model.sh`, mettre `AI_ENGINE_MODE=live` et `AI_ENGINE_URL=http://agents:8000` dans `.env`, puis :
-
-```bash
-docker compose --profile live up -d --build --wait
-```
-
-Les deux services restent privés : seul le conteneur web peut les joindre. Détails : [le déploiement](docs/DEPLOYMENT.md) et [l'intégration de l'IA](docs/AI_INTEGRATION.md).
+L'application web (`apps/web`, Next.js et PostgreSQL) est l'espace de travail du gestionnaire : saisie et import des dossiers, stockage privé des pièces, graphe des preuves, explorateur de contradictions, revue humaine et revue fraude, et laboratoire d'évaluation. Avec `make up`, elle utilise le vrai moteur (`apps/agents`) et le modèle de vision (llama.cpp sur le processeur) ; ces deux services restent privés, seul le conteneur web peut les joindre. Avec `make mock`, ses résultats vérifient le parcours, pas la qualité de l'IA, et sont marqués « Mock ».
 
 ## Comment ça marche
 

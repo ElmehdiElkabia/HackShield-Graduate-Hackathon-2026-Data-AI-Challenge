@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "../root-env.mjs";
 import { lstat, readdir, realpath, unlink } from "node:fs/promises";
 import path from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";

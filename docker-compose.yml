@@ -21,20 +21,18 @@ services:
       dockerfile: apps/web/Dockerfile
       target: release
     # Migrations, then every seeder (policies, administrator, demo claim); see apps/web/prisma/docker-seed.sh.
-    # The administrator password comes from ADMIN_PASSWORD or DEV_ADMIN_PASSWORD in apps/web/.env.local.
-    env_file:
-      - path: apps/web/.env.local
-        required: false
+    # Every value comes from the root .env (a value exported in the shell wins). The administrator
+    # password reaches only this container and "samples", never an image or a log.
     environment:
-      DATABASE_URL: ${DATABASE_URL:-}
+      # Empty: derived from POSTGRES_* with the "postgres" service name (prisma/docker-env.sh).
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
       VERICLAIM_AUTO_SEED: ${VERICLAIM_AUTO_SEED:-true}
-      # Pass-through: a value exported in the shell wins over apps/web/.env.local; when unset, the
-      # env file applies. Without this an explicit ADMIN_PASSWORD was replaced by DEV_ADMIN_PASSWORD.
-      ADMIN_PASSWORD:
-      ADMIN_EMAIL:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@vericlaim.example}
+      ADMIN_NAME: ${ADMIN_NAME:-}
     volumes:
       - vericlaim_files:/var/lib/vericlaim/files
     depends_on:
@@ -46,13 +44,10 @@ services:
   # "New Claim -> Load Sample Dossier". Idempotent. Disabled with VERICLAIM_AUTO_SEED=false.
   samples:
     image: ${VERICLAIM_RELEASE_IMAGE:-vericlaim-release:local}
-    env_file:
-      - path: apps/web/.env.local
-        required: false
     environment:
       VERICLAIM_URL: http://web:3000
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@vericlaim.example}
-      ADMIN_PASSWORD: # pass-through, as for migrations
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       VERICLAIM_AUTO_SEED: ${VERICLAIM_AUTO_SEED:-true}
       DATABASE_URL: "unused"
     entrypoint: ["node", "/app/scripts/ops/load-samples.mjs"]
@@ -68,7 +63,7 @@ services:
       dockerfile: apps/web/Dockerfile
       target: runtime
     environment:
-      DATABASE_URL: ${DATABASE_URL:-}
+      DATABASE_URL: ${DOCKER_DATABASE_URL:-}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
@@ -76,9 +71,17 @@ services:
       AUTH_URL: ${AUTH_URL:-http://localhost:3000}
       AUTH_TRUST_HOST: "true"
       AI_ENGINE_MODE: ${AI_ENGINE_MODE:-mock}
-      AI_ENGINE_URL: ${AI_ENGINE_URL:-}
+      # The private service address on the "ai" network. The root .env's AI_ENGINE_URL is the
+      # host-side address (make dev), so it is not used here; DOCKER_AI_ENGINE_URL overrides this
+      # for a FastAPI deployed elsewhere (docker-compose.ai.yml).
+      AI_ENGINE_URL: ${DOCKER_AI_ENGINE_URL:-http://agents:8000}
       AI_ENGINE_TOKEN: ${AI_ENGINE_TOKEN:-}
+      AI_ENGINE_SUBMIT_TIMEOUT_MS: ${AI_ENGINE_SUBMIT_TIMEOUT_MS:-}
+      AI_ENGINE_STATUS_TIMEOUT_MS: ${AI_ENGINE_STATUS_TIMEOUT_MS:-}
+      AI_ENGINE_POLL_INTERVAL_MS: ${AI_ENGINE_POLL_INTERVAL_MS:-}
       AI_ENGINE_POLL_TIMEOUT_MS: ${AI_ENGINE_POLL_TIMEOUT_MS:-}
+      EVAL_CONCURRENCY: ${EVAL_CONCURRENCY:-}
+      EVAL_CASE_TIMEOUT_MS: ${EVAL_CASE_TIMEOUT_MS:-}
       VERICLAIM_RECOVER_ON_START: "true"
       VERICLAIM_APP_VERSION: ${VERICLAIM_APP_VERSION:-}
     init: true
@@ -100,6 +103,10 @@ services:
         condition: service_healthy
       migrations:
         condition: service_completed_successfully
+      # Live profile only: web starts once the engine answers. Ignored when the profile is off.
+      agents:
+        condition: service_healthy
+        required: false
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/ready',{signal:AbortSignal.timeout(3500)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 10s
@@ -107,10 +114,10 @@ services:
       start_period: 15s
       retries: 6
 
-  # Live AI, optional. Start it with `docker compose --profile live up -d` and set
-  # AI_ENGINE_MODE=live, AI_ENGINE_URL=http://agents:8000 in .env. Without the profile the app
-  # runs in mock mode and neither service exists. Neither publishes a port: only the web container
-  # reaches them, over the internal "ai" network, which has no route to the internet.
+  # Live AI: `make up` (or COMPOSE_PROFILES=live with AI_ENGINE_MODE=live in the root .env).
+  # Without the profile neither service exists; `make mock` runs the app with the labelled mock
+  # engine. Neither publishes a port: only the web container reaches them, over the internal "ai"
+  # network, which has no route to the internet. They receive no database or administrator secret.
   agents:
     profiles: ["live"]
     image: ${VERICLAIM_AGENTS_IMAGE:-vericlaim-agents:local}
@@ -118,11 +125,17 @@ services:
       context: .
       dockerfile: apps/agents/Dockerfile
     environment:
+      # The vision service on the "ai" network; the root .env's LLM_BASE_URL is the host address.
       LLM_BASE_URL: http://vision:8080/v1
-      LLM_MODEL: qwen3-vl-2b-instruct-q4_k_m
+      LLM_MODEL: ${LLM_MODEL:-qwen3-vl-2b-instruct-q4_k_m}
       # Seconds the vision model may use per claim. 14 fits the 15 s budget on a GPU; a CPU-only
       # host may need more (then raise AI_ENGINE_POLL_TIMEOUT_MS for the web app as well).
-      LLM_TIMEOUT_S: ${VISION_TIMEOUT_S:-14}
+      LLM_TIMEOUT_S: ${LLM_TIMEOUT_S:-14}
+    depends_on:
+      # Start loading the model first. The engine does not wait for it: until it is ready, photos
+      # are reported unreadable and the claim goes to a person (make health shows "degraded").
+      vision:
+        condition: service_started
     init: true
     restart: unless-stopped
     read_only: true
@@ -138,8 +151,7 @@ services:
       - ai
 
   # llama.cpp serving the Qwen3-VL 2B vision model on the CPU. The weights are not in any image:
-  # they are mounted read-only from VISION_MODEL_DIR (download them with
-  # apps/agents/scripts/get_model.sh).
+  # they are mounted read-only from VISION_MODEL_DIR (download them with `make model`).
   vision:
     profiles: ["live"]
     # Official llama.cpp CPU server image, pinned (build 13151); override to use a GPU build.

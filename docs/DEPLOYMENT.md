@@ -1,149 +1,204 @@
 # VeriClaim deployment
 
-Use a current Docker Engine with Compose v2 or newer. Node.js 24.7+ is needed on the host for scripts and host-side development. Mock mode runs without FastAPI or model downloads.
+Everything runs from the repository root with `make`; nobody needs to enter `apps/web` or `apps/agents`. Run `make` alone for the command list.
 
-## First installation
+## Prerequisites
 
-Clone the repository and check out the team branch.
+| Needed for | Software |
+| --- | --- |
+| Everything (Docker path) | Docker Engine with the Compose v2 plugin (2.20 or newer), GNU Make, Bash, `curl`, `openssl` (or `/dev/urandom`) |
+| Live mode | About 1.6 GB of disk for the vision model and 4 GB of free memory. A GPU is not needed: the pinned llama.cpp image runs on the CPU |
+| Host-side development, `make check`, `make test` | Node.js 24.7+ and npm; Python 3.12, 3.13 or 3.14 |
+| Vision model on the host (optional) | `llama-server` from llama.cpp. Docker brings its own |
+
+`make setup` checks all of these and says what is missing and what it is needed for.
+
+## Quick start
 
 ```bash
 git clone https://github.com/ElmehdiElkabia/HackShield-Graduate-Hackathon-2026-Data-AI-Challenge.git
 cd HackShield-Graduate-Hackathon-2026-Data-AI-Challenge
-git switch BRANCH_Osiris
-cp .env.example .env
-chmod 600 .env
+make setup    # creates .env from .env.example and generates its secrets
+make model    # downloads and verifies the vision model (resumable)
+make up       # live mode: PostgreSQL, migrations, FastAPI, vision model, web
 ```
 
-For an existing installation, keep its current `.env`, PostgreSQL credentials and Compose project name. Update the following values in the root `.env`. Generate a secret with `openssl rand -hex 32`.
+Open `http://localhost:3000` and sign in as `ADMIN_EMAIL` (default `admin@vericlaim.example`) with the password `make setup` generated: `grep '^ADMIN_PASSWORD=' .env`. The first `make up` builds the images (several minutes) and loads the four official dossiers. `make demo` does the same with every pre-demonstration check (configuration, model, kit files, services, administrator, policies, dossiers, engine) and prints the URL.
 
-| Setting | Container configuration |
+Without the model, or for work that needs no AI, `make mock` starts the application with the labelled mock engine instead.
+
+## Root configuration
+
+The root `.env` is the only runtime configuration file. `.env.example` is its documented template; there is no `.env` or `.env.example` under `apps/`. `make setup`:
+
+- creates `.env` (mode 600, git-ignored) from the template, or keeps the existing one and appends only the settings it lacks;
+- fills `POSTGRES_PASSWORD`, `AUTH_SECRET` and `ADMIN_PASSWORD` when they are empty, and never replaces a value that is set. It refuses to invent a database password when a database volume already exists, because the volume keeps the password it was created with;
+- imports values from the former `apps/web/.env`, `apps/web/.env.local` and `apps/agents/.env` into settings that are still empty (for example `DEV_ADMIN_PASSWORD` becomes `ADMIN_PASSWORD`), names any conflicting value without printing it, and warns while those files exist;
+- replaces an `AI_ENGINE_URL` that names the `agents` service with the host address (its former Docker-only meaning; Compose now sets that address itself).
+
+Running it again changes nothing. No command prints a secret.
+
+How each part reads the file:
+
+| Consumer | Loading |
 | --- | --- |
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | PostgreSQL bootstrap settings. Change the example password before the first initialization. |
-| `DATABASE_URL` | Optional override. Compose builds the URL from `POSTGRES_*` and uses `postgres:5432`. For an explicit override, percent-encode reserved characters and use a host reachable from inside Docker. |
-| `AUTH_SECRET` | Random value of at least 32 characters. Keep it stable across restarts. |
-| `AUTH_URL` | The browser-facing origin, such as `http://localhost:3000`. Change it when changing the port or hostname. |
-| `WEB_PORT`, `WEB_BIND_HOST` | Default to port 3000 and loopback. Public deployments need a trusted HTTPS reverse proxy and an HTTPS `AUTH_URL` for secure cookies. Compose enables Auth.js host trust. |
-| `VERICLAIM_APP_VERSION` | Optional release label or Git SHA recorded on benchmark runs. |
-| `AI_ENGINE_MODE` | `mock` for the standalone demo. Use `live` only with a configured private engine. |
-| `AI_ENGINE_URL`, `AI_ENGINE_TOKEN` | Server-only service address and optional token. Use the service DNS name on a shared network or a private HTTPS origin. |
-| `FILE_STORAGE_ROOT` | Compose sets `/var/lib/vericlaim/files` in each image. For a host process, configure an absolute directory outside the repository. |
-| `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD` | Supplied to the one-shot administrator initialization. Use the existing administrator email when re-running it. Without `ADMIN_PASSWORD`, start-up seeding uses `DEV_ADMIN_PASSWORD` from `apps/web/.env.local`. |
-| `VERICLAIM_AUTO_SEED` | Default `true`: every start runs all seeders and loads the four sample dossiers. Set `false` for a deployment that must not contain demo data. |
+| Docker Compose | Reads the root `.env` for interpolation. Each container receives only the variables listed for it in `docker-compose.yml`; no `.env` file is copied into an image (`.dockerignore` excludes them) |
+| Next.js, Prisma CLI, seeders, HTTP test suites | `apps/web/root-env.mjs`, imported by `next.config.ts`, `prisma.config.ts`, `prisma/*.mts` and `tests/*.mjs`. It parses the file with dotenv and never executes it |
+| FastAPI (`apps/agents`) | `app/config.py` parses the file with python-dotenv and takes only `DATA_DIR`, `LLM_BASE_URL`, `LLM_MODEL` and `LLM_TIMEOUT_S`; nothing from it enters the process environment |
+| Makefile scripts | `scripts/ops/lib.sh` `env_get` reads one key at a time without evaluating the file |
 
-Run the release operations from the repository root.
+Precedence is the same everywhere: a variable already in the environment (CI, an `export`, a deployment platform) wins over the file, and an empty value in the file means "use the default". `VERICLAIM_ENV_FILE` names another file for the Node.js and Python loaders; set it empty to read none (the isolated tests do). Write `KEY=value`; quote a value with spaces, and put a value containing `$` in single quotes, because Compose interpolates `$` in unquoted and double-quoted values.
 
-```bash
-docker compose config --quiet
-docker compose build web migrations
-docker compose up -d --wait
-curl -fsS http://localhost:3000/api/health/ready
-```
+Host and Docker addresses differ, and Compose handles the difference:
 
-`docker compose up` does everything in order, and every step is idempotent, so restarts never duplicate data:
+| Connection | From the host (`make dev`) | Inside Docker |
+| --- | --- | --- |
+| Web → PostgreSQL | `DATABASE_URL`, default derived from `POSTGRES_*` as `127.0.0.1:POSTGRES_PORT` | Derived from `POSTGRES_*` with the `postgres` service name (`prisma/docker-env.sh`); `DOCKER_DATABASE_URL` overrides it |
+| Web → FastAPI | `AI_ENGINE_URL`, default `http://127.0.0.1:8000` | `http://agents:8000` on the internal `ai` network; `DOCKER_AI_ENGINE_URL` overrides it |
+| FastAPI → vision model | `LLM_BASE_URL`, default `http://127.0.0.1:8080/v1` | `http://vision:8080/v1` |
+| Evidence storage | `FILE_STORAGE_ROOT`, default `~/.local/share/vericlaim/files` | The `vericlaim_files` volume at `/var/lib/vericlaim/files` |
 
-1. `migrations` applies migrations, then runs every seeder (`apps/web/prisma/docker-seed.sh`): the policy catalog, the designated administrator (password from `ADMIN_PASSWORD`, else `DEV_ADMIN_PASSWORD` in `apps/web/.env.local`; skipped when neither is set) and the demo claim `CLM-DEMO-001` with its stored files and review history.
-2. `web` starts once migrations and seeding succeed.
-3. `samples` signs in through the API once web is healthy, loads the four official dossiers `CLM-SYN-001`…`004` exactly like **Load Sample Dossier**, analyses them and prints each decision and route next to the expected outcome (`docker compose logs samples`).
+The settings, grouped as in `.env.example`:
 
-The password is read by Compose from `apps/web/.env.local` for the two one-shot seed containers only; it is excluded from the build context and never printed. A changed `DEV_ADMIN_PASSWORD` updates the administrator password on the next start and signs out existing sessions. Without a password in either place, use `bash scripts/ops/seed-admin.sh` (it prompts). Set `VERICLAIM_AUTO_SEED=false` in the root `.env` to start without demo data.
+| Setting | Use |
+| --- | --- |
+| `AI_ENGINE_MODE`, `COMPOSE_PROFILES` | `live` or `mock`, and the profile a plain `docker compose up` starts. `make up` forces live and `make mock` forces mock, whatever these say |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Bootstrap values for a new database volume. An existing volume keeps its own; change credentials through PostgreSQL |
+| `POSTGRES_PORT`, `DATABASE_URL` | Loopback port published only by `make dev`, and an optional host-side database override (percent-encode the password) |
+| `AUTH_SECRET` | Random, at least 32 characters, stable across restarts. Server-only: never use a `NEXT_PUBLIC_` name |
+| `AUTH_URL`, `WEB_PORT`, `WEB_BIND_HOST` | The browser-facing origin, port 3000 and loopback by default. Change `AUTH_URL` with the port or hostname. Public deployments need a trusted HTTPS reverse proxy and an HTTPS `AUTH_URL`; Compose enables Auth.js host trust |
+| `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD` | The single administrator, created or updated on every start. A new password updates the account and signs out its sessions. The seeder refuses a second administrator under a different email |
+| `VERICLAIM_AUTO_SEED` | `true`: every start seeds policies, the administrator and the demo claim `CLM-DEMO-001`, and `make up` loads the four official dossiers. `false`: no demonstration data |
+| `AI_ENGINE_URL`, `AI_ENGINE_TOKEN`, `AI_ENGINE_*_MS` | Host address of FastAPI, optional bearer token, and the web app's timeouts (submit 5000, status 3000, poll interval 500, poll deadline 20000) |
+| `LLM_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT_S`, `VISION_MODEL_DIR`, `DATA_DIR` | Engine → model address (host), model name, seconds per claim for the model (14), the weights folder (mounted read-only into `vision`) and the kit data folder |
+| `FILE_STORAGE_ROOT` | Host-side Next.js only: an absolute folder outside the repository |
+| `EVAL_CONCURRENCY`, `EVAL_CASE_TIMEOUT_MS`, `VERICLAIM_APP_VERSION` | Benchmark parallelism (1-4, default 2), per-case deadline (default 60000) and the release label recorded on benchmark runs |
+| `DOCKER_DATABASE_URL`, `DOCKER_AI_ENGINE_URL`, `AI_DOCKER_NETWORK` | Docker-only overrides for an external database or a FastAPI deployed elsewhere (`docker-compose.ai.yml`). Normally empty |
 
-Sign in at `http://localhost:3000`. Open **New Claim → Load Sample Dossier**, choose an official case, review it and select **Save and analyse**. The four official cases, policies, sample files, synthetic contract and EvidenceStore schema are included. The policy seed only updates the supplied policy records. The administrator command is idempotent for the designated email and refuses to initialize a different administrator when one already exists. The optional evaluation seed is for synthetic fixture history.
+## Live mode
 
-The runtime image runs Next.js standalone as UID 1000. Migration tooling is in a separate release image. Compose runs migrations to completion before starting web. PostgreSQL has no host-published port. The named `postgres_data` and `vericlaim_files` volumes keep data through restarts and image replacements. The private volume is initialized from an image directory owned by UID/GID 1000 with mode `0700`. If importing an existing volume, arrange UID/GID 1000 ownership and owner-only access during maintenance before starting web. Its contents are served only by authorized claim file endpoints.
+`make up` builds missing images and starts, in order: PostgreSQL (health-checked), `migrations` (migrations then every idempotent seeder, `apps/web/prisma/docker-seed.sh`), the `vision` model and the `agents` engine, then `web` once migrations succeeded and the engine is healthy. It waits for every health check, then loads the four official dossiers through the API exactly like **New Claim → Load Sample Dossier** (each is created and analysed once; a rerun reuses them) and prints their decisions. It ends with `make health`.
 
-## Upgrade and recovery
+`make health` checks the containers, web readiness (schema and a private-storage write), the published URL, web → FastAPI over the private network and FastAPI → vision, then gives one verdict:
 
-Stop web before changing schema or taking a coordinated backup. Build the replacement images, run the release migration step, then start web again.
+| Verdict | Meaning | Exit code |
+| --- | --- | --- |
+| READY, LIVE MODE | Rules engine and vision model reachable: multimodal analysis | 0 |
+| DEGRADED, LIVE MODE | The engine works but the vision model is not ready (still loading, or failed). Forms and documents are analysed; photos are reported unreadable and their claims go to human review | 2 |
+| NOT READY, LIVE MODE | The engine is unreachable. Claims and reviews stay available; analyses are refused and nothing is sent | 1 |
+| READY, MOCK MODE | The labelled mock engine; results are marked Mock and are never AI inference | 0 |
 
-```bash
-docker compose stop web
-bash scripts/ops/backup.sh
-docker compose build web migrations
-docker compose run --rm migrations
-docker compose up -d --wait web
-docker compose run --rm migrations ./node_modules/.bin/prisma migrate status
-```
+The vision model needs up to a minute to load. `agents` and `vision` publish no port: only the web container reaches them, over an internal network without internet access, and neither receives a database or administrator secret.
 
-The supervisor forwards termination signals and Compose provides a 45-second grace period. Next.js handles HTTP shutdown. In-process benchmark and stress workers can still be interrupted. On startup the single web instance marks abandoned runs interrupted, closes unfinished cases, recomputes partial benchmark metrics and preserves finished cases and analysis records. A stress test records a completed baseline link before starting the perturbed run. Use **Run benchmark** to start a new run after checking the interrupted one. Recovery never resubmits a potentially accepted AI job. Check its stored AnalysisRun before retrying an uncertain submission. An HTTP request or upload interrupted during shutdown may need a client retry. Storage cleanup covers old staged and unreferenced objects.
+## Mock mode
 
-Keep one web replica and avoid overlapping old and new web processes on the same database. The deployment does not provide distributed workers, lossless job handover or exactly-once AI submission. If a container fails, inspect health and logs, then recreate it with the same volumes. If a volume is lost or damaged, restore a verified backup into a separate project.
+`make mock` stops `agents` and `vision` if they run (nothing is removed), then starts PostgreSQL, migrations and web with `AI_ENGINE_MODE=mock`. It does not load the official dossiers, so they are never analysed by the mock; `make samples` loads them explicitly. The application never falls back from live to mock by itself: in live mode an unreachable engine is reported as unavailable. Switch back with `make up`. Data is shared between the modes, and every result records which engine produced it.
 
-## Health and troubleshooting
+## Command reference
 
-- `/api/health/live` checks HTTP process liveness. `/api/health/ready` checks the application database schema and a private-storage write. Compose uses readiness. `/api/db/health` remains a database-only probe.
-- Authenticated `/api/ai/health` reports the engine mode and connectivity. An engine outage leaves claim records, evidence and human review available.
-- Use `docker compose ps`, `docker compose logs --tail=100 web migrations` and `docker compose logs --tail=100 postgres`. Check origin and cookie settings for login issues. Check storage ownership for readiness failures. PostgreSQL bootstrap values apply to a fresh volume. For an existing volume, change credentials through an explicit PostgreSQL operation.
-- Business and recovery events use the application audit trail. Recovery logs record benchmark IDs. Public probes return subsystem status only.
+| Group | Command | What it runs |
+| --- | --- | --- |
+| Setup | `make setup` | `scripts/ops/setup.sh`: prerequisites, `.env`, secrets, folders, Compose validation |
+| | `make install`, `install-web`, `install-agents` | `npm ci` and `prisma generate` in `apps/web`; a Python virtual environment in `apps/agents/.venv` |
+| | `make model` | `apps/agents/scripts/get_model.sh` (checksums verified, resumable) |
+| Development | `make dev` | PostgreSQL in Docker on `127.0.0.1:POSTGRES_PORT`, `prisma migrate deploy`, the policy and administrator seeders, then FastAPI (live mode) and `next dev`, until Ctrl+C |
+| | `make web`, `make agents` | One of the two processes alone |
+| Docker | `make build`, `up`, `mock`, `down`, `restart` | Build all images; start live; start mock; stop and remove containers (volumes kept); down then up |
+| | `make logs SERVICE=web TAIL=100`, `status`, `health`, `samples` | Follow logs; container states; end-to-end readiness; load the official dossiers |
+| Database | `make migrate`, `seed`, `db-status` | `prisma migrate deploy`; migrations plus every idempotent seeder; `prisma migrate status`, all in the release image |
+| Quality | `make lint`, `typecheck`, `validate`, `test-web`, `test-agents`, `web-build` | ESLint; `next typegen` and `tsc`; Prisma schema, Compose file and shell syntax; web unit tests; engine tests; production build |
+| | `make test-e2e` | The eight HTTP and database suites on a disposable database (below) |
+| | `make check`, `make test` | validate, lint, typecheck, unit and engine tests and build; all three test suites |
+| Evaluation | `make eval DATASET=official-synthetic` | A new live benchmark through the application (below) |
+| | `make stress` | `python -m eval.perturbations` in the engine |
+| | `make vision-check PHOTO=car.jpg` | The model's health and name; with `PHOTO`, one real timed request |
+| Maintenance | `make backup BACKUP_DIR=…`, `restore BACKUP=…`, `clean DRY_RUN=1` | Below |
+| Demonstration | `make demo` | Every check, a live start and the URL |
 
-## Backup, restore and cleanup
+No target resets the database, removes a volume, deletes a claim or overwrites a measured result.
 
-Use a maintenance window with web and all other writers stopped. Keep PostgreSQL running for the dump. Archive directories are private and belong outside both active volumes.
+## Database migrations
 
-```bash
-docker compose stop web
-bash scripts/ops/backup.sh /absolute/path/to/private-backups
-(cd /absolute/path/to/private-backups/vericlaim-<timestamp>-<suffix> && sha256sum -c SHA256SUMS)
-docker compose up -d --wait web
-```
+Migrations are applied by the one-shot `migrations` service on every start (`prisma migrate deploy`, never `reset` or `dev`). `make migrate` and `make db-status` run the same commands on demand. To change the schema, edit `apps/web/prisma/schema.prisma`, then from `apps/web` with `make dev` running: `npx prisma migrate dev --name describe_the_change` against the development database, and commit the new migration folder. Stop web before a schema change in a shared environment and take a backup first.
 
-To rehearse restoration, use an unused Compose project with a name beginning `vericlaim-restore-`, and an unused web port. Restore accepts a trusted verified backup, checks that the target database and file volume are empty, and leaves the primary project alone.
+## Testing
 
-```bash
-export COMPOSE_PROJECT_NAME=vericlaim-restore-rehearsal
-export WEB_PORT=13002 AUTH_URL=http://localhost:13002
-docker compose build web migrations
-bash scripts/ops/restore.sh /absolute/path/to/private-backups/vericlaim-<timestamp>-<suffix> --restore-into-empty-project
-docker compose run --rm migrations
-docker compose up -d --wait web
-```
+| Command | Resources | Engine |
+| --- | --- | --- |
+| `make test-web` | none | fixtures |
+| `make test-agents` | `apps/agents/.venv` (or the agents image), no root `.env`, no network | the real engine code |
+| `make test-e2e` | a PostgreSQL container without a named volume on a random loopback port, a temporary evidence folder, generated secrets, a mock-mode production build on a random port; all removed on exit. The root `.env` is not read | mock |
+| `bash scripts/ops/container-smoke.sh` | two disposable Compose projects; checks startup, restart, backup and restore. Local runs keep their volumes and backup for inspection | mock |
 
-Sign in with the account restored from the database and inspect its claims and evidence. To stop only the rehearsal, run `docker compose down` with the rehearsal project name still set, then unset `COMPOSE_PROJECT_NAME WEB_PORT AUTH_URL`. A failed restore may leave files in the target volume. Use a fresh rehearsal project after investigating. Retain backup files safely since the database archive contains credential hashes and the evidence archive contains private uploads.
+`make test-e2e` replaces `apps/web/.next` with its build. Mock results check the workflow, never AI quality. CI (`.github/workflows/web-ci.yml`) runs `make lint test-web typecheck` and `make web-build` with the HTTP suites, `make install-agents test-agents stress`, and the container smoke test.
 
-For cleanup, preview the action, take a backup, then stop writers before applying.
+## Evaluation
+
+`make eval` signs in as the administrator, refuses to continue unless the running application is in live mode with a reachable engine, starts a benchmark of the official dataset through **Evaluation → Benchmark runs**, waits for it and prints each case next to its expected outcome. Every run is stored as a new benchmark; earlier ones are never changed. The run's provenance is `UNKNOWN` because the engine does not report a model version. `DATASET=release-141-controls` runs the frozen QA controls.
+
+`make stress` runs the engine's robustness runner (65 fixed perturbations and 300 seeded combinations) in-process. The application's own Stress Laboratory is in **Evaluation → Stress testing**. `make vision-check PHOTO=…` times one real request to the model; it measures one photo, not accuracy.
+
+## Backup and recovery
+
+`make backup` stops web for the few seconds of the dump (`scripts/ops/backup.sh` requires no writer), writes `backups/vericlaim-<timestamp>-<suffix>/` with the PostgreSQL dump, the evidence archive, a manifest and checksums, then starts the same web container again, even when the backup fails. `BACKUP_DIR` writes elsewhere. The archives contain credential hashes and private uploads: keep them private.
+
+`make restore BACKUP=backups/vericlaim-…` never touches the running project. It verifies the checksums and, after you type `restore` (or with `CONFIRM=yes`), restores into a new Compose project `vericlaim-restore-<time>` with its own empty volumes, migrates it and serves it in mock mode on `RESTORE_WEB_PORT` (13002). Inspect it, then stop it with the `docker compose down` command it prints. To make a restored copy the main installation, do it deliberately in a maintenance window.
+
+`make down` removes containers and networks only. The `postgres_data`, `vericlaim_files` and `agents_photo_cache` volumes keep claims, evidence, analyses, reviews, benchmark results, audit records and photo answers through restarts and image rebuilds.
+
+For orphaned uploads, preview then apply with web stopped:
 
 ```bash
 bash scripts/ops/storage-maintenance.sh --dry-run
 docker compose stop web
 bash scripts/ops/storage-maintenance.sh --apply
-docker compose up -d --wait web
+docker compose start web
 ```
 
-Cleanup reports server-generated keys for files older than seven days. It considers staged uploads and orphaned storage objects only, retains all objects with a `ClaimFile` reference (including removed and historical records), skips symlinks, and leaves evaluation records intact. The existing data model keeps analysis references tied to ClaimFile metadata. Backups are ignored when written to the default repository `backups/` directory.
+It removes only staged uploads and unreferenced objects older than seven days, never a file with a `ClaimFile` record. `make clean` removes build caches only (`apps/web/.next`, `tsconfig.tsbuildinfo`, `__pycache__`, `.pytest_cache`); `DRY_RUN=1` lists them first.
 
-## Development and CI
+## Troubleshooting
 
-Use the local commands in [apps/web/README.md](../apps/web/README.md) for a host Next.js process. Enable the PostgreSQL loopback port explicitly with `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --wait postgres`. If migrating an existing host-development setup to Compose, stop the host Next.js process before starting container web.
+| Symptom | Check |
+| --- | --- |
+| `make up` says the model is missing | `make model`, or set `VISION_MODEL_DIR` to the folder with both GGUF files |
+| DEGRADED in `make health` right after start | The model is loading; run `make health` again after a minute, else `make logs SERVICE=vision` |
+| NOT READY, engine unreachable | `make status`; the stack may have been started without the live profile (a plain `docker compose up` with `COMPOSE_PROFILES` empty). Run `make up` |
+| Sign-in fails | `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`, then `make seed`; `AUTH_URL` must match the address in the browser |
+| `make dev`: port 3000 in use | The Docker web container: `make down` (data kept), or set `WEB_PORT` and `AUTH_URL` |
+| `make dev` refuses `apps/web/.env*` | Next.js would read those first. `make setup` has copied their values into `.env`; move them out of `apps/web` |
+| `docker compose config` fails on `POSTGRES_PASSWORD` | It is empty: `make setup` (or the existing volume's password) |
+| Web not ready | `make logs SERVICE=web`, then `make logs SERVICE=migrations`; storage readiness needs the `vericlaim_files` volume to be owned by UID 1000 |
+| Slow photos on a CPU | Raise `LLM_TIMEOUT_S` and `AI_ENGINE_POLL_TIMEOUT_MS` together |
 
-For the mock regression suites use a disposable database and storage directory, seed the development administrator and policies, and run the test server on port 3001. Copy the variables from the GitHub Actions workflow for a reproducible test environment.
+Public probes: `/api/health/live` (process) and `/api/health/ready` (schema and storage). `/api/ai/health` (signed in) reports the mode and engine connectivity.
+
+## Known deployment limitations
+
+- One web replica and one engine worker. Engine jobs live in memory for an hour and are lost on an engine restart; the web app never resubmits a possibly accepted job automatically. Interrupted benchmarks are marked interrupted on the next start.
+- The engine has no authentication or idempotency of its own; it relies on its private network. It does not report a model version or whether a photo answer came from its cache.
+- On a CPU a fresh photo takes about 9 s, more when the model is cold or the image is large, against a 14 s per-claim budget. A second fresh photo in the same claim can time out; that photo is then reported unreadable and the claim goes to a person.
+- Host-side development (`make dev`) shares the Docker database but not the Docker evidence volume: files uploaded through the Docker app are not readable from `next dev`, and the reverse.
+- `make up` publishes the web app on loopback only. A public deployment needs a reverse proxy with HTTPS.
+- `docker compose up --wait` (without `make`) reports the one-shot `samples` service as a failure even when it succeeds; `make up` starts it separately for that reason.
+
+## Upgrade
 
 ```bash
-cd apps/web
-npm ci
-npx prisma validate
-npx prisma generate
-npx prisma migrate deploy
-npx prisma db seed
-npm run seed:dev-users
-npm run lint
-npm test
-npx next typegen
-npx tsc --noEmit
-npm run build
-npm run start -- --hostname 127.0.0.1 --port 3001
-# From the repository root in another shell, with the same disposable test settings.
-CLAIMS_TEST_URL=http://127.0.0.1:3001 bash scripts/ops/http-regression.sh
+make backup
+make build
+make up
+make db-status
 ```
 
-Run `bash scripts/ops/container-smoke.sh` to create two disposable Compose projects, exercise mock workflows, restart web and rehearse restoring a backup. Use `SMOKE_WEB_PORT=13011` if the default port 13001 is occupied. Local runs retain volumes and the verified backup. CI removes only its own disposable resources. The recovery smoke stages an abandoned benchmark with one completed case so it can verify preservation deterministically.
+The supervisor forwards termination signals and Compose gives web 45 seconds to stop. On startup the single web instance marks abandoned runs interrupted, closes unfinished benchmark cases, recomputes partial metrics and keeps finished cases and analysis records. Keep one web replica and avoid overlapping old and new web processes on the same database.
 
-## Returning to Task 09
+## FastAPI deployed elsewhere
 
-Confirm the actual private FastAPI endpoint and expected API contract with the AI team. Agree on trustworthy inference provenance, engine and model versions, timing semantics, per-file extraction errors and input-file mappings, localization fields, submission timeouts and uncertain-submission reconciliation. Prepare held-out datasets and verified fraud labels where available. The mock can exercise the entire application workflow. Live accuracy, inference latency and robustness require the real service and the agreed evaluation inputs.
-
-When the AI service runs in Docker, have its owner attach it to a private shared network with a stable DNS alias. With that network provisioned, use `AI_ENGINE_MODE=live`, set `AI_ENGINE_URL` to the alias and port, and start web with the optional override.
+When the AI service runs in another Docker deployment, have its owner attach it to a private shared network with a stable DNS alias. Set `AI_ENGINE_MODE=live`, `DOCKER_AI_ENGINE_URL` to the alias and port, and `AI_DOCKER_NETWORK` to the network name, then start web with the override:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.ai.yml up -d --wait web
 ```
 
-The override joins the external network named by `AI_DOCKER_NETWORK` (default `vericlaim_ai`). The engine remains private. Keep using the same Compose files for operations on that deployment.
+The engine remains private. Keep using the same Compose files for operations on that deployment.

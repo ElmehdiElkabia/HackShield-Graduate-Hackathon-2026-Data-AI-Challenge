@@ -1,8 +1,7 @@
-import { config } from "dotenv";
+import "../root-env.mjs";
 import assert from "node:assert/strict";
 import pg from "pg";
 
-config({ path: [".env.local", ".env"], quiet: true });
 const origin = process.env.CLAIMS_TEST_URL ?? "http://127.0.0.1:3000";
 assert.ok(["127.0.0.1", "localhost"].includes(new URL(origin).hostname));
 assert.ok(process.env.DEV_ADMIN_PASSWORD, "seed the administrator first (npm run seed:dev-users)");

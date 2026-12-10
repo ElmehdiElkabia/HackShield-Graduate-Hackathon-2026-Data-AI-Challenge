@@ -1,4 +1,6 @@
 import type { NextConfig } from "next";
+// The repository root .env is the only configuration file (see root-env.mjs).
+import "./root-env.mjs";
 import { fileURLToPath } from "node:url";
 
 const nextConfig: NextConfig = {

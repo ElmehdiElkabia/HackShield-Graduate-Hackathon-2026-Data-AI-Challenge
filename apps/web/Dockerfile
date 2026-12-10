@@ -6,7 +6,8 @@ COPY apps/web/package.json apps/web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 
 FROM dependencies AS generated
-COPY apps/web/next.config.ts apps/web/tsconfig.json apps/web/prisma.config.ts ./
+# root-env.mjs finds no .env in the image (none is in the build context): it is a no-op here.
+COPY apps/web/next.config.ts apps/web/tsconfig.json apps/web/prisma.config.ts apps/web/root-env.mjs ./
 COPY apps/web/src/ ./src/
 COPY apps/web/prisma/ ./prisma/
 COPY apps/web/public/ ./public/
@@ -19,7 +20,7 @@ ENV NEXT_TELEMETRY_DISABLED=1 VERICLAIM_STANDALONE=true
 RUN npm exec -- next build
 
 FROM dependencies AS release
-COPY apps/web/prisma.config.ts ./
+COPY apps/web/prisma.config.ts apps/web/root-env.mjs ./
 COPY apps/web/prisma/ ./prisma/
 COPY apps/web/src/lib/auth/ ./src/lib/auth/
 COPY apps/web/src/lib/files/storage.ts apps/web/src/lib/files/detect.ts ./src/lib/files/

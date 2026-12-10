@@ -13,10 +13,11 @@ cd apps/agents
 python3.14 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env               # optional: the defaults work
 pytest                             # run the tests
 uvicorn app.main:app --port 8000   # start the API
 ```
+
+Settings come from the environment, else from the repository's root `.env` (`make setup` creates it; the defaults work): `DATA_DIR`, `LLM_BASE_URL`, `LLM_MODEL` and `LLM_TIMEOUT_S`. Only those four are read from the file, and nothing from it enters the process environment. From the repository root, `make install-agents`, `make test-agents` and `make agents` do the same as the commands above.
 
 Check it: http://127.0.0.1:8000/health returns `"status": "healthy"`.
 
@@ -159,7 +160,7 @@ Each file says in its first lines what it does and which task builds it.
 |---|---|---|
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | How it works, our choices, the errors and the limits | T17 |
 | `app/main.py` | The API (FastAPI) | T01, T11 |
-| `app/config.py` | Settings from `.env` | T01 |
+| `app/config.py` | Settings from the environment or the root `.env` | T01 |
 | `app/models.py` | Data shapes: claim, evidence, decision | T02 |
 | `app/data.py` | Reads the kit's policies, claims and contract clauses | T03, T06 |
 | `app/validation.py` | Rejects a bad claim (`invalid_input`) | T03 |

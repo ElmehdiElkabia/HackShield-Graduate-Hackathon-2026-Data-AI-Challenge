@@ -1,17 +1,15 @@
 /**
  * Creates or refreshes the single designated administrator account (idempotent).
- * Opt-in only: VERICLAIM_DEV_SEED=true and DEV_ADMIN_PASSWORD in .env.local (never committed);
+ * Test databases (the isolated runner and CI): VERICLAIM_DEV_SEED=true and DEV_ADMIN_PASSWORD;
  * optional ADMIN_EMAIL / ADMIN_NAME. Other accounts are never created, changed or promoted.
- * Development: npm run seed:dev-users
- * Deployment: invoke explicitly with --deployment and ADMIN_PASSWORD.
+ * Test databases: npm run seed:dev-users (with those variables exported).
+ * Deployment and `make seed`: --deployment with ADMIN_PASSWORD from the root .env.
  */
-import { config } from "dotenv";
+import "../root-env.mjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client.ts";
 import { adminAccountFromEnv, productionAdminFromEnv, seedAccounts } from "../src/lib/auth/seed.ts";
 import { hashPassword, verifyPassword } from "../src/lib/auth/password.ts";
-
-config({ path: [".env.local", ".env"], quiet: true });
 
 const deployment = process.argv[2] === "--deployment";
 const accounts = deployment ? [productionAdminFromEnv(process.env)] : adminAccountFromEnv(process.env);

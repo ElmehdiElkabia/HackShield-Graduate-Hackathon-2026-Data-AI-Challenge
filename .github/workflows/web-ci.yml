@@ -3,10 +3,10 @@ name: VeriClaim web CI
 on:
   push:
     branches: [BRANCH_Osiris, main]
-    paths: ['apps/web/**', 'data/**', 'contracts/**', 'scripts/ops/**', 'docker-compose*.yml', '.env.example', '.dockerignore', '.github/workflows/web-ci.yml']
+    paths: ['apps/web/**', 'apps/agents/**', 'data/**', 'contracts/**', 'scripts/ops/**', 'docker-compose*.yml', '.env.example', '.dockerignore', 'Makefile', '.github/workflows/web-ci.yml']
   pull_request:
     branches: [BRANCH_Osiris, main]
-    paths: ['apps/web/**', 'data/**', 'contracts/**', 'scripts/ops/**', 'docker-compose*.yml', '.env.example', '.dockerignore', '.github/workflows/web-ci.yml']
+    paths: ['apps/web/**', 'apps/agents/**', 'data/**', 'contracts/**', 'scripts/ops/**', 'docker-compose*.yml', '.env.example', '.dockerignore', 'Makefile', '.github/workflows/web-ci.yml']
   workflow_dispatch:
 
 permissions:
@@ -59,11 +59,14 @@ jobs:
           npx prisma migrate status
           npx prisma db seed
           npm run seed:dev-users
-      - run: npm run lint
-      - run: npm test
-      - run: npx next typegen
-      - run: npx tsc --noEmit
-      - run: npm run build
+      # The same commands developers run (see the root Makefile). No root .env exists in CI: the
+      # job's environment above is the whole configuration.
+      - name: Lint, unit tests, route types and TypeScript
+        working-directory: .
+        run: make lint test-web typecheck
+      - name: Production build
+        working-directory: .
+        run: make web-build
       - name: Run authenticated HTTP suites sequentially
         run: |
           ./node_modules/.bin/next start --hostname 127.0.0.1 --port 3001 > "$RUNNER_TEMP/vericlaim-http.log" 2>&1 &
@@ -80,6 +83,22 @@ jobs:
         if: always()
         run: |
           if [[ "${FILE_STORAGE_ROOT:-}" == "$RUNNER_TEMP"/vericlaim-files.* ]]; then rm -rf -- "$FILE_STORAGE_ROOT"; fi
+
+  agents:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: apps/agents/requirements.txt
+      - run: make install-agents
+      - name: Engine tests
+        run: make test-agents
+      - name: Robustness runner (65 perturbations, 300 seeded combinations)
+        run: make stress
 
   image:
     runs-on: ubuntu-latest

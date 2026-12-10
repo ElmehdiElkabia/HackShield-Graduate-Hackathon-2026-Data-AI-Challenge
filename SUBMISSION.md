@@ -7,12 +7,14 @@
 - [x] schéma ou contrat de l'EvidenceStore : [le schéma du kit](contracts/evidence-store.schema.json), vérifié par [models.py](apps/agents/app/models.py)
 - [x] au moins une décision avec citations vérifiables : [example-decision.json](results/example-decision.json)
 - [x] score de fraude et explication des signaux : [le calcul](apps/agents/ARCHITECTURE.md#the-fraud-score), et `python -m app.cli 3`
-- [x] cas d'erreur ou de revue humaine : `python -m app.cli 2`, et 58 cas difficiles dans [perturbations.py](apps/agents/eval/perturbations.py)
+- [x] cas d'erreur ou de revue humaine : `python -m app.cli 2`, et 65 scénarios de perturbation dans [perturbations.py](apps/agents/eval/perturbations.py)
 - [x] évaluation avec protocole et chiffres : [metrics.md](results/metrics.md)
 - [x] limites, coût, latence et risques : [les limites](apps/agents/ARCHITECTURE.md#limits), [la vitesse](results/metrics.md#speed)
 - [x] portail de revue et tableau de bord d'évaluation (niveau avancé) : [l'application web](README.md#lapplication-web), pages `/review`, `/fraud` et `/evaluation`. La vérification du moteur FastAPI, les quatre cas officiels et l’essai sur photographie sont documentés dans le [rapport d’intégration et d’évaluation](docs/live-evaluation-report.md).
 - [x] présentation de 5 à 8 minutes : [le texte et la démo](PRESENTATION.md)
 - [x] aucune donnée personnelle ni secret dans le dépôt
+
+Vérification de la version candidate, commandes de lancement et limites mesurées : [rapport final](docs/release-readiness.md).
 
 ## Format de démonstration
 
@@ -48,7 +50,7 @@ Un test le prouve : il supprime les pièces avant la décision, et la réponse n
 
 Chaque raison cite des identifiants de preuves. Avant d'envoyer la décision, [citations.py](apps/agents/app/citations.py) vérifie que chacun existe dans l'EvidenceStore.
 
-Si une preuve n'existe pas, rien n'est payé, l'erreur `citation_invalid` est notée et une personne prend le dossier. Dans nos mesures, 0 preuve sur 353 était inventée.
+Si une preuve n'existe pas, rien n'est payé, l'erreur `citation_invalid` est notée et une personne prend le dossier. Sur les quatre cas officiels exécutés par FastAPI, les 26 citations de premier niveau et les 29 références des assertions existent dans l’EvidenceStore. [Résultats du benchmark](results/live-benchmark-2026-12-10.json)
 
 ### Quels cas doivent obligatoirement être transmis à un humain ?
 

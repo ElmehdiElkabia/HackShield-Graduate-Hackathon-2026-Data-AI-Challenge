@@ -1,12 +1,11 @@
 // Security regression checks (Task 14) against a running local server with the mock AI engine:
 // access control on every API route, CSRF, path traversal, active content in uploads, private
 // storage, injection and error disclosure. Creates new synthetic claims only.
-import { config } from "dotenv";
+import "../root-env.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 
-config({ path: [".env.local", ".env"], quiet: true });
 const origin = process.env.CLAIMS_TEST_URL ?? "http://127.0.0.1:3000";
 assert.ok(["127.0.0.1", "localhost"].includes(new URL(origin).hostname));
 assert.ok(process.env.DEV_ADMIN_PASSWORD, "DEV_ADMIN_PASSWORD missing: seed the administrator first (npm run seed:dev-users)");

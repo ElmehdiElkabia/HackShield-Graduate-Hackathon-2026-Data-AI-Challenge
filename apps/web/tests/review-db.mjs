@@ -1,14 +1,13 @@
 // HTTP checks for human review, fraud investigation and evidence annotations (Task 11) against a
 // running local server with the mock AI engine and seeded demonstration accounts. Creates new
 // synthetic claims only; never modifies existing records.
-import { config } from "dotenv";
+import "../root-env.mjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import pg from "pg";
 import samples from "../../../data/synthetic-dataset/claims.json" with { type: "json" };
 
-config({ path: [".env.local", ".env"], quiet: true });
 const origin = process.env.CLAIMS_TEST_URL ?? "http://127.0.0.1:3000";
 assert.ok(["127.0.0.1", "localhost"].includes(new URL(origin).hostname));
 assert.ok(process.env.DEV_ADMIN_PASSWORD, "DEV_ADMIN_PASSWORD missing: seed the administrator first (npm run seed:dev-users)");
