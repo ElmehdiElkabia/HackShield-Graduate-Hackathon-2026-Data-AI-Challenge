@@ -6,10 +6,11 @@ The limits below are set by hand, not learned from data.
 """
 
 import re
+from datetime import date
 
-from app.agents.document import plain
 from app.agents.form import eur
 from app.models import Consistency, Evidence, EvidenceStore, Issue
+from app.text import plain
 
 AMOUNT_DOUBT = 0.15  # a gap above 15 % between the amount asked and the quote is a doubt
 AMOUNT_CONTRADICTION = 0.50  # above 50 % it is a contradiction
@@ -32,6 +33,16 @@ NOT_A_SIDE = re.compile(
     r"|\bpriorite a (?:gauche|droite)\b|\b(?:left|right)(?:-hand)? lane\b|\bvoie de (?:gauche|droite)\b"
 )
 SEVERE_WORDS = re.compile(r"\b(?:major|severe|heavy|serious|importante?s?|graves?|majeure?s?|total(?:e|ed)?)\b")
+NOT_THE_DAMAGE = re.compile(
+    r"\bheavy (?:rain|snow|fog|traffic|lorry|truck|vehicle)\b|\b(?:pluie|neige|trafic|circulation)s? importante?s?\b"
+    r"|\btotal (?:amount|cost|price)\b|\bmontant total\b"
+)
+# A customer who says that their own car is destroyed. Not "the other car", not "almost destroyed".
+DESTROYED = re.compile(
+    r"\b(?:my|the|ma|mon|la|le) (?:whole |entire )?(?:car|vehicle|voiture|vehicule)"
+    r"(?:'s| is| was| got| has been| est| etait| a ete)(?: (?!not\b|pas\b|almost\b|nearly\b|presque\b)\w+){0,2}"
+    r" (?:destroyed|wreck(?:ed)?|written off|totall?ed|total loss|crushed|detruite?|epave|pulverisee?|broyee?)\b"
+)
 BODYWORK_WORDS = re.compile(
     r"\b(?:aile|portiere|porte|pare-chocs|capot|coffre|carrosserie|retroviseur|phare"
     r"|bodywork|door|bumper|fender|hood)"
@@ -79,6 +90,20 @@ def future_incident(store: EvidenceStore) -> Issue | None:
             contradiction=False,
         )
     return None
+
+def different_dates(store: EvidenceStore) -> Issue | None:
+    declared = attribute(store, "ev-form-incident-date", "incident_date")
+    described = attribute(store, "ev-form-described-date", "described_date")
+    if not declared or not described:
+        return None
+    if abs((date.fromisoformat(described) - date.fromisoformat(declared)).days) <= 1:
+        return None  # an accident around midnight
+    return Issue(
+        code="different_dates",
+        message=f"The form says the accident was on {declared}, but the description says {described}.",
+        evidence_ids=["ev-form-incident-date", "ev-form-described-date"],
+        contradiction=True,
+    )
 
 def amount_mismatch(store: EvidenceStore) -> Issue | None:
     asked = attribute(store, "ev-form-estimated-amount", "amount_eur")
@@ -176,7 +201,8 @@ def no_visible_damage(store: EvidenceStore) -> Issue | None:
 def severity_mismatch(store: EvidenceStore) -> Issue | None:
     all_photos = photos(store)
     description = plain(attribute(store, "ev-form-incident-type", "description") or "")
-    if not all_photos or not SEVERE_WORDS.search(description):
+    destroyed = DESTROYED.search(description) is not None
+    if not all_photos or not (destroyed or SEVERE_WORDS.search(NOT_THE_DAMAGE.sub(" ", description))):
         return None
     worst = max(all_photos, key=lambda p: SEVERITY_RANK.get(p.attributes.get("severity"), 0))
     severity = worst.attributes.get("severity")
@@ -185,7 +211,8 @@ def severity_mismatch(store: EvidenceStore) -> Issue | None:
             code="severity_mismatch",
             message=f"The description speaks of major damage, but the worst damage on the photos is {severity}.",
             evidence_ids=["ev-form-incident-type", worst.evidence_id],
-            contradiction=False,
+            # The vision model can be wrong, so its photos never send a customer to fraud review here.
+            contradiction=destroyed and severity == "minor" and worst.attributes.get("method") == "svg-labels",
         )
     return None
 
@@ -243,6 +270,7 @@ def missing_photo(store: EvidenceStore) -> Issue | None:
 CHECKS = [
     quote_before_incident,
     future_incident,
+    different_dates,
     amount_mismatch,
     quote_not_for_incident,
     breakdown_described,

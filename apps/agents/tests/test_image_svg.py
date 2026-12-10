@@ -80,6 +80,9 @@ def test_same_ids_and_zones_as_the_kit():
     (["Zone : aile avant droite", "Rayure legere"], "minor", ["front", "right"]),
     (["Zone : capot", "Choc important sur le capot"], "severe", []),
     (["Zone : portiere arriere droite", "Dommage visible"], "moderate", ["rear", "right"]),
+    (["Zone : cote droit", "Dommage visible"], "moderate", ["right"]),
+    (["Rear left door: damaged"], "moderate", ["rear", "left"]),
+    (["Front bumper: minor damage"], "minor", ["front"]),
 ])
 def test_severity_and_sides(tmp_path, labels, severity, sides):
     [fact], errors = read(make_svg(tmp_path / "photo.svg", *labels))

@@ -74,6 +74,23 @@ def test_case_003_asks_without_saying_what_was_found():
     for detail in ["430%", "before the incident", "9800", "2026-11-18"]:
         assert detail not in letter
 
+def test_two_accident_dates():
+    data = kit_claim(1)
+    data["incident"]["description"] = "Accident on 3 June 2026."
+
+    letter = letter_for(data)
+
+    assert "tell us more about:\n- the date of the incident\n" in letter
+    assert "2026-06-03" not in letter
+
+def test_destroyed_car(tmp_path):
+    data = kit_claim(1)
+    data["incident"]["description"] = "My car is destroyed."
+    photo = tmp_path / "photo.svg"
+    photo.write_text("<svg><text>Portiere avant gauche : rayures legeres</text></svg>", encoding="utf-8")
+
+    assert "- how badly the car is damaged\n" in letter_for(data, [photo, QUOTE])
+
 def test_case_004_is_refused_with_the_clause():
     letter = letter_for(kit_claim(4))
 

@@ -56,7 +56,7 @@ The second one needs the vision model, see below. Both write these files in [`re
 | `first-score.json` | Our first score, never changed |
 | `photo-speed.json` | The last measure with real photos |
 
-The 40 claims are in `eval/test_claims.json`. Their right answers come from the contract and were written before the first run. Never change an answer because the code got it wrong.
+The 40 claims are in `eval/test_claims.json`. Their right answers come from the contract and were written before the first run. `eval/check_claims.json` has 12 more, written before we fixed the mistakes of the first run. Never change an answer because the code got it wrong.
 
 ## API
 
@@ -115,6 +115,7 @@ Each file says in its first lines what it does and which task builds it.
 | `app/models.py` | Data shapes: claim, evidence, decision | T02 |
 | `app/data.py` | Reads the kit's policies, claims and contract clauses | T03, T06 |
 | `app/validation.py` | Rejects a bad claim (`invalid_input`) | T03 |
+| `app/text.py` | Reads words without accents, and dates | T04, T16 |
 | `app/agents/form.py` | Reads the form and the policy | T03 |
 | `app/agents/document.py` | Reads the repair quote | T04 |
 | `app/agents/pdf_text.py` | Reads a PDF in its own program, stopped after 2 s | T15 |
@@ -137,4 +138,5 @@ Each file says in its first lines what it does and which task builds it.
 | `eval/perturbations.py` | Stress tests | T15 |
 | `eval/run_eval.py` | Writes `results/metrics.md` | T16 |
 | `eval/test_claims.json` | The 40 test claims and their right answers | T16 |
+| `eval/check_claims.json` | 12 more claims, to check the fixes of T16 | T16 |
 | `tests/` | Tests, run with `pytest` | all |

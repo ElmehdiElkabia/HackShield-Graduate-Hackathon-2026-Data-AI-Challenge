@@ -9,8 +9,8 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from app.agents.document import plain
 from app.models import Attachment, ErrorInfo, Evidence
+from app.text import plain
 from app.validation import CheckedClaim
 
 LABEL_TAGS = {"title", "desc", "text"}
@@ -25,7 +25,10 @@ DAMAGE = re.compile(
 )
 SEVERE = re.compile(r"\bimportante?s?\b|\bgraves?\b|\bmajeure?s?\b|\bsevere\b")
 MINOR = re.compile(r"\blegere?s?\b|\brayures?\b|\bminor\b")
-SIDES = {"gauche": "left", "droite": "right", "avant": "front", "arriere": "rear"}
+SIDES = {
+    "gauche": "left", "droite": "right", "droit": "right", "avant": "front", "arriere": "rear",
+    "left": "left", "right": "right", "front": "front", "rear": "rear",
+}
 
 def read_images(checked: CheckedClaim) -> tuple[list[Evidence], list[ErrorInfo]]:
     """One fact per drawing. A drawing that can't be read gives a problem instead of a fact."""

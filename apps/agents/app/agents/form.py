@@ -3,10 +3,24 @@
 Task T03. It only writes facts. Whether the claim is covered is decided later, by the arbiter.
 """
 
+import re
 from datetime import date
 
 from app.models import Evidence
+from app.text import dates_in, plain
 from app.validation import CheckedClaim
+
+ACCIDENT_WORDS = re.compile(
+    r"\b(?:accident|collision|crash\w*|hit|struck|rear.ended|happened|occurred|took place|choc|percut\w*|heurt\w*"
+    r"|accroch\w*|tampon\w*|c.est (?:arrive|passe|produit)|a eu lieu|survenu\w*)\b"
+)
+# "I went to the garage on 15 October", "my last accident": that date is not the one we look for.
+OTHER_EVENT = re.compile(
+    r"\b(?:after|since|before|until|apres|depuis|avant|jusqu|garage|police|expert|photo|quote|devis|report|declar"
+    r"|call|appel|went|bought|ach[ae]t|repar|last|previous|first|earlier|dernier|premier|precedent|ancien)"
+)
+DATE_FIRST = re.compile(r"(?:on|le|in the night of|dans la nuit du)?(?: the)?")
+CLAUSE_END = re.compile(r"[,:]|\b(?:and|then|but|et|puis|mais)\b")
 
 def read_form(checked: CheckedClaim) -> list[Evidence]:
     claim, policy = checked.claim, checked.policy
@@ -40,6 +54,17 @@ def read_form(checked: CheckedClaim) -> list[Evidence]:
             claim=f"The policyholder asks for {eur(claim.estimated_amount_eur)}.",
             confidence=1.0,
             attributes={"amount_eur": claim.estimated_amount_eur},
+        ))
+
+    described = described_date(incident.description, incident.date)
+    if described is not None:
+        evidence.append(Evidence(
+            evidence_id="ev-form-described-date",
+            source_type="form",
+            source_ref="claim#/incident/description",
+            claim=f"The description says the accident was on {described}.",
+            confidence=0.9,
+            attributes={"described_date": described.isoformat()},
         ))
 
     where = "inside" if in_period else "outside"
@@ -77,6 +102,24 @@ def read_form(checked: CheckedClaim) -> list[Evidence]:
         ),
     ]
     return evidence
+
+def described_date(description: str, declared: date) -> date | None:
+    """The date of the accident in the customer's own words, or None when it isn't clear."""
+    found = []
+    for sentence in re.split(r"[.!?;]\s+|\n", plain(description)):
+        for start, end, day in dates_in(sentence, declared, today()):
+            if abs((day - declared).days) <= 1:
+                return day  # the form is right, so the other dates are about something else
+            if is_accident_date(sentence[:start], sentence[end:]):
+                found.append(day)
+    return found[0] if found else None
+
+def is_accident_date(before: str, after: str) -> bool:
+    """Is the date between these words the date of the accident? Says no when in doubt."""
+    words = CLAUSE_END.split(before)[-1]  # "the accident on ..."
+    if DATE_FIRST.fullmatch(before.strip()):
+        words = after  # "On ..., a car hit me"
+    return bool(ACCIDENT_WORDS.search(words)) and not OTHER_EVENT.search(words)
 
 def today() -> date:
     return date.today()

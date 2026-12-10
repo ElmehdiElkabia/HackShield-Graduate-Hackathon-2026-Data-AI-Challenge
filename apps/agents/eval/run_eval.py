@@ -6,6 +6,7 @@ Task T16.
 
 Start the vision model before using --photos. The claims and their right answers are in
 test_claims.json. They were written before the first run, and the first score is kept.
+check_claims.json has 12 more, written before we fixed the mistakes of the first run.
 """
 
 import argparse
@@ -40,6 +41,8 @@ from eval.perturbations import (
 )
 
 CLAIMS_FILE = Path(__file__).with_name("test_claims.json")
+CHECK_FILE = Path(__file__).with_name("check_claims.json")
+CHECK_BEFORE = 5  # how many of these 12 claims were right before the fixes
 PHOTO_DIR = DATA_DIR / "raw" / "coco-car-damage" / "img"
 RESULTS_DIR = REPO_ROOT / "results"
 
@@ -80,8 +83,8 @@ class Run:
         amount = self.result.eligible_amount_eur if self.result else None
         return self.outcome.answer == self.test["answer"] and amount == self.test["pays"]
 
-def load_tests() -> list[dict]:
-    return json.loads(CLAIMS_FILE.read_text(encoding="utf-8"))["claims"]
+def load_tests(path: Path = CLAIMS_FILE) -> list[dict]:
+    return json.loads(path.read_text(encoding="utf-8"))["claims"]
 
 def run_test(test: dict) -> Run:
     with tempfile.TemporaryDirectory(prefix="vericlaim-") as folder:
@@ -250,11 +253,12 @@ def first_score(runs: list[Run]) -> dict:
         }, indent=2) + "\n", encoding="utf-8")
     return json.loads(path.read_text(encoding="utf-8"))
 
-def report(runs: list[Run], first: dict, photo_speed: dict | None) -> str:
+def report(runs: list[Run], checks: list[Run], first: dict, photo_speed: dict | None) -> str:
     sections = [
-        summary(runs, first, photo_speed),
+        summary(runs, checks, first, photo_speed),
+        check_section(checks),
+        mistakes(runs, first),
         decisions(runs),
-        mistakes(runs),
         fraud(runs),
         reading(runs),
         proofs(runs),
@@ -273,22 +277,29 @@ def table(*rows: tuple) -> str:
 def out_of(part: int, total: int) -> str:
     return f"{part} of {total} ({part / total:.0%})" if total else "0 of 0"
 
-def summary(runs: list[Run], first: dict, photo_speed: dict | None) -> str:
+def summary(runs: list[Run], checks: list[Run], first: dict, photo_speed: dict | None) -> str:
+    everything = runs + checks
     right = sum(run.right for run in runs)
-    low, high = likely_range(right, len(runs))
+    fixed = right != first["right"]
+    low, high = likely_range(first["right"], first["claims"])
     suspicious = expected(runs, FRAUD_REVIEW)
-    honest = {run.test["id"] for run in runs if run.test["group"] == "good"}
-    flagged = answered(runs, FRAUD_REVIEW)
-    cited = sum(len(run.result.citations) for run in runs if run.result)
-    fake = sum(len(missing_proofs(run.result)) for run in runs if run.result)
+    missed_first = len(suspicious & set(first["mistakes"]))
+    honest = {run.test["id"] for run in everything if run.test["group"] == "good"}
+    flagged = answered(everything, FRAUD_REVIEW)
+    cited = sum(len(run.result.citations) for run in everything if run.result)
+    fake = sum(len(missing_proofs(run.result)) for run in everything if run.result)
     kit = sum(matches(run_claim(claim), answer) for claim, answer in zip(load_kit_claims(), load_expected_results()))
     times = [run.outcome.seconds for run in runs]
 
     rows = [
         ("What we measured", "Result"),
-        ("Claims with the right answer", f"**{out_of(right, len(runs))}**"),
+        ("40 new claims, first run", f"**{out_of(first['right'], first['claims'])}**"),
+        *([("The same 40 claims, after fixing our mistakes", out_of(right, len(runs)))] if fixed else []),
+        (f"{len(checks)} more claims, written before the fixes",
+         f"{out_of(sum(run.right for run in checks), len(checks))}, up from {CHECK_BEFORE}"),
         ("The 4 cases of the kit", f"{kit} of 4"),
-        ("Suspicious claims sent to fraud review", out_of(len(flagged & suspicious), len(suspicious))),
+        ("Suspicious claims sent to fraud review, first run",
+         out_of(len(suspicious) - missed_first, len(suspicious))),
         ("Honest customers sent to fraud review", f"{len(flagged & honest)} of {len(honest)}"),
         ("Proofs cited that don't exist", f"{fake} of {cited}"),
         ("Average time per claim", f"{sum(times) / len(times) * 1000:.0f} ms"),
@@ -302,18 +313,33 @@ def summary(runs: list[Run], first: dict, photo_speed: dict | None) -> str:
         history = f"This is our first score, from {first['date']}, with its mistakes."
     else:
         history = (
-            f"The first score was **{out_of(first['right'], first['claims'])}**, on {first['date']}. "
-            "Since then we fixed some mistakes, so the new score is less reliable than the first one."
+            f"The first score, on {first['date']}, is the honest one. Then we fixed our mistakes, and a score on claims "
+            "we already know proves little."
         )
     return "\n\n".join([
         "# VeriClaim metrics",
-        f"Measured on {date.today()} with 40 new claims, on a MacBook Air M3 with 8 GB of memory.",
+        f"Measured on {date.today()} with {len(everything)} claims, on a MacBook Air M3 with 8 GB of memory.",
         table(*rows),
         "## How we tested",
         "We did not use the kit's 4 cases for this score, because we built our rules with them. We wrote 40 new claims "
         "and their right answers from the contract, and only then ran them. " + history,
         f"Two limits: we wrote both the rules and the test claims, and {len(runs)} claims is a small test. "
-        f"The true score is probably between {low:.0%} and {high:.0%}.",
+        f"From the first run, the true score is probably between {low:.0%} and {high:.0%}.",
+        *(["**The sections about decisions, fraud, reading and money below are after the fixes**, on the 40 claims. "
+           "On claims we have never seen, expect a little less."] if fixed else []),
+    ])
+
+def check_section(checks: list[Run]) -> str:
+    rows = [("Claim", "What it tests", "Right answer", "Our answer")]
+    for run in checks:
+        ours = ANSWERS.get(run.outcome.answer, run.outcome.answer)
+        rows.append((run.test["id"], run.test["why"], ANSWERS[run.test["answer"]], ours if run.right else f"**{ours}**"))
+    return "\n\n".join([
+        f"## The {len(checks)} check claims",
+        "We wrote them before fixing our mistakes: the same problems in other words, and honest customers who look "
+        f"suspicious. Before the fixes {CHECK_BEFORE} were right. We knew these claims while fixing, so they show that "
+        "the fixes work, not how accurate we are. Our wrong answers are in bold.",
+        table(*rows),
     ])
 
 def decisions(runs: list[Run]) -> str:
@@ -348,13 +374,17 @@ def decisions(runs: list[Run]) -> str:
         "Half of our test claims are unclear on purpose, so on real claims fewer should go to a person.",
     ])
 
-def mistakes(runs: list[Run]) -> str:
+def mistakes(runs: list[Run], first: dict) -> str:
     rows = [("Claim", "What it tests", "Right answer", "Our answer", "What it costs")]
     for run in runs:
         if not run.right:
             ours = ANSWERS.get(run.outcome.answer, run.outcome.answer)
             rows.append((run.test["id"], run.test["why"], ANSWERS[run.test["answer"]], ours, harm(run)))
-    return "## Our mistakes\n\n" + (table(*rows) if len(rows) > 1 else "None.")
+    text = "## Our mistakes\n\n" + (table(*rows) if len(rows) > 1 else "None left on these claims.")
+    fixed = [f"- {run.test['id']}: {run.test['why']}" for run in runs if run.right and run.test["id"] in first["mistakes"]]
+    if fixed:
+        text += "\n\nWrong in the first run, and fixed since:\n\n" + "\n".join(fixed)
+    return text
 
 def fraud(runs: list[Run]) -> str:
     suspicious = expected(runs, FRAUD_REVIEW)
@@ -522,15 +552,17 @@ def main(args: list[str] | None = None) -> int:
     photo_speed = json.loads(saved_speed.read_text(encoding="utf-8")) if saved_speed.exists() else None
 
     runs = [run_test(test) for test in load_tests()]
-    text = report(runs, first_score(runs), photo_speed)
+    checks = [run_test(test) for test in load_tests(CHECK_FILE)]
+    text = report(runs, checks, first_score(runs), photo_speed)
     (RESULTS_DIR / "metrics.md").write_text(text, encoding="utf-8")
     example = run_claim(load_kit_claims()[0]).model_dump_json(indent=2)
     (RESULTS_DIR / "example-decision.json").write_text(example + "\n", encoding="utf-8")
 
-    for run in runs:
+    for run in runs + checks:
         if not run.right:
             print(f"{run.test['id']}: {run.outcome.answer}, expected {run.test['answer']}")
-    print(f"{sum(run.right for run in runs)} of {len(runs)} claims have the right answer.")
+    for name, group in (("test", runs), ("check", checks)):
+        print(f"{sum(run.right for run in group)} of {len(group)} {name} claims have the right answer.")
     print(f"The report is in {RESULTS_DIR / 'metrics.md'}")
     return 0
 

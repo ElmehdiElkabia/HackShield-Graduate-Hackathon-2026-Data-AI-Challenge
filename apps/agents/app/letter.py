@@ -17,6 +17,8 @@ POINTS_TO_CHECK = {
     "quote_not_for_incident": "what the repair quote covers",
     "photo_quote_zone_mismatch": "which part of the car is damaged",
     "declared_side_mismatch": "where the car was hit",
+    "different_dates": "the date of the incident",
+    "severity_mismatch": "how badly the car is damaged",
 }
 SOURCE_NAMES = {
     "form": "your claim form",

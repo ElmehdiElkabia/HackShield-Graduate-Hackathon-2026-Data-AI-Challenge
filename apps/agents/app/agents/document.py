@@ -9,40 +9,48 @@ import math
 import re
 import subprocess
 import sys
-import unicodedata
 from datetime import date
 from pathlib import Path
 
 from app.agents.form import eur
 from app.models import Attachment, ErrorInfo, Evidence
+from app.text import parse_date, plain
 from app.validation import CheckedClaim
 
-# A line belongs to a field when its label starts with one of these words.
+# The words that tell which field a label is about, read without accents.
 LABELS = {
-    "amount": ("montant", "total", "amount"),
-    "date": ("date",),
-    "zone": ("zone",),
-    "reference": ("reference", "ref"),
+    "amount": re.compile(r"\b(?:montant|total|amount|net a payer)"),
+    "date": re.compile(r"\bdated?\b"),
+    "zone": re.compile(r"\bzones?\b|\barea\b"),
+    "reference": re.compile(r"^ref"),
 }
 
+# A date can also be in a sentence: "Fait a Lyon le 20 avril 2026", "Lyon, le 20 avril 2026".
+DATED_LINE = re.compile(
+    r"^(?:fait (?:a|le)|etabli|emis|edite|issued|dated|devis (?:du|etabli|emis))\b|^[a-z][a-z' -]*, le \d"
+)
+
+# A quote can show other dates too. Reading the accident date as its own would hide an old quote.
+OTHER_DATE = re.compile(
+    r"\b(?:sinistre|accident|incident|collision|loss|valid|valable|until|jusqu|expir|echeance|due|deadline"
+    r"|limite|livraison|delivery|naissance|birth|circulation|rendez|travaux|intervention|paiement|payment)"
+)
+QUOTE_DATE = re.compile(r"\b(?:devis|quot|estimat|etabli|emission|edition|issue)")
+
 NUMBER = re.compile(r"\d(?:[\d\s.,]*\d)?")
-ISO_DATE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})")
-FRENCH_DATE = re.compile(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})")
-DAY_FIRST = re.compile(r"(\d{1,2})(?:er|st|nd|rd|th)?\s+([a-z]{3,})\.?,?\s+(\d{4})")  # 18 novembre 2026
-MONTH_FIRST = re.compile(r"([a-z]{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})")  # November 18, 2026
-MONTHS = [
-    ("janvier", "january"), ("fevrier", "february"), ("mars", "march"), ("avril", "april"),
-    ("mai", "may"), ("juin", "june"), ("juillet", "july"), ("aout", "august"),
-    ("septembre", "september"), ("octobre", "october"), ("novembre", "november"), ("decembre", "december"),
-]
 
 # Amount lines that are not the price to pay: before tax, the tax itself, a deposit, a discount.
-NOT_THE_TOTAL = re.compile(r"\b(?:ht|hors taxes?|tva|vat|excl\w*|before tax|acompte|deposit|remise|discount)\b")
-TAX_INCLUDED = re.compile(r"\b(?:ttc|incl\w*|toutes taxes)\b")
+NOT_THE_TOTAL = re.compile(
+    r"\b(?:ht|hors taxes?|tva|vat|tax(?:es)?|excl\w*|(?:not|non) (?:incl|compris)\w*|acompte|deposit|remise|discount"
+    r"|sous|franchise|deductible|^(?:parts|labou?r))\b"
+)
+TAX_INCLUDED = re.compile(r"\b(?:ttc|incl\w*|compris\w*|toutes taxes)\b")
+TAX_NAME = re.compile(r"\b(?:tva|vat|tax(?:es)?)\b")
 OTHER_CURRENCY = re.compile(r"[$£¥]|\b(?:usd|gbp|chf|cad|jpy|mad|dh|dirhams?|dollars?|pounds?|livres?)\b")
 
 PDF_READER = Path(__file__).with_name("pdf_text.py")
 MAX_PDF_SECONDS = 2
+MAX_CHARACTERS = 100_000  # a repair quote is short, a huge file would only slow us down
 
 ZONE_SEPARATORS = re.compile(r",|;|\bet\b|\band\b")
 
@@ -99,8 +107,10 @@ def other_quotes(documents: list[Attachment], amount: float) -> list[Evidence]:
 
 def read_text(attachment: Attachment) -> str:
     if attachment.path.suffix.lower() == ".pdf":
-        return read_pdf(attachment.path)
-    return attachment.path.read_text(encoding="utf-8", errors="replace")
+        text = read_pdf(attachment.path)
+    else:
+        text = attachment.path.read_text(encoding="utf-8", errors="replace")
+    return text[:MAX_CHARACTERS]
 
 def read_pdf(path: Path) -> str:
     """In its own process, with a time limit. Raises an error when the PDF is broken or too slow."""
@@ -110,10 +120,13 @@ def read_pdf(path: Path) -> str:
     return done.stdout.decode("utf-8")
 
 def find_fields(text: str) -> dict[str, tuple[str, object]]:
-    """Maps each field to (the label as written, the value read). The first line wins."""
+    """Maps each field to (the label as written, the value read)."""
     fields = {}
     amounts = []
+    dates = []
     for line in text.splitlines():
+        if DATED_LINE.search(plain(line)):
+            dates.append(("date", line))
         if ":" not in line:
             continue
         label, value = (part.strip() for part in line.split(":", 1))
@@ -122,18 +135,29 @@ def find_fields(text: str) -> dict[str, tuple[str, object]]:
             continue
         if name == "amount":
             amounts.append((label, value))
-            continue
-        parsed = PARSERS[name](value)
-        if parsed is not None:
-            fields[name] = (label, parsed)
+        elif name == "date":
+            dates.append((label, value))
+        elif value:
+            fields[name] = (label, value if name == "zone" else value.split()[0])
 
-    if found := find_total(amounts):
-        fields["amount"] = found
+    if total := find_total(amounts):
+        fields["amount"] = total
+    if day := find_date(dates):
+        fields["date"] = day
     return fields
+
+def find_date(lines: list[tuple[str, str]]) -> tuple[str, date] | None:
+    """The date of the quote itself, not the date of the accident or the end of the offer."""
+    lines = [(label, value) for label, value in lines if not OTHER_DATE.search(plain(label))]
+    lines.sort(key=lambda line: not QUOTE_DATE.search(plain(line[0])))  # "Date du devis" before "Date"
+    for label, value in lines:
+        if day := parse_date(value):
+            return label, day
+    return None
 
 def find_total(lines: list[tuple[str, str]]) -> tuple[str, float] | None:
     """The price to pay, tax included. None when the lines disagree: then a person must look."""
-    lines = [(label, value) for label, value in lines if not NOT_THE_TOTAL.search(plain(label))]
+    lines = [(label, value) for label, value in lines if is_total(label)]
     with_tax = [(label, value) for label, value in lines if TAX_INCLUDED.search(plain(label))]
 
     found = []
@@ -144,12 +168,14 @@ def find_total(lines: list[tuple[str, str]]) -> tuple[str, float] | None:
         return None
     return found[0]
 
-def field_name(label: str) -> str | None:
+def is_total(label: str) -> bool:
     label = plain(label)
-    for name, words in LABELS.items():
-        if label.startswith(words):
-            return name
-    return None
+    if TAX_INCLUDED.search(label):
+        label = TAX_NAME.sub(" ", label)  # "Total incl. VAT" is the price to pay, "VAT" alone isn't
+    return not NOT_THE_TOTAL.search(label)
+
+def field_name(label: str) -> str | None:
+    return next((name for name, words in LABELS.items() if words.search(plain(label))), None)
 
 def parse_amount(value: str) -> float | None:
     """Reads 1850, 1 850,00, 1.850,00 or 1850.50 as a number of euros. Must be above 0."""
@@ -173,41 +199,6 @@ def parse_amount(value: str) -> float | None:
     except ValueError:
         return None
     return amount if 0 < amount < math.inf else None
-
-def parse_date(value: str) -> date | None:
-    if match := ISO_DATE.search(value):
-        year, month, day = match.groups()
-    elif match := FRENCH_DATE.search(value):
-        day, month, year = match.groups()
-    elif match := DAY_FIRST.search(plain(value)):
-        day, word, year = match.groups()
-        month = month_number(word)
-    elif match := MONTH_FIRST.search(plain(value)):
-        word, day, year = match.groups()
-        month = month_number(word)
-    else:
-        return None
-    try:
-        return date(int(year), int(month), int(day))
-    except ValueError:
-        return None
-
-def month_number(word: str) -> int:
-    """Reads novembre, november or nov as 11. Gives 0, never a real month, when it is unclear."""
-    found = [n for n, names in enumerate(MONTHS, start=1) if any(name.startswith(word) for name in names)]
-    return found[0] if len(found) == 1 else 0
-
-def parse_text(value: str) -> str | None:
-    return value or None
-
-def parse_reference(value: str) -> str | None:
-    return value.split()[0] if value else None
-
-PARSERS = {
-    "date": parse_date,
-    "zone": parse_text,
-    "reference": parse_reference,
-}
 
 def build_facts(attachment: Attachment, fields: dict) -> list[Evidence]:
     facts = []
@@ -239,11 +230,6 @@ def describe(name: str, value) -> tuple[str, dict]:
         parts = [p.strip() for p in ZONE_SEPARATORS.split(plain(value)) if p.strip()]
         return f"The repair quote lists the damaged zone: {value}.", {"zone": value, "zone_parts": parts}
     return f"The repair quote reference is {value}.", {"reference": value}
-
-def plain(text: str) -> str:
-    """Lowercase, without accents: "Portière" becomes "portiere"."""
-    text = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in text if not unicodedata.combining(c)).lower().strip()
 
 def problem(attachment: Attachment, message: str) -> ErrorInfo:
     return ErrorInfo(code="extraction_failed", message=f"{attachment.filename}: {message}", file_id=attachment.file_id)

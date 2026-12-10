@@ -19,6 +19,7 @@ WEIGHTS = {
     "quote_not_for_incident": 0.25,
     "photo_quote_zone_mismatch": 0.25,
     "declared_side_mismatch": 0.25,
+    "different_dates": 0.25,
     "severity_mismatch": 0.15,
     "no_visible_damage": 0.15,
     "early_claim": 0.10,

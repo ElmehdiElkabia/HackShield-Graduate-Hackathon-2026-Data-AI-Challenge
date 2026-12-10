@@ -10,9 +10,9 @@ import re
 from collections import Counter
 from functools import cache
 
-from app.agents.document import plain
 from app.data import CONTRACT_PATH, load_clauses
 from app.models import Clause, Evidence, Policy
+from app.text import plain
 from app.validation import CheckedClaim
 
 # Incident type: (the guarantee it needs, the clause that covers it, if the contract has one).

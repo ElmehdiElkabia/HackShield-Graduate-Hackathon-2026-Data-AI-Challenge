@@ -93,3 +93,11 @@ def test_every_problem_is_listed_at_once(tmp_path):
     data["incident"]["date"] = "not a date"
 
     assert error_fields(data, make_files(tmp_path, "virus.exe")) == ["files", "incident.date", "policy_id"]
+
+def test_description_that_is_too_long():
+    data = kit_claim(1)
+    data["incident"]["description"] = "a" * 5000
+    check_claim(data)
+
+    data["incident"]["description"] += "a"
+    assert error_fields(data) == ["incident.description"]

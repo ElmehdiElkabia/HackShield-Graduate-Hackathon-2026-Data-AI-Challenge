@@ -2,9 +2,10 @@ from time import perf_counter
 
 import pytest
 
-from app.agents.document import parse_amount, parse_date, read_documents
+from app.agents.document import parse_amount, read_documents
 from app.data import load_kit_claims
 from app.models import EvidenceStore, schema_errors
+from app.text import parse_date
 from app.validation import check_claim
 from eval.perturbations import slow_pdf
 
@@ -157,6 +158,82 @@ def test_another_quote_with_a_different_total(tmp_path):
     assert errors == []
     assert list(by_id(facts)) == ["ev-pdf-estimate-amount", "ev-pdf-other-quote-f3"]
     assert by_id(facts)["ev-pdf-other-quote-f3"].claim == "Another repair quote has a total of 9800 EUR."
+
+@pytest.mark.parametrize("line", [
+    "Fait a Lyon le 20 avril 2026",
+    "Fait à Lyon, le 20 avril 2026, valable jusqu'au 20 mai 2026",
+    "Lyon, le 20/04/2026",
+    "Etabli le 20 avril 2026",
+    "Devis du 20/04/2026 - Garage Martin",
+    "Devis etabli le: 20 avril 2026",
+    "Quote date: April 20, 2026",
+    "Date of estimate: 2026-04-20",
+    "Dated: 20 April 2026",
+])
+def test_quote_date_in_other_words(tmp_path, line):
+    facts, _ = read_quote(tmp_path, f"{line}\nTotal TTC: 900 EUR\n")
+
+    assert by_id(facts)["ev-pdf-estimate-date"].attributes["estimate_date"] == "2026-04-20"
+
+@pytest.mark.parametrize("other", [
+    "Date du sinistre: 2026-11-17",
+    "Date de l'accident: 17/11/2026",
+    "Date of loss: 2026-11-17",
+    "Date de validite: 2027-01-01",
+    "Date d'expiration du devis: 2027-01-01",
+    "Date de mise en circulation: 2019-03-02",
+    "Date: 2026-11-17",
+])
+@pytest.mark.parametrize("own", ["Date du devis: 2026-11-03", "Quote date: 2026-11-03"])
+def test_other_dates_do_not_hide_the_date_of_the_quote(tmp_path, other, own):
+    for lines in ([other, own], [own, other]):
+        facts, _ = read_quote(tmp_path, "\n".join([*lines, "Total TTC: 900 EUR"]))
+
+        assert by_id(facts)["ev-pdf-estimate-date"].attributes["estimate_date"] == "2026-11-03"
+
+def test_accident_date_alone_is_not_the_date_of_the_quote(tmp_path):
+    facts, _ = read_quote(tmp_path, "Date du sinistre: 2026-11-17\nTotal TTC: 900 EUR\n")
+
+    assert "ev-pdf-estimate-date" not in by_id(facts)
+
+@pytest.mark.parametrize("label, value", [
+    ("Damaged zone", "left door"),
+    ("Repair zone", "left door"),
+    ("Damaged area", "left door"),
+])
+def test_zone_in_other_words(tmp_path, label, value):
+    facts, _ = read_quote(tmp_path, f"{label}: {value}\n")
+
+    assert by_id(facts)["ev-pdf-estimate-zone"].attributes["zone"] == value
+
+@pytest.mark.parametrize("text", [
+    "Total incl. VAT: 900 EUR",
+    "Grand total (VAT included): 900 EUR",
+    "Total excl. VAT: 750 EUR\nTotal including VAT: 900 EUR",
+    "Total, TVA non comprise: 750 EUR\nTotal, TVA comprise: 900 EUR",
+    "Net a payer: 900 EUR",
+    "Sous-total: 300 EUR\nTotal: 900 EUR",
+    "Parts total: 300 EUR\nLabour total: 600 EUR\nTotal: 900 EUR",
+    "Total amount: 900 EUR\nDeductible amount: 300 EUR\nTax amount: 150 EUR",
+])
+def test_total_in_other_words(tmp_path, text):
+    facts, _ = read_quote(tmp_path, text)
+
+    assert by_id(facts)["ev-pdf-estimate-amount"].attributes["amount_eur"] == 900
+
+@pytest.mark.parametrize("text", ["Total, VAT not included: 900 EUR", "Total hors taxes: 900 EUR", "Total VAT: 150 EUR"])
+def test_not_the_total(tmp_path, text):
+    facts, _ = read_quote(tmp_path, text)
+
+    assert "ev-pdf-estimate-amount" not in by_id(facts)
+
+def test_only_the_start_of_a_huge_file_is_read(tmp_path):
+    start = perf_counter()
+
+    facts, _ = read_quote(tmp_path, "Total TTC: 900 EUR\n" + "date: x\n" * 1_000_000)
+
+    assert by_id(facts)["ev-pdf-estimate-amount"].attributes["amount_eur"] == 900
+    assert perf_counter() - start < 1
 
 def test_slow_pdf_is_stopped(tmp_path):
     path = tmp_path / "slow.pdf"

@@ -38,7 +38,7 @@ ErrorCode = Literal[
 class Incident(BaseModel):
     date: dt.date
     type: str = Field(min_length=1)  # for example "collision" or "mechanical_failure"
-    description: str = ""
+    description: str = Field(default="", max_length=5000)  # about 2 pages
 
 class Claim(BaseModel):
     """A claim, as the kit (claims.json) and the web app send it."""

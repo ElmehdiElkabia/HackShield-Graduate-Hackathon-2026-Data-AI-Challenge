@@ -13,11 +13,11 @@ from app.models import Assertion, ClaimResult
 from eval import run_eval
 from eval.perturbations import FRAUD_REVIEW, PAID, PAID_BY_A_PERSON, REFUSED, REVIEW, Outcome
 from eval.run_eval import (
-    ANSWERS, FIELDS, GROUPS, Run, first_score, harm, likely_range, load_tests, main, measure_photos, missing_proofs,
+    ANSWERS, CHECK_FILE, FIELDS, GROUPS, Run, first_score, harm, likely_range, load_tests, main, measure_photos, missing_proofs,
     model_off, pdf, percentile, reading_mistakes, report, run_test, scores, simple_system, unproven, wrong_payment,
 )
 
-TESTS = {test["id"]: test for test in load_tests()}
+TESTS = {test["id"]: test for test in load_tests() + load_tests(CHECK_FILE)}
 ANSWERS_OF_GROUP = {
     "good": {PAID, PAID_BY_A_PERSON},
     "refused": {REFUSED},
@@ -41,7 +41,7 @@ def results(tmp_path, monkeypatch):
 @pytest.fixture
 def two_claims(monkeypatch):
     tests = [TESTS["EVAL-01"], TESTS["EVAL-31"]]
-    monkeypatch.setattr(run_eval, "load_tests", lambda: tests)
+    monkeypatch.setattr(run_eval, "load_tests", lambda path=None: tests)
     monkeypatch.setattr(run_eval, "GROUPS", {"good": "Good claims", "contradiction": "Contradictions"})
 
 @pytest.fixture
@@ -53,8 +53,10 @@ def wrongly(test_id, answer):
     """A run with this answer, right or not."""
     return Run(TESTS[test_id], Outcome(answer, 0.1))
 
-def test_there_are_40_claims():
-    assert len(load_tests()) == len(TESTS) == 40
+def test_there_are_40_claims_and_12_more():
+    assert len(load_tests()) == 40
+    assert len(load_tests(CHECK_FILE)) == 12
+    assert len(TESTS) == 52
     assert {test["group"] for test in TESTS.values()} == set(GROUPS)
 
 @pytest.mark.parametrize("test", TESTS.values(), ids=TESTS)
@@ -179,29 +181,40 @@ def test_the_first_score_never_changes(results, paid):
     assert first_score([paid, paid]) == first
 
 def test_the_report_shows_the_first_score_too(paid):
-    first = {"date": "2026-12-10", "right": 0, "claims": 2, "mistakes": []}
+    first = {"date": "2026-12-10", "right": 3, "claims": 4, "mistakes": ["EVAL-31"]}
     runs = [paid, run_test(TESTS["EVAL-31"]), run_test(TESTS["EVAL-21"]), run_test(TESTS["EVAL-14"])]
 
-    text = report(runs, first, None)
+    text = report(runs, [paid], first, None)
 
-    assert "**4 of 4 (100%)**" in text
-    assert "The first score was **0 of 2 (0%)**" in text
-    assert "## Our mistakes\n\nNone." in text
+    assert "first run | **3 of 4 (75%)**" in text
+    assert "after fixing our mistakes | 4 of 4 (100%)" in text
+    assert "sent to fraud review, first run | 0 of 1" in text
+    assert "None left on these claims." in text
+    assert "fixed since:\n\n- EVAL-31" in text
     assert "Real photos are not measured yet." in text
 
 def test_the_report_lists_the_mistakes(paid):
     runs = [paid, Run(TESTS["EVAL-39"], paid.outcome), run_test(TESTS["EVAL-21"]), run_test(TESTS["EVAL-14"])]
 
-    text = report(runs, {"date": "2026-12-10", "right": 3, "claims": 4, "mistakes": ["EVAL-39"]}, None)
+    text = report(runs, [paid], {"date": "2026-12-10", "right": 3, "claims": 4, "mistakes": ["EVAL-39"]}, None)
 
+    assert "after fixing our mistakes" not in text
     assert "| EVAL-39 |" in text
     assert "**620 EUR paid, it should have been stopped**" in text
     assert "Missed (false negatives): EVAL-39" in text
 
+def test_the_report_shows_a_wrong_check_claim(paid):
+    runs = [paid, run_test(TESTS["EVAL-31"]), run_test(TESTS["EVAL-21"]), run_test(TESTS["EVAL-14"])]
+    wrong = Run(TESTS["CHECK-02"], paid.outcome)
+
+    text = report(runs, [wrong], {"date": "2026-12-10", "right": 4, "claims": 4, "mistakes": []}, None)
+
+    assert "| Fraud review | **Paid** |" in text
+
 def test_command_line(results, two_claims, capsys):
     assert main([]) == 0
 
-    assert "2 of 2 claims have the right answer." in capsys.readouterr().out
+    assert "2 of 2 test claims have the right answer." in capsys.readouterr().out
     assert (results / "metrics.md").read_text(encoding="utf-8").startswith("# VeriClaim metrics")
     assert json.loads((results / "first-score.json").read_text())["right"] == 2
     example = json.loads((results / "example-decision.json").read_text(encoding="utf-8"))

@@ -133,6 +133,10 @@ def test_description_of_another_side(description):
     "Choc lateral sur un parking.",
     "J'ai touche une boite aux lettres.",
     "After the collision the engine does not start.",
+    "There was heavy rain and heavy traffic.",
+    "Pluie importante, choc sur un parking.",
+    "I hit a wall on 17 November and went to the garage on 18 November.",
+    "Hit on 16 November just before midnight.",
     "",
 ])
 def test_honest_description(description):
@@ -216,3 +220,79 @@ def test_store_with_details_passes_the_kit_schema():
 
     assert schema_errors(store) == []
     assert store.consistency.issues[0].startswith("quote_before_incident: ")
+
+def test_two_accident_dates():
+    data = kit_claim(1)
+    data["incident"]["description"] = "Accident on 3 June on my way to work."
+
+    result = check(data)
+
+    assert codes(result) == ["different_dates"]
+    assert result.details[0].message == (
+        "The form says the accident was on 2026-11-17, but the description says 2026-06-03."
+    )
+    assert result.status == "inconsistent"
+
+DESTROYED = [
+    "My car is destroyed.",
+    "Ma voiture est complètement détruite.",
+    "Ma voiture est une épave.",
+    "The front of the car is destroyed.",
+    "The vehicle was a total loss.",
+]
+
+@pytest.mark.parametrize("description", DESTROYED)
+@pytest.mark.parametrize("label, contradiction", [
+    ("Rayures legeres", [True]),
+    ("Dommage visible", [False]),  # medium damage: only a doubt
+    ("Dommage important", []),
+])
+def test_destroyed_car(tmp_path, description, label, contradiction):
+    data = kit_claim(1)
+    data["incident"]["description"] = description
+    photo = make_svg(tmp_path / "photo.svg", "Zone : portiere avant gauche", label)
+
+    result = check(data, [photo, QUOTE])
+
+    assert [i.contradiction for i in result.details if i.code == "severity_mismatch"] == contradiction
+
+@pytest.mark.parametrize("description", [
+    "The other car was destroyed.",
+    "The car that hit me was destroyed.",
+    "The car in front of me was destroyed.",
+    "The wall was destroyed.",
+    "My car is not destroyed.",
+    "My car isn't destroyed.",
+    "My car is almost destroyed.",
+    "My car hit a fence and destroyed it.",
+    "Ma voiture n'est pas détruite.",
+    "La voiture de l'autre conducteur est détruite.",
+])
+def test_not_a_destroyed_car(tmp_path, description):
+    data = kit_claim(1)
+    data["incident"]["description"] = description
+    photo = make_svg(tmp_path / "photo.svg", "Zone : portiere avant gauche", "Rayures legeres")
+
+    assert "severity_mismatch" not in codes(check(data, [photo, QUOTE]))
+
+def test_major_damage_with_light_scratches_is_only_a_doubt(tmp_path):
+    data = kit_claim(1)
+    data["incident"]["description"] = "Major damage on my car."
+    photo = make_svg(tmp_path / "photo.svg", "Zone : portiere avant gauche", "Rayures legeres")
+
+    [issue] = check(data, [photo, QUOTE]).details
+
+    assert issue.code == "severity_mismatch"
+    assert issue.contradiction is False
+
+def test_the_vision_model_never_accuses_about_severity():
+    data = kit_claim(1)
+    data["incident"]["description"] = DESTROYED[0]
+    store = build_store(data)
+    [photo] = [e for e in store.evidences if e.source_type == "image"]
+    photo.attributes |= {"severity": "minor", "method": "vision-model"}
+
+    [issue] = check_consistency(store).details
+
+    assert issue.code == "severity_mismatch"
+    assert issue.contradiction is False

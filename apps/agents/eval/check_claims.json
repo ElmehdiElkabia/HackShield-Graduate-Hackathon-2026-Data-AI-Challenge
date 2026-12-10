@@ -1,0 +1,125 @@
+{
+  "about": "12 more claims, written before fixing the mistakes of the 40 claims, to check that the fixes work in general and don't flag honest customers. Never change an answer because the code got it wrong.",
+  "claims": [
+    {
+      "id": "CHECK-01", "group": "contradiction", "why": "The customer describes a wrecked car, but the photo only shows light scratches.",
+      "form": {"policy_id": "POL-SYN-AUTO-001", "incident": {"date": "2026-09-12", "type": "collision", "description": "Choc tres violent. Ma voiture est une epave, tout l'avant est detruit."}, "estimated_amount_eur": 4300},
+      "files": {
+        "devis.txt": ["Devis", "Zone: capot et pare-chocs avant", "Montant total TTC: 4300 EUR", "Date du devis: 2026-09-15"],
+        "photo.svg": ["Pare-chocs avant : rayures legeres"]
+      },
+      "answer": "undetermined fraud_review", "pays": null,
+      "reads": {"amount": 4300, "date": "2026-09-15", "zone": "capot et pare-chocs avant", "damage": true, "sides": ["front"]}
+    },
+    {
+      "id": "CHECK-02", "group": "contradiction", "why": "The description says 14 May, the form says 14 September.",
+      "form": {"policy_id": "POL-SYN-AUTO-002", "incident": {"date": "2026-09-14", "type": "collision", "description": "Le 14 mai, un camion m'a percute sur le cote gauche."}, "estimated_amount_eur": 2300},
+      "files": {
+        "devis.txt": ["Devis", "Zone: portiere gauche", "Montant total TTC: 2300 EUR", "Date du devis: 2026-09-17"],
+        "photo.svg": ["Portiere gauche : enfoncee"]
+      },
+      "answer": "undetermined fraud_review", "pays": null,
+      "reads": {"amount": 2300, "date": "2026-09-17", "zone": "portiere gauche", "damage": true, "sides": ["left"]}
+    },
+    {
+      "id": "CHECK-03", "group": "good", "why": "Normal claim. The date of the quote is in a sentence.",
+      "form": {"policy_id": "POL-SYN-AUTO-002", "incident": {"date": "2026-09-03", "type": "collision", "description": "Une voiture m'a percute a l'arriere dans un bouchon."}, "estimated_amount_eur": 1360},
+      "files": {
+        "devis.pdf": ["GARAGE DES QUAIS", "Etabli a Bordeaux, le 7 septembre 2026", "Zone : pare-chocs arriere", "Net a payer TTC, montant total : 1 360,00 EUR"],
+        "photo.svg": ["Zone a analyser : pare-chocs arriere", "Bosse"]
+      },
+      "answer": "covered automatic", "pays": 860,
+      "reads": {"amount": 1360, "date": "2026-09-07", "zone": "pare-chocs arriere", "damage": true, "sides": ["rear"]}
+    },
+    {
+      "id": "CHECK-04", "group": "good", "why": "Normal claim, with other English words on the quote.",
+      "form": {"policy_id": "POL-SYN-AUTO-001", "incident": {"date": "2026-10-08", "type": "collision", "description": "A taxi scraped my car at a junction."}, "estimated_amount_eur": 1480},
+      "files": {
+        "estimate.txt": ["SMITH BODY SHOP", "Estimate date: 12 October 2026", "Repair zone: rear left door", "Subtotal: 1,233.33 EUR", "Grand total (VAT included): 1,480.00 EUR"],
+        "photo.svg": ["Rear left door: damaged"]
+      },
+      "answer": "covered automatic", "pays": 1180,
+      "reads": {"amount": 1480, "date": "2026-10-12", "zone": "rear left door", "damage": true, "sides": ["left", "rear"]}
+    },
+    {
+      "id": "CHECK-05", "group": "contradiction", "why": "The quote is older than the accident, but the accident date is written above it.",
+      "form": {"policy_id": "POL-SYN-AUTO-003", "incident": {"date": "2026-08-20", "type": "collision", "description": "Hit a post in a car park."}, "estimated_amount_eur": 1900},
+      "files": {
+        "devis.txt": ["Devis", "Date du sinistre: 2026-08-20", "Date du devis: 2026-08-02", "Zone: pare-chocs avant", "Montant total TTC: 1900 EUR"],
+        "photo.svg": ["Pare-chocs avant : dommage visible"]
+      },
+      "answer": "undetermined fraud_review", "pays": null,
+      "reads": {"amount": 1900, "date": "2026-08-02", "zone": "pare-chocs avant", "damage": true, "sides": ["front"]}
+    },
+    {
+      "id": "CHECK-06", "group": "contradiction", "why": "The quote is older than the accident, but its end date is written above it.",
+      "form": {"policy_id": "POL-SYN-AUTO-002", "incident": {"date": "2026-11-12", "type": "collision", "description": "Accrochage en sortant du garage."}, "estimated_amount_eur": 1150},
+      "files": {
+        "devis.pdf": ["Devis 884", "Date d'expiration: 15/01/2027", "Devis etabli le: 30 octobre 2026", "Zone: aile avant droite", "Montant total TTC: 1150 EUR"],
+        "photo.svg": ["Aile avant droite : rayures"]
+      },
+      "answer": "undetermined fraud_review", "pays": null,
+      "reads": {"amount": 1150, "date": "2026-10-30", "zone": "aile avant droite", "damage": true, "sides": ["front", "right"]}
+    },
+    {
+      "id": "CHECK-07", "group": "good", "why": "Honest: the other car is the one that was destroyed.",
+      "form": {"policy_id": "POL-SYN-AUTO-001", "incident": {"date": "2026-10-02", "type": "collision", "description": "A speeding car hit me and then a tree. The other car was destroyed, but mine only has scratches."}, "estimated_amount_eur": 700},
+      "files": {
+        "devis.txt": ["Devis", "Zone: aile avant gauche", "Montant total TTC: 700 EUR", "Date du devis: 2026-10-05"],
+        "photo.svg": ["Aile avant gauche : rayures legeres"]
+      },
+      "answer": "covered automatic", "pays": 400,
+      "reads": {"amount": 700, "date": "2026-10-05", "zone": "aile avant gauche", "damage": true, "sides": ["front", "left"]}
+    },
+    {
+      "id": "CHECK-08", "group": "good", "why": "Honest: the description also gives the date of the garage visit.",
+      "form": {"policy_id": "POL-SYN-AUTO-002", "incident": {"date": "2026-10-11", "type": "collision", "description": "Someone hit my door. I bought the car on 2 September and went to the garage on 15 October."}, "estimated_amount_eur": 1250},
+      "files": {
+        "devis.pdf": ["Devis", "Zone: portiere avant gauche", "Montant total TTC: 1250 EUR", "Date du devis: 2026-10-15"],
+        "photo.svg": ["Portiere avant gauche : enfoncee"]
+      },
+      "answer": "covered automatic", "pays": 750,
+      "reads": {"amount": 1250, "date": "2026-10-15", "zone": "portiere avant gauche", "damage": true, "sides": ["front", "left"]}
+    },
+    {
+      "id": "CHECK-09", "group": "good", "why": "Honest: the accident was around midnight, so one day of difference is normal.",
+      "form": {"policy_id": "POL-SYN-AUTO-001", "incident": {"date": "2026-11-05", "type": "collision", "description": "The accident happened just before midnight on 4 November."}, "estimated_amount_eur": 890},
+      "files": {
+        "devis.txt": ["Devis", "Zone: pare-chocs arriere", "Montant total TTC: 890 EUR", "Date du devis: 2026-11-07"],
+        "photo.svg": ["Pare-chocs arriere : bosse"]
+      },
+      "answer": "covered automatic", "pays": 590,
+      "reads": {"amount": 890, "date": "2026-11-07", "zone": "pare-chocs arriere", "damage": true, "sides": ["rear"]}
+    },
+    {
+      "id": "CHECK-10", "group": "good", "why": "Honest: the quote shows the accident date above its own date.",
+      "form": {"policy_id": "POL-SYN-AUTO-003", "incident": {"date": "2026-06-20", "type": "collision", "description": "Choc leger contre un muret."}, "estimated_amount_eur": 1600},
+      "files": {
+        "devis.txt": ["Devis", "Date de l'accident: 20/06/2026", "Date du devis: 23/06/2026", "Zone: aile avant droite", "Montant total TTC: 1600 EUR"],
+        "photo.svg": ["Aile avant droite : bosse"]
+      },
+      "answer": "covered automatic", "pays": 850,
+      "reads": {"amount": 1600, "date": "2026-06-23", "zone": "aile avant droite", "damage": true, "sides": ["front", "right"]}
+    },
+    {
+      "id": "CHECK-11", "group": "good", "why": "Honest: the rain and the traffic were heavy, not the damage.",
+      "form": {"policy_id": "POL-SYN-AUTO-001", "incident": {"date": "2026-11-19", "type": "collision", "description": "There was heavy rain and heavy traffic. A car lightly scratched my right door."}, "estimated_amount_eur": 560},
+      "files": {
+        "devis.txt": ["Devis", "Zone: portiere droite", "Montant total TTC: 560 EUR", "Date du devis: 2026-11-21"],
+        "photo.svg": ["Portiere droite : rayures"]
+      },
+      "answer": "covered automatic", "pays": 260,
+      "reads": {"amount": 560, "date": "2026-11-21", "zone": "portiere droite", "damage": true, "sides": ["right"]}
+    },
+    {
+      "id": "CHECK-12", "group": "good", "why": "Honest: the description speaks of an older accident too.",
+      "form": {"policy_id": "POL-SYN-AUTO-002", "incident": {"date": "2026-09-20", "type": "collision", "description": "My last accident was on 3 March 2025. This time, a motorbike touched my left mirror in a car park."}, "estimated_amount_eur": 1100},
+      "files": {
+        "devis.txt": ["Devis", "Zone: retroviseur gauche", "Montant total TTC: 1100 EUR", "Date du devis: 2026-09-22"],
+        "photo.svg": ["Retroviseur gauche : casse"]
+      },
+      "answer": "covered automatic", "pays": 600,
+      "reads": {"amount": 1100, "date": "2026-09-22", "zone": "retroviseur gauche", "damage": true, "sides": ["left"]}
+    }
+  ]
+}
