@@ -15,6 +15,7 @@
     "test": "node --conditions=react-server --test --test-isolation=none src/lib/ai/*.test.ts src/lib/auth/*.test.ts src/lib/claims/*.test.ts",
     "test:claims-db": "node tests/claims-db.mjs",
     "test:auth-db": "node tests/auth-db.mjs",
+    "test:claim-management-db": "node --test tests/claim-management-db.mjs",
     "seed:dev-users": "node prisma/seed-dev-users.mts"
   },
   "dependencies": {
@@ -38,6 +39,7 @@
     "react-dom": "19.3.1",
     "react-hook-form": "^7.93.0",
     "recharts": "^3.11.3",
+    "saxes": "^6.0.0",
     "server-only": "0.0.1",
     "shadcn": "^4.24.1",
     "tw-animate-css": "^1.4.0",

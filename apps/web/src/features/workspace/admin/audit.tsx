@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
 import { ScrollText, Lock } from "lucide-react";
 import { State, useWorkspace } from "../shared";
 import type { Workspace } from "../model";
@@ -48,7 +47,7 @@ const actionLabel = (a: string) => a.replaceAll(".", " · ").replaceAll("_", " "
 const day = (iso: string) => iso.slice(0, 10);
 
 export function Audit() {
-  const q = useWorkspace();
+  const q = useWorkspace("audit");
   const [query, setQuery] = useState(""),
     [actor, setActor] = useState("all"),
     [action, setAction] = useState("all"),
@@ -81,14 +80,6 @@ export function Audit() {
         title="Audit trail"
         sub="Persisted workspace events: claim submissions and analysis outcomes."
       />
-      {q.data.source === "fixtures" && (
-        <Notice icon={Lock}>
-          Synthetic fixtures create no audit events. Audit records live in the claims database, which requires developer access.{" "}
-          <Link className="vc-link" href="/audit?source=database">
-            Open database audit trail
-          </Link>
-        </Notice>
-      )}
       <section className="vc-card">
         <Toolbar>
           <SearchField label="Search audit events" placeholder="Claim, action or actor" value={query} onChange={set(setQuery)} />

@@ -6,7 +6,7 @@ import { readDeclaration, type Declaration } from "@/lib/claims/dossier";
 import { ACCEPT_FILES, MAX_FILES, fileIssue } from "@/lib/claim-files";
 import { PageHeader } from "./kit/page";
 
-export type Intake = { declaration?: Declaration; files: File[] };
+export type Intake = { method: "import" | "manual" | "sample"; declaration?: Declaration; files: File[] };
 const methods = [
   { name: "Import Dossier", icon: FileInput, detail: "Open a JSON declaration and attach the supporting files." },
   { name: "Manual Claim", icon: SquarePen, detail: "Select a policy and enter the incident details." },
@@ -58,7 +58,7 @@ export function DossierEntry({ onOpen }: { onOpen: (intake: Intake) => void }) {
           return file;
         }),
       );
-      onOpen({ declaration, files });
+      onOpen({ method: "sample", declaration, files });
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -81,7 +81,7 @@ export function DossierEntry({ onOpen }: { onOpen: (intake: Intake) => void }) {
             disabled={busy}
             aria-pressed={method === name}
             onClick={() => {
-              if (name === "Manual Claim") return onOpen({ files: [] });
+              if (name === "Manual Claim") return onOpen({ method: "manual", files: [] });
               if (name === method) return;
               setFiles([]);
               setDeclarations([]);
@@ -147,7 +147,7 @@ export function DossierEntry({ onOpen }: { onOpen: (intake: Intake) => void }) {
               <button
                 className="vc-btn vc-btn-primary"
                 disabled={busy || !declarations[index]}
-                onClick={() => onOpen({ declaration: declarations[index], files })}
+                onClick={() => onOpen({ method: "import", declaration: declarations[index], files })}
               >
                 Review declaration <ArrowRight size={16} />
               </button>

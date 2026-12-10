@@ -24,7 +24,7 @@ export function listFilters(actor: Actor, q: ListQuery): Where[] {
   if (q.archived === "only") and.push({ archivedAt: { not: null } });
   if (q.q)
     and.push({
-      OR: [{ reference: { contains: q.q, mode: "insensitive" } }, { policyReference: { contains: q.q, mode: "insensitive" } }],
+      OR: [{ reference: { contains: q.q, mode: "insensitive" } }, { sourceReference: { contains: q.q, mode: "insensitive" } }, { policyReference: { contains: q.q, mode: "insensitive" } }],
     });
   if (q.type) and.push({ incidentType: q.type });
   if (q.from || q.to)

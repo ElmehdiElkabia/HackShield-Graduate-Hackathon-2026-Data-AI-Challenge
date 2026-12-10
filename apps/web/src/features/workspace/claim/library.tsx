@@ -18,7 +18,7 @@ type Tab = "evidence" | "files";
 const bands: Record<string, [number, number]> = { high: [0.9, 1.01], medium: [0.6, 0.9], low: [0, 0.6] };
 
 export function EvidenceLibrary() {
-  const q = useWorkspace();
+  const q = useWorkspace("evidence");
   const [tab, setTab] = useState<Tab>("evidence"),
     [view, setView] = useState<"grid" | "list">("grid"),
     [query, setQuery] = useState(""),
@@ -56,9 +56,9 @@ export function EvidenceLibrary() {
         title="Evidence library"
         sub="Every observation the engine extracted, across claims, with its source and confidence."
       />
-      {q.data.source === "fixtures" && (
+      {q.data.rows.some((r) => r.synthetic) && (
         <Notice>
-          Showing evidence from the four <b>synthetic fixture</b> claims. Fixture results come from the mock engine, not a benchmark run.
+          Claims marked as synthetic carry results from the official <b>synthetic dataset</b> fixtures, not live AI inference.
         </Notice>
       )}
       <div className="vc-card">

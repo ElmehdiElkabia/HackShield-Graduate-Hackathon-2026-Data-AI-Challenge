@@ -98,11 +98,39 @@ model User {
   archivedClaims Claim[]    @relation("ClaimArchiver")
 }
 
+enum PolicySource {
+  CATALOG
+  SAMPLE_DECLARATION
+  HISTORICAL_REFERENCE
+}
+
+enum IntakeMethod {
+  MANUAL
+  IMPORT
+  SAMPLE
+}
+
+model Policy {
+  id            String       @id
+  source        PolicySource
+  product       String?
+  effectiveFrom DateTime?    @db.Date
+  effectiveTo   DateTime?    @db.Date
+  coverage      String[]     @default([])
+  deductibleEur Decimal?     @db.Decimal(12, 2)
+  claims        Claim[]
+}
+
 model Claim {
   id                 String            @id @default(uuid()) @db.Uuid
   reference          String            @unique
   domain             String            @default("auto")
   policyReference    String
+  policy             Policy            @relation(fields: [policyReference], references: [id], onDelete: Restrict)
+  intakeMethod       IntakeMethod?
+  sourceReference    String?
+  /// Names declared at intake. Presence here does not imply stored bytes or extracted evidence.
+  attachmentReferences String[]        @default([])
   declaredAt         DateTime          @db.Timestamptz(3)
   incidentDate       DateTime          @db.Date
   incidentLocation   String?
@@ -151,6 +179,7 @@ model Claim {
   @@index([fraudRisk])
   @@index([incidentDate])
   @@index([policyReference])
+  @@index([sourceReference])
 }
 
 model ClaimFile {

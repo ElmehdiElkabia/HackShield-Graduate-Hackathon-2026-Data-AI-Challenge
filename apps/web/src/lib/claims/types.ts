@@ -47,8 +47,22 @@ export type AnalysisRunSummary = {
 
 export type ReviewSummary = { id: string; decision: string; rationale: string; reviewer: string; date: string };
 
+export type PolicyInfo = {
+  policy_id: string;
+  source: "CATALOG" | "SAMPLE_DECLARATION" | "HISTORICAL_REFERENCE";
+  product: string | null;
+  effective_from: string | null;
+  effective_to: string | null;
+  coverage: string[];
+  deductible_eur: string | null;
+};
+
 export type ClaimDetail = {
+  policy: PolicyInfo;
   claim: ClaimSummary & {
+    intakeMethod: "MANUAL" | "IMPORT" | "SAMPLE" | null;
+    sourceReference: string | null;
+    attachmentReferences: string[];
     version: number;
     location: string | null;
     declaredAt: string;

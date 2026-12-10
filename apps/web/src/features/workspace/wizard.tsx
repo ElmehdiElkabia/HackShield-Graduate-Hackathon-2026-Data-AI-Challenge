@@ -27,7 +27,7 @@ import "./pages.css";
 import { useHealth } from "./shared";
 import { DossierEntry, type Intake } from "./dossier-entry";
 import { ACCEPT_FILES, MAX_FILES, fileIssue } from "@/lib/claim-files";
-import policies from "../../../../../data/synthetic-dataset/policies.json";
+import { usePolicies } from "./claims-api";
 const steps = [
   { title: "Policy information", hint: "Claim and policy references" },
   { title: "Incident details", hint: "What happened and when" },
@@ -140,6 +140,9 @@ export default function Wizard() {
 
 function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
   const source = intake.declaration;
+  const catalog = usePolicies();
+  const policies = (catalog.data?.policies ?? []).filter(p =>
+    p.source === "CATALOG" || (intake.method === "import" && p.policy_id === source?.claim.policy_id));
   const health = useHealth();
   const form = useForm<ClaimForm>({ defaultValues: source?.claim }),
     [step, S] = useState(0),
@@ -179,7 +182,7 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
         errs[i.path.join(".")] ??= friendly(i);
       }
     const id = form.getValues("policy_id");
-    if ((all || step === 0) && !policies.some(p => p.policy_id === id) && id !== source?.claim.policy_id)
+    if ((all || step === 0) && !policies.some(p => p.policy_id === id))
       errs.policy_id = "Select a policy from the catalog.";
     setFieldErrors(errs);
     return { parsed, ok: !Object.keys(errs).length };
@@ -203,7 +206,12 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
     try {
       if (!id) {
         idempotencyKey.current ??= crypto.randomUUID();
-        const res = await sendJson<{ claim: ClaimSummary }>("/api/claims", "POST", form.getValues(), { "Idempotency-Key": idempotencyKey.current });
+        const submission = {
+          ...parsed.data,
+          intake: { method: intake.method, source_id: source?.sourceId },
+          attachment_references: [...new Set([...(source?.expected ?? []), ...files.map(f => f.name)])],
+        };
+        const res = await sendJson<{ claim: ClaimSummary }>("/api/claims", "POST", submission, { "Idempotency-Key": idempotencyKey.current });
         id = res.claim.id;
         setSaved(id);
       }
@@ -241,7 +249,7 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
   const fe = (k: string) => fieldErrors[k];
   const images = files.filter((f) => isImage(f.name)).length;
   const policy = policies.find(p => p.policy_id === values.policy_id);
-  const importedPolicy = source?.importedPolicy?.policy_id === values.policy_id ? source?.importedPolicy : undefined;
+
   const missing = source?.expected.filter(name => !files.some(f => f.name === name)) ?? [];
   const checklist: [string, boolean][] = [
     ["Policy reference", !!values.policy_id],
@@ -287,12 +295,13 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
           <div className="vc-formbody">
             {step === 0 && (
               <div className="vc-fields">
+                {catalog.isPending && <p role="status">Loading policies…</p>}
+                {catalog.isError && <p role="alert">The policy catalog is unavailable. <button type="button" onClick={() => catalog.refetch()}>Retry</button></p>}
                 <Field label="Search policies" hint="Search by policy ID or product and select a policy." error={fe("policy_id")}>
                   {(p) => <>
                     <input {...p} list="catalog-policies" autoComplete="off" placeholder="Search the policy catalog" {...form.register("policy_id")} />
                     <datalist id="catalog-policies">
                       {policies.map(policy => <option key={policy.policy_id} value={policy.policy_id}>{policy.product}</option>)}
-                      {source && !policies.some(p => p.policy_id === source.claim.policy_id) && <option value={source.claim.policy_id}>Imported policy</option>}
                     </datalist>
                   </>}
                 </Field>
@@ -312,12 +321,12 @@ function ClaimWizard({ intake, back }: { intake: Intake; back: () => void }) {
                     </>
                   )}
                 </Field>
-                {(policy || importedPolicy) && <section className="vc-field is-wide" aria-label="Policy details">
+                {policy && <section className="vc-field is-wide" aria-label="Policy details">
                   <KeyValues columns={2} items={[
                     ["Policy ID", values.policy_id], ["Product", policy?.product ?? "Not provided"],
-                    ["Effective dates", policy ? policy.effective_from + " – " + policy.effective_to : "Not provided"],
-                    ["Coverage", policy?.coverage.map(label).join(", ") ?? importedPolicy?.coverage ?? "Not provided"],
-                    ["Deductible", money(policy?.deductible_eur ?? importedPolicy?.deductible_eur)],
+                    ["Effective dates", policy.effective_from && policy.effective_to ? policy.effective_from + " – " + policy.effective_to : "Not provided"],
+                    ["Coverage", policy.coverage.map(c => c.includes("_") ? label(c) : c).join(", ") || "Not provided"],
+                    ["Deductible", policy.deductible_eur === null ? "Not provided" : money(Number(policy.deductible_eur))],
                   ]} />
                 </section>}
               </div>

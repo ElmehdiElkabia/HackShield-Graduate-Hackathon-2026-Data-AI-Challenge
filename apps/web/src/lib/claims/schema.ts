@@ -1,3 +1,4 @@
+import { supportedFileName } from "../claim-files.ts";
 import { z } from "zod";
 
 /**
@@ -46,9 +47,19 @@ export const policyId = z
 const description = z.string().trim().max(2000, "Keep the description under 2000 characters.");
 const reportedBy = z.string().trim().min(1).max(80, "Keep this under 80 characters.");
 
+const intake = z.discriminatedUnion("method", [
+  z.object({ method: z.literal("manual") }).strict(),
+  z.object({ method: z.literal("import"), source_id: z.string().trim().min(1).max(100).regex(/^[\p{L}\p{N}_. -]+$/u).optional() }).strict(),
+  z.object({ method: z.literal("sample"), source_id: z.enum(["CLM-SYN-001", "CLM-SYN-002", "CLM-SYN-003", "CLM-SYN-004"]) }).strict(),
+]);
+
+const attachmentNames = z.array(z.string().max(255).regex(supportedFileName, "Invalid attachment reference.")).max(64);
+
 export const createClaimSchema = z
   .object({
     policy_id: policyId,
+    intake: intake.optional(),
+    attachment_references: attachmentNames.optional(),
     incident: z
       .object({
         date: incidentDate,

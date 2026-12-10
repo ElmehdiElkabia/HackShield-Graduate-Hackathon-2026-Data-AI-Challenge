@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Archive, History, Pencil, Play, UploadCloud } from "lucide-react";
 import type { ClaimDetail } from "@/lib/claims/types";
-import { ApiError, api, claimUrl, sendJson, useClaimHistory } from "../claims-api";
+import { ApiError, api, claimUrl, sendJson, useClaimHistory, usePolicies } from "../claims-api";
 import { label, money } from "../model";
 import { SectionHeader, KeyValues } from "../kit/page";
 import { StatusBadge } from "../kit/status";
@@ -19,6 +19,7 @@ const amount = (v: string | null) => (v == null ? "—" : money(Number(v)));
 
 /** Human wording for audit actions shown in the claim history. */
 const actions: Record<string, string> = {
+  "dossier.imported": "Dossier imported",
   "claim.created": "Claim saved",
   "claim.updated": "Claim details edited",
   "claim.archived": "Claim archived",
@@ -65,11 +66,18 @@ export function ClaimRecord({ detail }: { detail: ClaimDetail }) {
         items={[
           ["Claim ID", <code key="id">{c.id}</code>],
           ["Policy", <code key="p">{c.policyId}</code>],
+          ["Product", detail.policy.product ?? "Not provided"],
+          ["Policy period", detail.policy.effective_from && detail.policy.effective_to ? detail.policy.effective_from + " – " + detail.policy.effective_to : "Not provided"],
+          ["Coverage", detail.policy.coverage.join(", ") || "Not provided"],
+          ["Deductible", amount(detail.policy.deductible_eur)],
+          ["Intake method", c.intakeMethod ? label(c.intakeMethod) : "Not recorded"],
+          ["Source dossier", c.sourceReference ?? "—"],
+          ["Declared attachment references", c.attachmentReferences.join(", ") || "None recorded"],
           ["Incident type", label(c.incident.type)],
           ["Incident date", c.incident.date],
           ["Estimated amount", amount(c.estimatedAmountEur)],
           ["Reported by", c.reportedBy ?? "—"],
-          ["Created by", c.createdBy ?? "Synthetic dataset"],
+          ["Created by", c.createdBy ?? "Not recorded"],
           ["Assigned to", c.assignee ?? "Unassigned"],
           ["Created", when(c.createdAt)],
           ["Last updated", when(c.updatedAt)],
@@ -128,6 +136,7 @@ export function ClaimRecord({ detail }: { detail: ClaimDetail }) {
 
 function EditClaim({ detail, open, onClose, onSaved }: { detail: ClaimDetail; open: boolean; onClose: () => void; onSaved: (fields: string[]) => void }) {
   const c = detail.claim;
+  const catalog = usePolicies();
   const initial = {
     policy_id: c.policyId,
     date: c.incident.date,
@@ -139,7 +148,7 @@ function EditClaim({ detail, open, onClose, onSaved }: { detail: ClaimDetail; op
   const [form, setForm] = useState(initial),
     [error, setError] = useState<{ text: string; field?: string } | null>(null),
     [saving, setSaving] = useState(false);
-  const set = (k: keyof typeof initial) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
+  const set = (k: keyof typeof initial) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
   const field = (k: string, name: string, input: React.ReactNode, hint?: string) => (
     <div className={"vc-field" + (error?.field === k ? " has-error" : "")}>
       <label htmlFor={"edit-" + k}>{name}</label>
@@ -185,7 +194,11 @@ function EditClaim({ detail, open, onClose, onSaved }: { detail: ClaimDetail; op
       }
     >
       <div className="vc-fields vc-editform">
-        {field("policy_id", "Policy ID", <input id="edit-policy_id" className="vc-mono" value={form.policy_id} onChange={set("policy_id")} />)}
+        {field("policy_id", "Policy ID", <select id="edit-policy_id" value={form.policy_id} onChange={set("policy_id")}>
+          <option value={c.policyId}>{c.policyId}</option>
+          {catalog.data?.policies.filter(p => p.source === "CATALOG" && p.policy_id !== c.policyId)
+            .map(p => <option key={p.policy_id} value={p.policy_id}>{p.policy_id} · {p.product}</option>)}
+        </select>)}
         {field("date", "Incident date", <input id="edit-date" type="date" value={form.date} onChange={set("date")} />)}
         {field("type", "Incident type", <input id="edit-type" value={form.type} onChange={set("type")} />, "For example collision or mechanical_failure.")}
         {field(

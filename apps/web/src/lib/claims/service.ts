@@ -1,6 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { getPrisma } from "@/lib/prisma";
+import type { Policy, IntakeMethod } from "@/generated/prisma/client";
+import type { PolicyInfo } from "./types";
 import { Prisma } from "@/generated/prisma/client";
 import type { Row } from "@/features/workspace/model";
 import { parseJob } from "@/lib/ai/validation";
@@ -26,6 +28,9 @@ const where = (w: Record<string, unknown>) => w as Prisma.ClaimWhereInput;
 const summarySelect = {
   id: true,
   reference: true,
+  sourceReference: true,
+  intakeMethod: true,
+  attachmentReferences: true,
   policyReference: true,
   incidentDate: true,
   incidentType: true,
@@ -52,6 +57,33 @@ type SummaryRecord = Prisma.ClaimGetPayload<{ select: typeof summarySelect }>;
 
 const lower = <T extends string>(v: string | null) => (v ? (v.toLowerCase() as T) : null);
 const money = (d: Prisma.Decimal | null) => (d ? d.toFixed(2) : null);
+
+function policyInfo(p: Policy): PolicyInfo {
+  return {
+    policy_id: p.id, source: p.source, product: p.product, coverage: p.coverage,
+    effective_from: p.effectiveFrom?.toISOString().slice(0, 10) ?? null,
+    effective_to: p.effectiveTo?.toISOString().slice(0, 10) ?? null,
+    deductible_eur: money(p.deductibleEur),
+  };
+}
+
+export async function listPolicies(actor: Actor) {
+  if (!can(actor.role, "claims:read")) throw forbidden();
+  const policies = await db().policy.findMany({ where: { source: { in: ["CATALOG", "SAMPLE_DECLARATION"] } }, orderBy: { id: "asc" } });
+  return policies.map(policyInfo);
+}
+
+async function requirePolicy(tx: Tx, id: string, allowStandalone: boolean) {
+  const p = await tx.policy.findUnique({ where: { id }, select: { source: true } });
+  if (p?.source !== "CATALOG" && !(allowStandalone && p?.source === "SAMPLE_DECLARATION"))
+    throw new ClaimError(422, "unknown_policy", "Select an available insurance policy.", "policy_id");
+}
+
+function originOf(d: CreateClaim) {
+  const method: IntakeMethod = d.intake?.method === "sample" ? "SAMPLE" : d.intake?.method === "import" ? "IMPORT" : "MANUAL";
+  return { intakeMethod: method, sourceReference: d.intake && "source_id" in d.intake ? d.intake.source_id ?? null : null,
+    attachmentReferences: d.attachment_references ?? [] };
+}
 
 export function toSummary(c: SummaryRecord): ClaimSummary {
   return {
@@ -143,6 +175,9 @@ async function nextReference(tx: Tx, now = new Date()) {
 }
 
 const sameFacts = (c: SummaryRecord, d: CreateClaim) =>
+  (c.intakeMethod ?? "MANUAL") === originOf(d).intakeMethod &&
+  c.sourceReference === originOf(d).sourceReference &&
+  JSON.stringify(c.attachmentReferences) === JSON.stringify(d.attachment_references ?? []) &&
   c.policyReference === d.policy_id &&
   c.incidentDate.toISOString().slice(0, 10) === d.incident.date &&
   c.incidentType === d.incident.type &&
@@ -172,8 +207,11 @@ export async function createClaim(actor: Actor, input: unknown, idempotencyKey?:
 
   try {
     const created = await db().$transaction(async (tx) => {
+      const origin = originOf(data);
+      await requirePolicy(tx, data.policy_id, origin.intakeMethod === "IMPORT");
       const claim = await tx.claim.create({
         data: {
+          ...origin,
           reference: await nextReference(tx),
           policyReference: data.policy_id,
           declaredAt: new Date(),
@@ -195,6 +233,13 @@ export async function createClaim(actor: Actor, input: unknown, idempotencyKey?:
           metadata: safeMetadata({ reference: claim.reference, policy_id: data.policy_id, incident_type: data.incident.type, outcome: "success" }),
         },
       });
+      if (origin.intakeMethod !== "MANUAL") {
+        await tx.auditLog.create({ data: {
+          claimId: claim.id, actorId: actor.id, action: "dossier.imported",
+          metadata: safeMetadata({ method: origin.intakeMethod, source_reference: origin.sourceReference,
+            declared_attachments: origin.attachmentReferences.length }),
+        } });
+      }
       return claim;
     });
     return { claim: toSummary(created), replayed: false };
@@ -242,12 +287,13 @@ async function findClaim(actor: Actor, reference: string) {
 }
 
 export async function getClaim(actor: Actor, reference: string): Promise<ClaimDetail> {
-  await findClaim(actor, reference);
-  const c = await db().claim.findUniqueOrThrow({
-    where: { reference },
+  if (!can(actor.role, "claims:read")) throw forbidden();
+  const c = await db().claim.findFirst({
+    where: { AND: [{ reference }, claimWhere(actor)] },
     select: {
       ...summarySelect,
       version: true,
+      policy: true,
       incidentLocation: true,
       declaredAt: true,
       archivedBy: { select: { name: true } },
@@ -255,6 +301,7 @@ export async function getClaim(actor: Actor, reference: string): Promise<ClaimDe
       reviews: { orderBy: { createdAt: "desc" }, take: 50, select: { id: true, decision: true, rationale: true, createdAt: true, reviewer: { select: { name: true } } } },
     },
   });
+  if (!c) throw notFound();
   const runs: AnalysisRunSummary[] = c.analysisRuns.map((r) => ({
     id: r.id,
     status: r.status.toLowerCase() as AnalysisRunSummary["status"],
@@ -267,8 +314,10 @@ export async function getClaim(actor: Actor, reference: string): Promise<ClaimDe
     finishedAt: r.finishedAt?.toISOString() ?? null,
   }));
   return {
+    policy: policyInfo(c.policy),
     claim: {
       ...toSummary(c),
+      intakeMethod: c.intakeMethod, sourceReference: c.sourceReference, attachmentReferences: c.attachmentReferences,
       version: c.version,
       location: c.incidentLocation,
       declaredAt: c.declaredAt.toISOString(),
@@ -323,6 +372,7 @@ export async function updateClaim(actor: Actor, reference: string, input: unknow
   for (const k of changed) if (k !== "description") Object.assign(metadata, { ["from_" + k]: before[k], ["to_" + k]: after(k) });
 
   const updated = await db().$transaction(async (tx) => {
+    if (data.policy_id && data.policy_id !== current.policyReference) await requirePolicy(tx, data.policy_id, false);
     const res = await tx.claim.updateMany({
       where: { id: current.id, version: data.version, archivedAt: null, status: { in: ["RECEIVED", "FAILED"] } },
       data: { ...Object.fromEntries(changed.map((k) => [k, next[k]])), version: { increment: 1 } },
@@ -344,7 +394,7 @@ export async function archiveClaim(actor: Actor, reference: string, input: unkno
   if (current.version !== data.version) throw new ClaimError(409, "version_conflict", "The claim changed since you opened it. Reload and try again.");
   const updated = await db().$transaction(async (tx) => {
     const res = await tx.claim.updateMany({
-      where: { id: current.id, version: data.version, archivedAt: null },
+      where: { id: current.id, version: data.version, archivedAt: null, status: { notIn: ["QUEUED", "ANALYZING"] } },
       data: { archivedAt: new Date(), archivedById: actor.id, version: { increment: 1 } },
     });
     if (res.count !== 1) throw new ClaimError(409, "version_conflict", "The claim changed since you opened it. Reload and try again.");
@@ -383,7 +433,7 @@ export async function dashboardStats(actor: Actor, days: number | null): Promise
     db().claim.groupBy({ by: ["status", "coverageDecision", "reviewRoute", "queue"], where: where(active), _count: { _all: true } }),
     db().claim.count({ where: where({ AND: [claimWhere(actor), { archivedAt: { not: null } }] }) }),
     db().analysisRun.aggregate({
-      where: { status: "SUCCEEDED", latencyMs: { not: null }, claim: where(active) },
+      where: { status: "SUCCEEDED", engineMode: "live", latencyMs: { not: null }, claim: where(active) },
       _avg: { latencyMs: true },
       _count: { _all: true },
     }),
@@ -412,7 +462,7 @@ export async function dashboardStats(actor: Actor, days: number | null): Promise
     latency: {
       averageMs: latency._count._all ? Math.round(latency._avg.latencyMs ?? 0) : null,
       runs: latency._count._all,
-      definition: "Mean engine-reported total time of completed analysis runs on active claims in range.",
+      definition: "Mean engine-reported total time of completed live analysis runs on active claims in range.",
     },
     recent: recent.map(toSummary),
     attention: attention.map((c) => ({

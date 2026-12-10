@@ -406,7 +406,7 @@ function Case({ mode, row, r, decision }: { mode: Mode; row: Row; r: ClaimResult
 }
 
 export function ReviewConsole({ mode }: { mode: Mode }) {
-  const q = useWorkspace(),
+  const q = useWorkspace(mode === "fraud" ? "fraud" : "review"),
     made = useDecisions(),
     [now] = useState(() => Date.now());
   const [query, setQuery] = useState(""),
@@ -435,7 +435,7 @@ export function ReviewConsole({ mode }: { mode: Mode }) {
         crumbs={[{ label: "Workspace" }, { label: title }]}
         title={title}
         badges={
-          q.data.source === "fixtures" ? <span className="vc-badge is-warning">Fixture actions · not persisted</span> : <span className="vc-badge is-success">Decisions are saved</span>
+          <span className="vc-badge is-success">Decisions are saved</span>
         }
         sub={
           mode === "fraud"

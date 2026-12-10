@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Check, Database, FlaskConical, Gauge, Minus, ShieldQuestion, X } from "lucide-react";
 import expected from "../../../../../../data/synthetic-dataset/expected-results.json";
@@ -97,9 +97,10 @@ function Unavailable({ title, children }: { title: string; children: React.React
 const axis = { fontSize: 12, fill: "#64748b" };
 
 export function Evaluation() {
-  const q = useWorkspace(),
-    router = useRouter(),
-    path = usePathname();
+  const router = useRouter(),
+    path = usePathname(),
+    database = useSearchParams().get("source") === "database",
+    q = useWorkspace(database ? "all" : "fixtures");
   if (!q.data) return <State error={q.error} />;
   const { rows, source } = q.data;
   const fixture = source === "fixtures";

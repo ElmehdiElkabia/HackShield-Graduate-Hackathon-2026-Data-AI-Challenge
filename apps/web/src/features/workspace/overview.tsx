@@ -1,15 +1,14 @@
 "use client";
 import { useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   CalendarDays,
-  Database,
   ShieldCheck,
   Zap,
   FileSearch,
   UserRound,
 } from "lucide-react";
 import { useWorkspace, useHealth, Heading, State } from "./shared";
+import { useDashboardStats } from "./claims-api";
 import { attention, measurements, percentage } from "./intelligence";
 import Orchestration from "./orchestration";
 import { SelectControl } from "./kit/primitives";
@@ -26,32 +25,18 @@ const ranges = [
   ["30", "Last 30 days"],
   ["90", "Last 90 days"],
 ] as const;
-const sources = [
-  ["auto", "Synthetic fixtures"],
-  ["database", "Claims database"],
-] as const;
 
 export default function Overview() {
   const q = useWorkspace(),
     health = useHealth(),
-    router = useRouter(),
-    path = usePathname(),
-    params = useSearchParams(),
-    [days, setDays] = useState("all");
-  const sourceParam = params.get("source") === "database" ? "database" : "auto";
+    [days, setDays] = useState("all"),
+    stats = useDashboardStats(days);
   const header = (
     <Heading
       title="Claims intelligence"
       sub="Transparent decisions. Verifiable evidence."
       action={
         <div className="vc-controls">
-          <SelectControl
-            icon={Database}
-            label="Data source"
-            value={q.data?.source === "database" ? "database" : sourceParam}
-            options={sources}
-            onChange={(v) => router.replace(v === "database" ? path + "?source=database" : path)}
-          />
           <SelectControl
             icon={CalendarDays}
             label="Date range"
@@ -70,8 +55,10 @@ export default function Overview() {
         <State error={q.error} />
       </div>
     );
-  const { source, rows: all } = q.data,
-    fixture = source === "fixtures";
+  const { rows: all } = q.data,
+    fixture = all.length > 0 && all.every((r) => r.synthetic);
+  // Counts come from the server (every authorized active claim); rows feed the charts and queue.
+  const c = stats.data?.counts;
   const cutoff =
     days === "all" ? -Infinity : q.dataUpdatedAt - Number(days) * 86400000;
   const rows = all
@@ -111,8 +98,10 @@ export default function Overview() {
   const kpis: Kpi[] = [
     {
       title: "Automatic resolution",
-      value: m.automatic,
-      aside: total ? { text: `${automated} of ${total}`, tone: "success" } : undefined,
+      value: c ? percentage(c.rates.automaticResolution.numerator, c.rates.automaticResolution.denominator) : m.automatic,
+      aside: c?.rates.automaticResolution.denominator
+        ? { text: `${c.rates.automaticResolution.numerator} of ${c.rates.automaticResolution.denominator}`, tone: "success" }
+        : undefined,
       caption: "Resolved without manual review",
       hint: "Share of analyzed claims routed automatically, with no human or fraud review.",
       icon: Zap,
@@ -133,8 +122,8 @@ export default function Overview() {
     },
     {
       title: "Claims analyzed",
-      value: total,
-      aside: rows.length ? { text: `of ${rows.length} claims`, tone: "neutral" } : undefined,
+      value: c ? c.analysed : total,
+      aside: c ? { text: `of ${c.total} active`, tone: "neutral" } : undefined,
       caption: "Latest completed claim results",
       hint: "Claims in the selected range with a completed AI analysis result.",
       icon: FileSearch,
@@ -142,8 +131,8 @@ export default function Overview() {
     },
     {
       title: "Awaiting review",
-      value: awaiting.length,
-      aside: fraudAwaiting ? { text: `${fraudAwaiting} fraud`, tone: "risk" } : undefined,
+      value: c ? c.awaitingHuman + c.awaitingFraud : awaiting.length,
+      aside: (c ? c.awaitingFraud : fraudAwaiting) ? { text: `${c ? c.awaitingFraud : fraudAwaiting} fraud`, tone: "risk" } : undefined,
       caption: "Human and fraud review queues",
       hint: "Claims routed to human or fraud review that have no final reviewer decision yet.",
       icon: UserRound,
@@ -154,7 +143,7 @@ export default function Overview() {
     <div className="dash">
       {header}
       <PerformanceHero
-        latency={m.latency}
+        latency={stats.data ? (stats.data.latency.averageMs == null ? null : (stats.data.latency.averageMs / 1000).toFixed(1)) : m.latency}
         analyses={total}
         health={health.data}
         trend={trend}

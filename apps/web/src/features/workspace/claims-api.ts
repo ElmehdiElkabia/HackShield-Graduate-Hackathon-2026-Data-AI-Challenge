@@ -1,6 +1,6 @@
 "use client";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import type { ClaimDetail, ClaimList, DashboardStats, HistoryEntry } from "@/lib/claims/types";
+import type { ClaimDetail, ClaimList, DashboardStats, HistoryEntry, PolicyInfo } from "@/lib/claims/types";
 
 /** Error carrying the API's stable code, so views can react to 401/403/404/409 precisely. */
 export class ApiError extends Error {
@@ -36,6 +36,14 @@ export const sendJson = <T>(url: string, method: "POST" | "PATCH", body: unknown
   api<T>(url, { method, headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
 
 const claimUrl = (id: string) => "/api/claims/" + encodeURIComponent(id);
+
+export function usePolicies() {
+  return useQuery({
+    queryKey: ["policies"],
+    queryFn: () => api<{ policies: PolicyInfo[] }>("/api/policies"),
+    staleTime: 60_000,
+  });
+}
 
 export function useClaimList(params: URLSearchParams) {
   const qs = params.toString();
