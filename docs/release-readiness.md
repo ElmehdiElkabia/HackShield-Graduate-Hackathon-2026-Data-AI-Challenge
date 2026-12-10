@@ -1,5 +1,38 @@
 # VeriClaim release check · 10 December 2026
 
+## Final release verification (Task 14.3)
+
+Candidate: `b4e0a59` on `integration/osiris-live` (the root `.env` and Makefile release), plus the model-folder permission fix and documentation recorded below. `BRANCH_Osiris` and `origin/BRANCH_Osiris` are both `df38859`, an ancestor of the candidate (0 behind, 3 ahead). A fast-forward is possible, `git merge-tree` reports no conflicts, and `git diff --check` is clean.
+
+**READY for merge review and the jury demonstration, once the fix below is committed and the pull request's CI passes.** On a fresh clone the committed candidate came up DEGRADED (vision unavailable), so `b4e0a59` alone should not be merged.
+
+Method: `git clone --branch integration/osiris-live` of the public HTTPS URL into a disposable folder, then the README commands. The copy had its own Compose project, volumes, generated secrets and port (13020), and was removed afterwards. The 1.6 GB model download was not repeated: the weights were hard-linked from the existing checkout, and `make model` verified their SHA-256 checksums.
+
+| Check | Actual result |
+|---|---|
+| Install | `make setup` created `.env` (mode 600) with POSTGRES_PASSWORD, AUTH_SECRET and ADMIN_PASSWORD generated (32, 64 and 24 characters), and validated Compose. `make install` took 22 s (720 npm packages, Prisma client, Python venv) |
+| Quality | `make check` exit 0 in 71 s: Prisma schema, Compose file and shell syntax valid, ESLint, `next typegen` and `tsc`, 96/96 web unit tests, 1,853 engine tests, production build of 32 pages |
+| HTTP and database | `make test-e2e` exit 0 in 52 s: all eight suites passed (18 authorization checks; 10, 10, 4, 9, 11 and 8 database-backed tests, 0 failures) on a disposable PostgreSQL. No container was left behind |
+| Container smoke (the CI image job) | `scripts/ops/container-smoke.sh --ci` exit 0 in 53 s: production login, policies, four sample dossiers, private files, analysis, evidence, review and benchmark exports; persistence after restart; backup checksums; restore into a separate project |
+| Defect found | `make setup` ran `umask 077` for `.env`, which also applied to the model folder it created (mode 700). The vision container runs as user 10002, so it could not open the weights and restarted in a loop. `make up` reported "DEGRADED, LIVE MODE" with exit 2 rather than success |
+| Fix | `prepare_folders` resets the umask and makes the model folder searchable and the weights readable. `make model` does the same after a download. `make up` refuses to start while the container cannot read them. Verified on an existing 700 folder (refused, then repaired by `make setup`) and on a new folder (created 755) |
+| Live start on an empty database | `make up` exit 0: 9 migrations applied, administrator created, policies seeded, engine and vision healthy, then "READY, LIVE MODE (multimodal)" |
+| Official scenarios | Loaded through the API and analysed by the rule arbiter: 001 covered/automatic, 002 undetermined/human_review, 003 undetermined/fraud_review (risk high), 004 not_covered/automatic. These match the expected results |
+| Evidence traceability | All four EvidenceStores have the official schema's required fields, evidence ID pattern, source types and confidences in [0, 1]. 29/29 assertion citations and 23/23 fraud and consistency references point to existing evidence. Cited clauses equal the union of the assertions' clauses (C-01, C-05; C-03; C-01, C-04; C-02). Evidence files are served signed in (`private, no-cache`) and refused without a session (401) |
+| Authentication | Liveness is public. The API returns 401 and pages redirect without a session. A wrong password gets no session. The session cookie is HttpOnly and SameSite=Lax. A cross-origin POST with a valid session returns 403 |
+| Human review | On 002 a human review opened (task HUMAN/IN_PROGRESS), both assertions were marked supported with their cited evidence, and CONFIRM_COVERAGE was recorded. The claim's review decision became approved, the AI decision stayed undetermined, the AI result was unchanged and the history records the review. 003 waits in the fraud queue |
+| Vision inference | A new claim with one photo (`vehicle.png`, synthetic image) was analysed through the application. It produced `ev-photo-f1`, method `vision-model`, confidence 0.60, "The photo shows minor damage on the door", in 9,050 ms from submission to result, and was routed to human review. `make vision-check` answered in 13.7 s (fresh copy) and 17.4 s (main installation) |
+| Evaluation | `make eval`: new live benchmark `bac9f018`, 4/4 pass, COMPLETED, engine mode live, provenance UNKNOWN. `make stress`: 65/65 perturbations, 300/300 seeded combinations, slowest claim 2.01 s |
+| Mock mode | `make mock`: "READY, MOCK MODE", web `AI_ENGINE_MODE=mock`, agents and vision stopped. `make up` returned to live |
+| Persistence | 10 claims, 18 files, 11 runs, 1 review task, 2 reviews, 1 benchmark and 2 users were identical after mock to live and after `make down` / `make up`; only sign-in audit rows grew. `make backup` checksums were valid. On the main installation `make restore` produced an identical copy (37 claims, 70 files, 45 runs) |
+| Git and security | 4,640 added lines in `BRANCH_Osiris..b4e0a59` contain no private key, cloud or API token, credentialed URL or literal secret. Six distinct local secret values were searched for across every branch's history. The only match was the old `apps/web/.env.example` placeholder URL, which is a template default rather than a real credential. No `.env` file was ever committed. The range adds no binary or dataset file. Model weights, `.env`, `backups/` and the VehiDE download are ignored. Only synthetic kit data is tracked |
+| Working tree finding | An `ADMIN_PASSWORD` value (24 characters, matching no local `.env`) appeared in the tracked `.env.example` at 21:35 UTC, after `b4e0a59`. It was never committed. The edited file was kept privately in `backups/` (git-ignored, mode 600) and the committed template was restored |
+| Hosted CI | Not run on `b4e0a59`: the workflow runs on pull requests and pushes to `BRANCH_Osiris` or `main`, or on manual dispatch. The new `agents` job has never run on GitHub. Its commands (`make install-agents test-agents stress`) passed locally |
+
+Not covered: the timed human rehearsal, a browser walk-through of the fresh copy (the pages were checked through the API, unit tests and the production build), and a model download over the network.
+
+## Earlier pass on `9fff7f2` (Task 14.1)
+
 Candidate `9fff7f21d1bc28ea309c3b99bc8eac7beece3bcf` on `integration/osiris-live`. The remote target `BRANCH_Osiris` was `df3885926a70d5e11b4897535d7938651dc2673c`, an ancestor of the candidate. The checkout initially had no changes or merge conflicts. This audit changed submission documentation only.
 
 **READY for the AXA hackathon web demonstration and merge review.** The candidate passed local full-stack regression and both hosted CI jobs. The principal demonstration risk is a fresh CPU photograph exceeding the vision deadline. This audit used the already verified photograph and retained the timeout alongside the successful retry. [GitHub Actions run 48626585748](https://github.com/ElmehdiElkabia/HackShield-Graduate-Hackathon-2026-Data-AI-Challenge/actions/runs/48626585748)
@@ -89,7 +122,11 @@ make health
 
 ## Merge handoff
 
-Recommended commit for the remaining changes (this report, `SUBMISSION.md`, `.gitignore`): `docs(release): record final live regression and jury readiness`, with the body line `chore(git): never track the downloaded VehiDE dataset`. The release audit made no commit, merge or push. For a reviewed fast-forward, the maintainer can run the following **after** committing and publishing the intended documentation and obtaining CI for the chosen head. The repository also accepts a PR targeting `BRANCH_Osiris` if branch protection requires one.
+The Task 14.3 changes are uncommitted on `integration/osiris-live`: the permission fix in `Makefile` and `scripts/ops/{lib,setup,stack}.sh`, plus `README.md`, `SUBMISSION.md`, `docs/DEPLOYMENT.md` and this report. The release audit made no commit, merge or push. The steps below are the maintainer's.
+
+1. Commit those files on `integration/osiris-live` (check `git status` first: it must not list `.env`, `backups/` or a changed `.env.example`), then push the branch.
+2. Open a pull request from `integration/osiris-live` into `BRANCH_Osiris`. That runs the three CI jobs (`web`, `agents`, `image`). Merge only when all three pass on the pushed head.
+3. Fast-forward `BRANCH_Osiris`, either from the pull request or locally with a clean working tree:
 
 ```bash
 git fetch origin
@@ -98,6 +135,7 @@ git pull --ff-only origin BRANCH_Osiris
 git log --oneline HEAD..origin/integration/osiris-live
 git diff --check HEAD...origin/integration/osiris-live
 git merge --ff-only origin/integration/osiris-live
+git push origin BRANCH_Osiris
 ```
 
-Run these with a clean working tree. A failed fast-forward requires a fresh review of branch divergence before proceeding. Publishing the target is a separate maintainer action.
+If the fast-forward fails, `BRANCH_Osiris` has moved: review the divergence before going further. Never force-push. `main` is out of scope.

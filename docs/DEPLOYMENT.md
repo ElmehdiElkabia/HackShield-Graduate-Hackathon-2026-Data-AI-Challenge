@@ -16,12 +16,14 @@ Everything runs from the repository root with `make`; nobody needs to enter `app
 ## Quick start
 
 ```bash
-git clone https://github.com/ElmehdiElkabia/HackShield-Graduate-Hackathon-2026-Data-AI-Challenge.git
+git clone --branch BRANCH_Osiris https://github.com/ElmehdiElkabia/HackShield-Graduate-Hackathon-2026-Data-AI-Challenge.git
 cd HackShield-Graduate-Hackathon-2026-Data-AI-Challenge
 make setup    # creates .env from .env.example and generates its secrets
 make model    # downloads and verifies the vision model (resumable)
 make up       # live mode: PostgreSQL, migrations, FastAPI, vision model, web
 ```
+
+`BRANCH_Osiris` is the integration branch that carries the Makefile; use the branch you were given if it differs. This sequence was run end to end on a fresh clone on 10 December 2026 (see [the release check](release-readiness.md)).
 
 Open `http://localhost:3000` and sign in as `ADMIN_EMAIL` (default `admin@vericlaim.example`) with the password `make setup` generated: `grep '^ADMIN_PASSWORD=' .env`. The first `make up` builds the images (several minutes) and loads the four official dossiers. `make demo` does the same with every pre-demonstration check (configuration, model, kit files, services, administrator, policies, dossiers, engine) and prints the URL.
 
@@ -163,6 +165,7 @@ It removes only staged uploads and unreferenced objects older than seven days, n
 | --- | --- |
 | `make up` says the model is missing | `make model`, or set `VISION_MODEL_DIR` to the folder with both GGUF files |
 | DEGRADED in `make health` right after start | The model is loading; run `make health` again after a minute, else `make logs SERVICE=vision` |
+| `vision` keeps restarting, `Permission denied` on the GGUF files in its log | The container runs as user 10002 and must read the model folder. `make setup` makes the folder searchable and the weights readable (`make up` refuses to start until they are); then `make down` and `make up` |
 | NOT READY, engine unreachable | `make status`; the stack may have been started without the live profile (a plain `docker compose up` with `COMPOSE_PROFILES` empty). Run `make up` |
 | Sign-in fails | `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`, then `make seed`; `AUTH_URL` must match the address in the browser |
 | `make dev`: port 3000 in use | The Docker web container: `make down` (data kept), or set `WEB_PORT` and `AUTH_URL` |
