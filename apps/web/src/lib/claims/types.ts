@@ -96,3 +96,31 @@ export type DashboardStats = {
   live: Row | null;
 };
 export type { Rate };
+
+/** Where an analysis result came from. Only "live" is real inference, and only if the engine says so. */
+export type Provenance = "live" | "mock" | "synthetic_fixture" | "unknown";
+
+/** One analysis run, self-contained: its own input snapshot, file mapping, result and review. */
+export type RunView = {
+  run: {
+    id: string;
+    status: "queued" | "running" | "succeeded" | "failed";
+    jobId: string | null;
+    engineMode: string | null;
+    provenance: Provenance;
+    producedBy: string | null;
+    errorCode: string | null;
+    latencyMs: number | null;
+    createdAt: string;
+    finishedAt: string | null;
+    latest: boolean;
+  };
+  /** The claim exactly as sent to the engine for this run (null for runs recorded without a snapshot). */
+  input: import("@/lib/ai/types").ClaimInput | null;
+  /** f1…fN of this run mapped to stored files; url is null when the content cannot be opened. */
+  files: { file_id: string; claim_file_id: string | null; filename: string; size_bytes: number | null; sha256: string | null; content_type: string | null; available: boolean; url: string | null; note: string | null }[];
+  job: import("@/lib/ai/types").Job | null;
+  validation: { status: "valid" | "invalid" | "not_available"; issues: string[] };
+  review: { decision: string; rationale: string; reviewer: string; date: string } | null;
+  policy: PolicyInfo;
+};

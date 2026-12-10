@@ -16,7 +16,9 @@ import {
 } from "lucide-react";
 import type { ClaimResult, Evidence } from "@/lib/ai/types";
 import { State } from "./shared";
-import { useClaim } from "./claim/use-claim";
+import { useSelectedRun } from "./claim/use-run";
+import { ProvenanceBadge, ProvenanceNotice, RunSelector } from "./claim/provenance";
+import { ContradictionExplorer } from "./claim/contradictions";
 import { ClaimHistory, ClaimRecord } from "./claim/record";
 import { ClaimEvidence } from "./claim/evidence-files";
 import { label, money, link, type Row } from "./model";
@@ -115,7 +117,7 @@ function ClauseList({ r, onOpen }: { r: ClaimResult; onOpen: (id: string) => voi
   );
 }
 
-function Assertions({ r, onOpen }: { r: ClaimResult; onOpen: (id: string) => void }) {
+function Assertions({ r, onOpen, graphHref }: { r: ClaimResult; onOpen: (id: string) => void; graphHref: (focus: string) => string }) {
   const ids = new Set(r.evidence_store.evidences.map((e) => e.evidence_id));
   return (
     <ol className="vc-reasoning">
@@ -125,6 +127,9 @@ function Assertions({ r, onOpen }: { r: ClaimResult; onOpen: (id: string) => voi
           <div>
             <p>{a.statement}</p>
             <div className="vc-chiprow">
+              <Link className="vc-link vc-showgraph" href={graphHref("as:" + i)}>
+                Show in graph
+              </Link>
               {a.evidence_ids.map((id) =>
                 ids.has(id) ? (
                   <EvidenceId key={id} id={id} onClick={() => onOpen(id)} />
@@ -148,11 +153,16 @@ function Assertions({ r, onOpen }: { r: ClaimResult; onOpen: (id: string) => voi
 }
 
 export function Detail() {
-  const { id, q, row, detail } = useClaim();
+  const { id, q, row, detail, view, viewQuery, runs, selected, select } = useSelectedRun();
   const [tab, setTab] = useState<Tab>("overview"),
     [inspect, setInspect] = useState<string | null>(null),
     [copied, setCopied] = useState(false);
-  if (!detail || !row) return <State error={q.error} />;
+  if (!detail || !row) return <State error={q.error ?? viewQuery.error} />;
+  const runQuery = selected && selected !== runs[0]?.id ? "run=" + encodeURIComponent(selected) : "";
+  const graphHref = (focus?: string) => {
+    const qs = [runQuery, focus ? "focus=" + encodeURIComponent(focus) : ""].filter(Boolean).join("&");
+    return link(row) + "/evidence" + (qs ? "?" + qs : "");
+  };
   const { claim, result: r } = row;
   const evidence: Evidence | undefined = r?.evidence_store.evidences.find((e) => e.evidence_id === inspect);
   const facts = r && amountFacts(r);
@@ -166,6 +176,7 @@ export function Detail() {
             <StatusBadge kind="processing" value={row.status} />
             {r && <StatusBadge kind="decision" value={r.decision} />}
             {r && <StatusBadge kind="route" value={r.route} />}
+            {view && <ProvenanceBadge view={view} />}
           </>
         }
         meta={
@@ -188,22 +199,24 @@ export function Detail() {
         }
         actions={
           <>
+            <RunSelector runs={runs} selected={selected} onSelect={select} />
             {row.jobId && (
               <Link className="vc-btn vc-btn-outline" href={link(row) + "/analysis?job=" + encodeURIComponent(row.jobId)}>
                 <Workflow size={16} aria-hidden /> Analysis run
               </Link>
             )}
             {r && (
-              <Link className="vc-btn vc-btn-primary" href={link(row) + "/evidence"}>
+              <Link className="vc-btn vc-btn-primary" href={graphHref()}>
                 <Network size={16} aria-hidden /> Evidence explorer
               </Link>
             )}
           </>
         }
       />
-      {(row.synthetic || r?.produced_by === "web-mock") && r && (
+      {view && <ProvenanceNotice view={view} />}
+      {view && !view.run.latest && (
         <Notice tone="accent">
-          <b>Synthetic fixture.</b> This result was produced for demonstration.
+          You are viewing an earlier analysis run from {view.run.createdAt.replace("T", " ").slice(0, 16)}. Its input, files and result are shown exactly as recorded.
         </Notice>
       )}
       {!r ? (
@@ -265,7 +278,7 @@ export function Detail() {
                   </section>
                   <section className="vc-card vc-card-pad">
                     <SectionHeader title="Evidence-backed assertions" count={r.assertions.length} aside={<button type="button" className="vc-linkbtn" onClick={() => setTab("reasoning")}>Full reasoning</button>} />
-                    <Assertions r={r} onOpen={setInspect} />
+                    <Assertions r={r} onOpen={setInspect} graphHref={graphHref} />
                   </section>
                 </div>
                 <div className="vc-colstack">
@@ -365,7 +378,7 @@ export function Detail() {
               <div className="vc-split">
                 <section className="vc-card vc-card-pad">
                   <SectionHeader title="Assertions" count={r.assertions.length} aside={<small>{r.citations.length} citations validated</small>} />
-                  <Assertions r={r} onOpen={setInspect} />
+                  <Assertions r={r} onOpen={setInspect} graphHref={graphHref} />
                 </section>
                 <section className="vc-card vc-card-pad">
                   <SectionHeader title="EvidenceStore" count={r.evidence_store.evidences.length} />
@@ -387,6 +400,11 @@ export function Detail() {
               </div>
             )}
             {tab === "risk" && (
+              <>
+              <section className="vc-card vc-card-pad">
+                <SectionHeader title="Contradiction explorer" />
+                <ContradictionExplorer input={row.claim} r={r} policy={detail.policy} onOpen={setInspect} />
+              </section>
               <div className="vc-split">
                 <section className="vc-card vc-card-pad">
                   <SectionHeader title="Fraud risk" />
@@ -447,6 +465,7 @@ export function Detail() {
                   )}
                 </section>
               </div>
+              </>
             )}
             {tab === "letter" && (
               <div className="vc-letterwrap">
@@ -506,18 +525,26 @@ export function Detail() {
                   )}
                 </section>
                 <section className="vc-card vc-card-pad">
-                  <SectionHeader title="Analysis runs" count={row.history.length} />
-                  {row.history.length ? (
+                  <SectionHeader title="Analysis runs" count={runs.length} />
+                  {runs.length ? (
                     <ol className="vc-timeline">
-                      {row.history.map((h, i) => (
-                        <li key={i}>
-                          <StatusBadge kind="processing" value={h.status.toLowerCase()} plain />
-                          <time dateTime={h.date}>{h.date.replace("T", " ").slice(0, 16)}</time>
+                      {runs.map((h, i) => (
+                        <li key={h.id}>
+                          <StatusBadge kind="processing" value={h.status} plain />
+                          <time dateTime={h.createdAt}>{h.createdAt.replace("T", " ").slice(0, 16)}</time>
+                          <small>{h.engineMode ?? "unknown engine"}{h.latencyMs != null ? " · " + h.latencyMs + " ms" : ""}</small>
+                          {h.id === selected ? (
+                            <b className="vc-small">{i === 0 ? "Latest · shown" : "Shown"}</b>
+                          ) : (
+                            <button type="button" className="vc-linkbtn" onClick={() => select(h.id)}>
+                              {i === 0 ? "Show latest" : "Show this run"}
+                            </button>
+                          )}
                         </li>
                       ))}
                     </ol>
                   ) : (
-                    <p className="vc-muted">No persisted runs. Synthetic fixtures are computed on request.</p>
+                    <p className="vc-muted">No persisted runs.</p>
                   )}
                   {row.review && (
                     <>

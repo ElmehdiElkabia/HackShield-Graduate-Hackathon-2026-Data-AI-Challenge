@@ -26,7 +26,8 @@ import { FilterSelect, SearchField } from "../kit/controls";
 import { ConfirmDialog, Drawer } from "../kit/overlay";
 import { EmptyState, Notice } from "../kit/states";
 import { EvidenceDetail, EvidenceId } from "../kit/evidence";
-import { bytes, clauseOf, clausesOf, comparisons, isImage, previewUrl } from "../evidence-model";
+import { bytes, clauseOf, clausesOf, isImage, previewUrl } from "../evidence-model";
+import { ContradictionExplorer } from "./contradictions";
 import "../pages.css";
 
 type Mode = "human" | "fraud";
@@ -75,41 +76,7 @@ function waited(since: string, now: number) {
 }
 
 function Comparisons({ row }: { row: Row }) {
-  const list = comparisons(row);
-  if (!list.length)
-    return (
-      <p className="vc-muted">
-        No extracted evidence carries a structured amount or date, so declared and extracted values cannot be compared field by field. See the
-        contradictions recorded by the consistency check.
-      </p>
-    );
-  return (
-    <table className="vc-grid vc-compare">
-      <thead>
-        <tr>
-          <th scope="col">Field</th>
-          <th scope="col">Declared</th>
-          <th scope="col">Extracted</th>
-          <th scope="col">Source</th>
-        </tr>
-      </thead>
-      <tbody>
-        {list.map((c, i) => (
-          <tr key={i} className={c.differs ? "is-diff" : ""}>
-            <td>{c.field}</td>
-            <td className="is-num">{c.field === "Amount" ? money(Number(c.declared)) : c.declared}</td>
-            <td className="is-num">
-              {c.field === "Amount" ? money(Number(c.extracted)) : c.extracted}
-              {c.differs && <span className="vc-badge is-warning">Differs</span>}
-            </td>
-            <td>
-              <code>{c.evidence.evidence_id}</code>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
+  return row.result ? <ContradictionExplorer input={row.claim} r={row.result} /> : null;
 }
 
 function Case({ mode, row, r, decision }: { mode: Mode; row: Row; r: ClaimResult; decision?: SessionDecision }) {

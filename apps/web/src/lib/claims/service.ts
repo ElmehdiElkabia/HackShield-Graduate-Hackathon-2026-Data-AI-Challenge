@@ -130,7 +130,15 @@ export const SYNTHETIC_ENGINE = "synthetic-fixture";
 /** Workspace row (claim facts + latest persisted analysis) consumed by the analysis/evidence/review views. */
 export function toRow(c: SummaryRecord, runs: RunRecord[]): Row {
   const run = runs[0];
-  const job = run?.externalJobId && run.jobSnapshot ? parseJob(run.jobSnapshot, run.externalJobId) : null;
+  let job: ReturnType<typeof parseJob> | null = null,
+    invalid = false;
+  // A stored result that no longer matches the contract stays visible as invalid; it never breaks the list.
+  if (run?.externalJobId && run.jobSnapshot)
+    try {
+      job = parseJob(run.jobSnapshot, run.externalJobId);
+    } catch {
+      invalid = true;
+    }
   return {
     claim: {
       claim_id: c.reference,
@@ -141,11 +149,11 @@ export function toRow(c: SummaryRecord, runs: RunRecord[]): Row {
       reported_by: c.reportedBy ?? undefined,
     },
     result: job?.result ?? null,
-    status: run ? (job?.status ?? run.status.toLowerCase()) : c.status.toLowerCase(),
+    status: run ? (invalid ? "failed" : (job?.status ?? run.status.toLowerCase())) : c.status.toLowerCase(),
     updated: (run?.finishedAt ?? run?.createdAt ?? c.updatedAt).toISOString(),
     jobId: run?.externalJobId,
     progress: job?.progress,
-    failure: job?.error?.message ?? run?.errorCode,
+    failure: invalid ? "The stored analysis result does not match the agreed contract and is not shown as a decision." : (job?.error?.message ?? run?.errorCode),
     synthetic: run?.engineMode === SYNTHETIC_ENGINE,
     review: run?.reviews[0]
       ? { decision: run.reviews[0].decision, date: run.reviews[0].createdAt.toISOString(), reviewer: run.reviews[0].reviewer.name }

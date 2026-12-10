@@ -86,3 +86,13 @@ export function useClaimFiles(id: string) {
     retry: false,
   });
 }
+
+/** One analysis run, self-contained (snapshot, file mapping, validated result, review). */
+export function useRunView(id: string, runId: string | null) {
+  return useQuery({
+    queryKey: ["claim", id, "run", runId],
+    queryFn: () => api<import("@/lib/claims/types").RunView>(claimUrl(id) + "/analyses/" + encodeURIComponent(runId!)),
+    enabled: !!id && !!runId,
+    retry: false,
+  });
+}
